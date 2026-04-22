@@ -1,0 +1,76 @@
+<RCC>
+    <qresource prefix="/">
+        <!-- Launcher image resources -->
+        <file alias="images/bootlogo.svg">../../bolide-launcher/src/images/bootlogo.svg</file>
+    </qresource>
+    <qresource prefix="/qml/">
+        <!-- Launcher QML (from original project) -->
+        <file alias="MainScreen.qml">../../bolide-launcher/src/qml/MainScreen.qml</file>
+        <file alias="Today.qml">../../bolide-launcher/src/qml/today/Today.qml</file>
+        <file alias="Splash.qml">../../bolide-launcher/src/qml/misc/Splash.qml</file>
+        <file alias="PanelsGrid.qml">../../bolide-launcher/src/qml/misc/PanelsGrid.qml</file>
+        <file alias="NotificationActions.qml">../../bolide-launcher/src/qml/notifications/NotificationActions.qml</file>
+        <file alias="NotificationButton.qml">../../bolide-launcher/src/qml/notifications/NotificationButton.qml</file>
+        <file alias="NotificationIndicator.qml">../../bolide-launcher/src/qml/notifications/NotificationIndicator.qml</file>
+        <file alias="NotificationView.qml">../../bolide-launcher/src/qml/notifications/NotificationView.qml</file>
+        <file alias="NotificationsPanel.qml">../../bolide-launcher/src/qml/notifications/NotificationsPanel.qml</file>
+        <file alias="QuickPanelToggle.qml">../../bolide-launcher/src/qml/quickpanel/QuickPanelToggle.qml</file>
+        <file alias="FakeAlarmclock.qml">../../bolide-launcher/src/qml/firstrun/FakeAlarmclock.qml</file>
+        <file alias="FirstRunConfig.qml">../../bolide-launcher/src/qml/firstrun/FirstRunConfig.qml</file>
+        <file alias="Tutorial.qml">../../bolide-launcher/src/qml/firstrun/Tutorial.qml</file>
+        <!-- OVERRIDDEN: desktop.js with showSettings variable declared -->
+        <file alias="desktop.js">qml/desktop.js</file>
+        <file alias="weathericons.js">../../bolide-launcher/src/qml/today/weathericons.js</file>
+        <file alias="compositor/WindowWrapperBase.qml">../../bolide-launcher/src/qml/compositor/WindowWrapperBase.qml</file>
+        <file alias="compositor/CircleMaskShader.qml">../../bolide-launcher/src/qml/compositor/CircleMaskShader.qml</file>
+        <file alias="system/ShutdownScreen.qml">../../bolide-launcher/src/qml/misc/ShutdownScreen.qml</file>
+        <file alias="volumecontrol/VolumeControl.qml">../../bolide-launcher/src/qml/misc/VolumeControl.qml</file>
+        <file alias="connectivity/USBModeSelector.qml">../../bolide-launcher/src/qml/misc/USBModeSelector.qml</file>
+        <file alias="connectivity/ConnectionSelector.qml">../../bolide-launcher/src/qml/misc/ConnectionSelector.qml</file>
+        <file alias="connectivity/BluetoothAgent.qml">../../bolide-launcher/src/qml/misc/BluetoothAgent.qml</file>
+        <file alias="notifications/NotificationPreview.qml">../../bolide-launcher/src/qml/notifications/NotificationPreview.qml</file>
+
+        <!-- OVERRIDDEN: compositor with inline settings support -->
+        <file alias="compositor.qml">qml/compositor.qml</file>
+
+        <!-- OVERRIDDEN: QuickPanel with inline settings button -->
+        <file alias="QuickPanel.qml">qml/QuickPanel.qml</file>
+
+        <!-- Settings QML (from original project, under settings/ prefix) -->
+        <file alias="settings/main.qml">../../bolide-settings/src/qml/main.qml</file>
+        <file alias="settings/Theme.qml">../../bolide-settings/src/qml/Theme.qml</file>
+        <file alias="settings/ThemePage.qml">../../bolide-settings/src/qml/ThemePage.qml</file>
+        <file alias="settings/LanguagePage.qml">../../bolide-settings/src/qml/LanguagePage.qml</file>
+        <file alias="settings/TimePage.qml">../../bolide-settings/src/qml/TimePage.qml</file>
+        <file alias="settings/DatePage.qml">../../bolide-settings/src/qml/DatePage.qml</file>
+        <file alias="settings/TimezonePage.qml">../../bolide-settings/src/qml/TimezonePage.qml</file>
+        <file alias="settings/BluetoothPage.qml">../../bolide-settings/src/qml/BluetoothPage.qml</file>
+        <file alias="settings/DisplayPage.qml">../../bolide-settings/src/qml/DisplayPage.qml</file>
+        <file alias="settings/SoundPage.qml">../../bolide-settings/src/qml/SoundPage.qml</file>
+        <file alias="settings/NightstandPage.qml">../../bolide-settings/src/qml/NightstandPage.qml</file>
+        <file alias="settings/NightstandWatchfacePage.qml">../../bolide-settings/src/qml/NightstandWatchfacePage.qml</file>
+        <file alias="settings/UnitsPage.qml">../../bolide-settings/src/qml/UnitsPage.qml</file>
+        <file alias="settings/QuickPanelPage.qml">../../bolide-settings/src/qml/QuickPanelPage.qml</file>
+        <file alias="settings/WallpaperPage.qml">../../bolide-settings/src/qml/WallpaperPage.qml</file>
+        <file alias="settings/WatchfacePage.qml">../../bolide-settings/src/qml/WatchfacePage.qml</file>
+        <file alias="settings/WatchfaceSelector.qml">../../bolide-settings/src/qml/WatchfaceSelector.qml</file>
+        <file alias="settings/LauncherPage.qml">../../bolide-settings/src/qml/LauncherPage.qml</file>
+        <file alias="settings/USBPage.qml">../../bolide-settings/src/qml/USBPage.qml</file>
+        <file alias="settings/PowerPage.qml">../../bolide-settings/src/qml/PowerPage.qml</file>
+        <file alias="settings/AboutPage.qml">../../bolide-settings/src/qml/AboutPage.qml</file>
+        <file alias="settings/PowerManagerPage.qml">../../bolide-settings/src/qml/PowerManagerPage.qml</file>
+        <file alias="settings/ProfileSelectorPage.qml">../../bolide-settings/src/qml/ProfileSelectorPage.qml</file>
+        <file alias="settings/ProfileListPage.qml">../../bolide-settings/src/qml/ProfileListPage.qml</file>
+        <file alias="settings/ProfileEditPage.qml">../../bolide-settings/src/qml/ProfileEditPage.qml</file>
+        <file alias="settings/AutomationEditPage.qml">../../bolide-settings/src/qml/AutomationEditPage.qml</file>
+        <file alias="settings/FillBarRow.qml">../../bolide-settings/src/qml/FillBarRow.qml</file>
+        <file alias="settings/CompactListItem.qml">../../bolide-settings/src/qml/CompactListItem.qml</file>
+        <file alias="settings/SnapListView.qml">../../bolide-settings/src/qml/SnapListView.qml</file>
+        <file alias="settings/BatteryHistoryGraph.qml">../../bolide-settings/src/qml/BatteryHistoryGraph.qml</file>
+        <file alias="settings/PageTitle.qml">../../bolide-settings/src/qml/PageTitle.qml</file>
+        <file alias="settings/ThemedSlider.qml">../../bolide-settings/src/qml/ThemedSlider.qml</file>
+
+        <!-- Our wrapper that loads settings in-process -->
+        <file alias="SettingsPanel.qml">qml/SettingsPanel.qml</file>
+    </qresource>
+</RCC>
