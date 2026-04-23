@@ -21,7 +21,8 @@ set(LAUNCHER_SRC
 	${LAUNCHER_SRC_DIR}/gesturefilterarea.cpp
 	${LAUNCHER_SRC_DIR}/launcherlocalemanager.cpp
 	${LAUNCHER_SRC_DIR}/applauncher.cpp
-	${LAUNCHER_SRC_DIR}/notificationsnoozer.cpp)
+	${LAUNCHER_SRC_DIR}/notificationsnoozer.cpp
+	${LAUNCHER_SRC_DIR}/glanceregistry.cpp)
 set(LAUNCHER_HEADERS
 	${LAUNCHER_SRC_DIR}/applauncherbackground.h
 	${LAUNCHER_SRC_DIR}/firstrun.h
@@ -29,7 +30,8 @@ set(LAUNCHER_HEADERS
 	${LAUNCHER_SRC_DIR}/launcherlocalemanager.h
 	${LAUNCHER_SRC_DIR}/applauncher.h
 	${LAUNCHER_SRC_DIR}/notificationsnoozer.h
-	${LAUNCHER_SRC_DIR}/preloadhelper.h)
+	${LAUNCHER_SRC_DIR}/preloadhelper.h
+	${LAUNCHER_SRC_DIR}/glanceregistry.h)
 
 # Settings C++ sources
 set(SETTINGS_SRC

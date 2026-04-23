@@ -79,15 +79,9 @@ Item {
     }
 
     ConfigurationValue {
-        id: fixedToggles
-        key: "/desktop/bolide/quickpanel/fixed"
-        defaultValue: ["lockButton", "settingsButton"]
-    }
-
-    ConfigurationValue {
         id: sliderToggles
         key: "/desktop/bolide/quickpanel/slider"
-        defaultValue: ["brightnessToggle", "bluetoothToggle", "hapticsToggle", "wifiToggle", "soundToggle", "cinemaToggle", "aodToggle", "powerOffToggle", "rebootToggle", "musicButton", "flashlightButton"]
+        defaultValue: ["lockButton", "settingsButton", "brightnessToggle", "bluetoothToggle", "hapticsToggle", "wifiToggle", "soundToggle", "cinemaToggle", "aodToggle", "powerOffToggle", "rebootToggle", "musicButton", "flashlightButton"]
     }
 
     ConfigurationValue {
@@ -152,104 +146,16 @@ Item {
         path: "/net/connman/technology/wifi"
     }
 
-    states: [
-        State {
-            name: "batteryBottom"
-            when: options.value.batteryBottom
+    // States removed — single vertical scrollable grid replaces fixed/sliding layout
 
-            AnchorChanges {
-                target: fixedRow
-                anchors.top: undefined
-                anchors.bottom: slidingRow.top
-            }
-            PropertyChanges {
-                target: fixedRow
-                anchors.topMargin: 0
-                anchors.bottomMargin: 0
-            }
-
-            AnchorChanges {
-                target: valueMeter
-                anchors.top: slidingRow.bottom
-                anchors.bottom: undefined
-            }
-            PropertyChanges {
-                target: valueMeter
-                anchors.topMargin: Dims.l(12)
-                anchors.bottomMargin: 0
-            }
-
-            AnchorChanges {
-                target: valueMeterCaption
-                anchors.top: valueMeter.bottom
-                anchors.bottom: undefined
-            }
-            PropertyChanges {
-                target: valueMeterCaption
-                anchors.topMargin: Dims.l(1)
-                anchors.bottomMargin: 0
-            }
-
-            AnchorChanges {
-                target: pageDots
-                anchors.top: slidingRow.bottom
-                anchors.bottom: undefined
-            }
-            PropertyChanges {
-                target: pageDots
-                anchors.topMargin: Dims.l(4)
-                anchors.bottomMargin: 0
-            }
-        },
-        State {
-            name: "batteryTop"
-            when: !options.value.batteryBottom
-
-            AnchorChanges {
-                target: fixedRow
-                anchors.top: slidingRow.bottom
-                anchors.bottom: undefined
-            }
-            PropertyChanges {
-                target: fixedRow
-                anchors.topMargin: Dims.l(4)
-                anchors.bottomMargin: 0
-            }
-
-            AnchorChanges {
-                target: valueMeter
-                anchors.top: undefined
-                anchors.bottom: slidingRow.top
-            }
-            PropertyChanges {
-                target: valueMeter
-                anchors.topMargin: 0
-                anchors.bottomMargin: Dims.l(12)
-            }
-
-            AnchorChanges {
-                target: valueMeterCaption
-                anchors.top: undefined
-                anchors.bottom: valueMeter.top
-            }
-            PropertyChanges {
-                target: valueMeterCaption
-                anchors.topMargin: 0
-                anchors.bottomMargin: Dims.l(1)
-            }
-
-            AnchorChanges {
-                target: pageDots
-                anchors.top: undefined
-                anchors.bottom: slidingRow.top
-            }
-            PropertyChanges {
-                target: pageDots
-                anchors.topMargin: 0
-                anchors.bottomMargin: Dims.l(4)
-            }
-        }
-    ]
+    // All toggles in a single ordered list
+    readonly property var allToggleIds: {
+        var ids = []
+        var s = sliderToggles.value
+        for (var i = 0; i < s.length; i++)
+            if (toggleEnabled.value[s[i]]) ids.push(s[i])
+        return ids
+    }
 
     readonly property var toggleRegistry: {
         const map = {
@@ -273,109 +179,207 @@ Item {
             map["soundToggle"] = soundToggleComponent;
         }
 
-        const toggles = {};
-        for (const key in map) {
-            if (toggleEnabled.value[key]) {
-                toggles[key] = map[key];
-            }
-        }
-
-        return toggles;
+        return map;
     }
 
-    ListView {
-        id: fixedRow
-        anchors.horizontalCenter: parent.horizontalCenter
-        width: toggleSize * 2 + spacing
-        height: toggleSize
-        orientation: ListView.Horizontal
-        snapMode: ListView.SnapOneItem
-        clip: true
-        interactive: false
-        boundsBehavior: Flickable.StopAtBounds
-        spacing: Dims.l(4)
-
-        readonly property var allToggles: {
-            return fixedToggles.value
-                .map(id => toggleRegistry[id])
-                .filter(Boolean)
+    readonly property var allToggleComponents: {
+        var comps = []
+        for (var i = 0; i < allToggleIds.length; i++) {
+            var c = toggleRegistry[allToggleIds[i]]
+            if (c) comps.push(c)
         }
-
-        model: [allToggles]
-
-        contentWidth: width
-
-        delegate: Item {
-            id: pageItem
-            width: fixedRow.width
-            height: fixedRow.height
-
-            Row {
-                id: toggleRow
-                spacing: Dims.l(8)
-                Repeater {
-                    model: modelData
-                    delegate: Loader {
-                        width: toggleSize - Dims.l(4)
-                        height: width
-                        sourceComponent: modelData
-                    }
-                }
-                anchors.horizontalCenter: parent.horizontalCenter
-            }
-        }
-
-        Component.onCompleted: positionViewAtBeginning()
+        return comps
     }
+
+    // 3 columns × 2 rows = 6 per page, horizontal paging
+    readonly property int columns: 3
+    readonly property int rows: 2
+    readonly property int itemsPerPage: columns * rows
+    readonly property int pageCount: Math.ceil(allToggleComponents.length / itemsPerPage)
+    readonly property real cellSpacing: Dims.l(3)
 
     Connections {
         target: grid
         function onCurrentVerticalPosChanged() {
             if (grid.currentVerticalPos === -1) {
-                slidingRow.positionViewAtBeginning()
+                togglePager.positionViewAtBeginning()
             }
         }
     }
 
+    // Battery + caption at top
+    Item {
+        id: batterySection
+        anchors {
+            top: parent.top
+            left: parent.left
+            right: parent.right
+        }
+        height: Dims.l(28)
+
+            ValueMeter {
+                id: valueMeter
+                width: toggleSize * 1.8
+                height: Dims.l(8)
+                valueLowerBound: 0
+                valueUpperBound: 100
+                anchors {
+                    horizontalCenter: parent.horizontalCenter
+                    top: parent.top
+                    topMargin: Dims.l(6)
+                }
+                property Timer fadeOutTimer: fadeOutTimer
+
+                Timer {
+                    id: fadeOutTimer
+                    interval: 2000
+                    onTriggered: {
+                        valueMeter.state = ""
+                        valueMeter.resetDirection()
+                    }
+                }
+
+                value: batteryChargePercentage.percent
+
+                signal resetDirection
+
+                Behavior on value {
+                    NumberAnimation {
+                        duration: 250
+                        easing.type: Easing.InOutQuad
+                    }
+                }
+
+                isIncreasing: valueMeter.state == "" ? isCharging : false
+                enableAnimations: options.value.batteryAnimation && valueMeter.state == ""
+                particleDesign: options.value.particleDesign
+
+                fillColor: {
+                    if (!options.value.batteryColored) return Qt.rgba(1, 1, 1, 0.3)
+                    if (!valueMeter.state == "") return "#4CA6005F"
+
+                    const percent = batteryChargePercentage.percent
+                    if (percent <= 20) {
+                        const t = (20 - percent) / 20
+                        return Qt.rgba(1, 0.65 * (1 - t), 0, 0.3)
+                    }
+                    if (percent <= 50) {
+                        const t = (50 - percent) / 30
+                        return Qt.rgba(t, 1 - (t * 0.35), 0, 0.3)
+                    }
+                    return Qt.rgba(0, 1, 0, 0.3)
+                }
+
+                Behavior on fillColor {
+                    ColorAnimation { duration: 300 }
+                }
+
+                states: [
+                    State {
+                        name: "brightness"
+                        PropertyChanges { target: valueMeter; value: displaySettings.brightness }
+                        PropertyChanges { target: flashIcon; visible: false }
+                        //% "Brightness"
+                        PropertyChanges { target: valueMeterCaption; text: qsTrId("id-brightness") }
+                    },
+                    State {
+                        name: "volume"
+                        PropertyChanges { target: valueMeter; value: volume }
+                        //% "Volume"
+                        PropertyChanges { target: valueMeterCaption; text: qsTrId("id-volume") }
+                    }
+                ]
+                transitions: Transition {
+                    SequentialAnimation {
+                        ParallelAnimation {
+                            NumberAnimation { target: valueMeter; property: "opacity"; duration: 125; to: 0 }
+                            NumberAnimation { target: valueMeterCaption; property: "opacity"; duration: 125; to: 0 }
+                            NumberAnimation { target: flashIcon; property: "opacity"; duration: 125; to: 0 }
+                        }
+                        ParallelAnimation {
+                            PropertyAnimation { target: valueMeter; property: "value"; duration: 0 }
+                            PropertyAnimation { target: valueMeterCaption; property: "text"; duration: 0 }
+                            PropertyAnimation { target: flashIcon; property: "visible"; duration: 0 }
+                        }
+                        ParallelAnimation {
+                            NumberAnimation { target: valueMeter; property: "opacity"; duration: 125; to: 1 }
+                            NumberAnimation { target: valueMeterCaption; property: "opacity"; duration: 125; to: 1 }
+                            NumberAnimation { target: flashIcon; property: "opacity"; duration: 125; to: 1 }
+                        }
+                    }
+                }
+            }
+
+            Icon {
+                id: flashIcon
+                width: Dims.l(8)
+                height: Dims.l(8)
+                name: "ios-flash"
+                anchors.centerIn: valueMeter
+                visible: isCharging
+                opacity: 1.0
+
+                SequentialAnimation on opacity {
+                    running: isCharging && options.value.batteryAnimation
+                    loops: Animation.Infinite
+                    NumberAnimation { to: 0.7; duration: 1500; easing.type: Easing.InOutQuad }
+                    NumberAnimation { to: 1.0; duration: 1500; easing.type: Easing.InOutQuad }
+                }
+            }
+
+            Label {
+                id: valueMeterCaption
+                anchors {
+                    horizontalCenter: parent.horizontalCenter
+                    top: valueMeter.bottom
+                    topMargin: Dims.l(1)
+                }
+
+                font {
+                    pixelSize: Dims.l(9)
+                    family: "Noto Sans"
+                    styleName: "Condensed Medium"
+                }
+
+                text: batteryChargePercentage.percent + "%"
+            }
+        }
+
+        // Toggle pager — horizontal ListView, 6 per page (2 rows × 3 cols)
     ListView {
-        id: slidingRow
-        anchors.centerIn: parent
-        width: toggleSize * 3 + spacing * 2
-        height: toggleSize
+        id: togglePager
+        anchors {
+            top: batterySection.bottom
+            left: parent.left
+            right: parent.right
+        }
+        height: toggleSize * rows + cellSpacing
         orientation: ListView.Horizontal
         snapMode: ListView.SnapOneItem
         clip: true
         interactive: true
         pressDelay: 200
         boundsBehavior: Flickable.StopAtBounds
-        spacing: Dims.l(4)
-
-        readonly property var allToggles: {
-            return sliderToggles.value
-                .map(id => toggleRegistry[id])
-                .filter(Boolean)
-        }
-
-        property int rowCount: Math.ceil(allToggles.length / 3)
+        highlightRangeMode: ListView.StrictlyEnforceRange
 
         model: {
-            const rows = [];
-            for (let i = 0; i < allToggles.length; i += 3) {
-                rows.push(allToggles.slice(i, i + 3));
+            var pages = []
+            for (var i = 0; i < allToggleComponents.length; i += itemsPerPage) {
+                pages.push(allToggleComponents.slice(i, i + itemsPerPage))
             }
-            return rows;
+            return pages
         }
 
-        contentWidth: width * rowCount
-
         delegate: Item {
-            id: pageItem
-            width: slidingRow.width
-            height: slidingRow.height
+            width: togglePager.width
+            height: togglePager.height
 
-            Row {
-                id: toggleRow
-                spacing: slidingRow.spacing
+            Grid {
+                columns: rootitem.columns
+                spacing: cellSpacing
+                anchors.centerIn: parent
+                width: toggleSize * rootitem.columns + cellSpacing * (rootitem.columns - 1)
+
                 Repeater {
                     model: modelData
                     delegate: Loader {
@@ -384,152 +388,23 @@ Item {
                         sourceComponent: modelData
                     }
                 }
-                anchors.horizontalCenter: parent.horizontalCenter
             }
         }
 
         Component.onCompleted: positionViewAtBeginning()
-
-        onContentXChanged: {
-            const newIndex = Math.round(contentX / width)
-            if (newIndex >= 0 && newIndex < rowCount) currentIndex = newIndex
-        }
     }
-
-    ValueMeter {
-        id: valueMeter
-        width: toggleSize * 1.8
-        height: Dims.l(8)
-        valueLowerBound: 0
-        valueUpperBound: 100
-        anchors.horizontalCenter: parent.horizontalCenter
-        property Timer fadeOutTimer: fadeOutTimer
-
-        Timer {
-            id: fadeOutTimer
-            interval: 2000
-            onTriggered: {
-                valueMeter.state = ""
-
-                // Signal toggles to reset direction
-                valueMeter.resetDirection()
-            }
-        }
-
-        value: batteryChargePercentage.percent
-
-        // Signal to notify toggles to reset direction
-        signal resetDirection
-
-        // Animate value changes for smooth fill width transitions
-        Behavior on value {
-            NumberAnimation {
-                duration: 250
-                easing.type: Easing.InOutQuad
-            }
-        }
-
-        isIncreasing: valueMeter.state == "" ? isCharging : false
-        enableAnimations: options.value.batteryAnimation && valueMeter.state == ""
-        particleDesign: options.value.particleDesign
-
-        fillColor: {
-            if (!options.value.batteryColored) return Qt.rgba(1, 1, 1, 0.3)
-            if (!valueMeter.state == "") return "#4CA6005F"
-
-            const percent = batteryChargePercentage.percent
-            if (percent <= 20) {
-                const t = (20 - percent) / 20
-                return Qt.rgba(1, 0.65 * (1 - t), 0, 0.3)
-            }
-            if (percent <= 50) {
-                const t = (50 - percent) / 30
-                return Qt.rgba(t, 1 - (t * 0.35), 0, 0.3)
-            }
-            return Qt.rgba(0, 1, 0, 0.3)
-        }
-
-        // Use behavior for fill color transitions
-        Behavior on fillColor {
-            ColorAnimation { duration: 300 }
-        }
-
-        states: [
-            State {
-                name: "brightness"
-                PropertyChanges { target: valueMeter; value: displaySettings.brightness }
-                PropertyChanges { target: flashIcon; visible: false }
-                //% "Brightness"
-                PropertyChanges { target: valueMeterCaption; text: qsTrId("id-brightness") }
-                PropertyChanges { target: flashIcon; visible: false }
-            },
-            State {
-                name: "volume"
-                PropertyChanges { target: valueMeter; value: volume }
-                //% "Volume"
-                PropertyChanges { target: valueMeterCaption; text: qsTrId("id-volume") }
-            }
-        ]
-        transitions: Transition {
-            SequentialAnimation {
-                ParallelAnimation {
-                    NumberAnimation { target: valueMeter; property: "opacity"; duration: 125; to: 0 }
-                    NumberAnimation { target: valueMeterCaption; property: "opacity"; duration: 125; to: 0 }
-                    NumberAnimation { target: flashIcon; property: "opacity"; duration: 125; to: 0 }
-                }
-                ParallelAnimation {
-                    PropertyAnimation { target: valueMeter; property: "value"; duration: 0 }
-                    PropertyAnimation { target: valueMeterCaption; property: "text"; duration: 0 }
-                    PropertyAnimation { target: flashIcon; property: "visible"; duration: 0 }
-                }
-                ParallelAnimation {
-                    NumberAnimation { target: valueMeter; property: "opacity"; duration: 125; to: 1 }
-                    NumberAnimation { target: valueMeterCaption; property: "opacity"; duration: 125; to: 1 }
-                    NumberAnimation { target: flashIcon; property: "opacity"; duration: 125; to: 1 }
-                }
-            }
-        }
-    }
-
-    Icon {
-        id: flashIcon
-        width: Dims.l(8)
-        height: Dims.l(8)
-        name: "ios-flash"
-        anchors.centerIn: valueMeter
-        y: -Dims.l(10)
-        visible: isCharging
-        opacity: 1.0
-
-        SequentialAnimation on opacity {
-            running: isCharging && options.value.batteryAnimation
-            loops: Animation.Infinite
-            NumberAnimation { to: 0.7; duration: 1500; easing.type: Easing.InOutQuad }
-            NumberAnimation { to: 1.0; duration: 1500; easing.type: Easing.InOutQuad }
-        }
-    }
-
-    Label {
-        id: valueMeterCaption
-        anchors.horizontalCenter: parent.horizontalCenter
-
-        font {
-            pixelSize: Dims.l(9)
-            family: "Noto Sans"
-            styleName: "Condensed Medium"
-        }
-
-        text: batteryChargePercentage.percent + "%"
-
-    }
-
 
     PageDot {
         id: pageDots
+        visible: pageCount > 1
         height: Dims.l(4)
-        anchors.horizontalCenter: parent.horizontalCenter
-        currentIndex: slidingRow.currentIndex
-        dotNumber: slidingRow.rowCount
+        anchors {
+            top: togglePager.bottom
+            topMargin: Dims.l(2)
+            horizontalCenter: parent.horizontalCenter
+        }
+        currentIndex: togglePager.currentIndex
+        dotNumber: pageCount
         opacity: 0.5
     }
 

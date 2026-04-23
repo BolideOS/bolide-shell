@@ -320,16 +320,10 @@ Item {
                 parent.ready = false
                 w.smoothBorders = true
 
-                if (delta < 0) {
-                    console.warn("[LAUNCH] preloaded window '" + window.title + "' — caching hidden")
-                    comp.cacheApp(w)
-                    comp.topmostApplicationWindow = null
-                } else {
-                    w.x = width
-                    w.moveInAnim.start()
-                    cancelAnimation.start()
-                    setCurrentWindow(w)
-                }
+                w.x = width
+                w.moveInAnim.start()
+                cancelAnimation.start()
+                setCurrentWindow(w)
             }
         }
 
