@@ -93,9 +93,9 @@ int main(int argc, char **argv)
 
     app.setQmlPath("qrc:/qml/MainScreen.qml");
 
-    setenv("EGL_PLATFORM", "wayland", 1);
-    setenv("QT_QPA_PLATFORM", "wayland", 1);
-    setenv("QT_WAYLAND_DISABLE_WINDOWDECORATION", "1", 1);
+    // Platform env (EGL_PLATFORM, QT_QPA_PLATFORM) comes from
+    // /var/lib/environment/compositor/*.conf — do NOT override here.
+    // The compositor IS the hwcomposer, not a wayland client.
     app.mainWindowInstance()->showFullScreen();
 
     // No preloading needed — settings is in-process now
