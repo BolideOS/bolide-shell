@@ -25,7 +25,6 @@
 #include "gesturefilterarea.h"
 #include "notificationsnoozer.h"
 #include "applauncher.h"
-#include "glanceregistry.h"
 
 // Settings types
 #include "volumecontrol.h"
@@ -78,11 +77,6 @@ int main(int argc, char **argv)
     qmlRegisterType<GestureFilterArea>("org.bolide.launcher", 1, 0, "GestureFilterArea");
     qmlRegisterType<NotificationSnoozer>("org.bolide.launcher", 1, 0, "NotificationSnoozer");
     qmlRegisterType<AppLauncher>("org.bolide.launcher", 1, 0, "AppLauncher");
-
-    // Glance registry — central D-Bus service for app glance data
-    GlanceRegistry *glanceRegistry = GlanceRegistry::instance();
-    glanceRegistry->registerService();
-    app.engine()->rootContext()->setContextProperty("glanceRegistry", glanceRegistry);
 
     // Register settings QML types
     qmlRegisterType<VolumeControl>("org.bolide.settings", 1, 0, "VolumeControl");
