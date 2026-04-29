@@ -1,0 +1,175 @@
+/*
+ * Copyright (C) 2026 - Timo Könnecke <github.com/moWerk>
+ * Copyright (C) 2020 - Darrel Griët <idanlcontact@gmail.com>
+ * Copyright (C) 2015 - Florent Revest <revestflo@gmail.com>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <http://www.gnu.org/licenses/>.
+ */
+
+import QtQuick 2.9
+import QtQuick.Layouts 1.3
+import org.asteroid.controls 1.0
+import org.asteroid.utils 1.0
+import org.asteroid.theme 1.0
+import org.asteroid.settings 1.0
+import org.nemomobile.systemsettings 1.0
+import Nemo.Configuration 1.0
+import Nemo.Mce 1.0
+
+Item {
+    TapToWake { id: tapToWake }
+    TiltToWake { id: tiltToWake }
+    DisplaySettings { id: displaySettings }
+    ConfigurationValue {
+        id: bipLevel
+        key: "/org/bolideos/settings/burn-in-protection-level"
+        defaultValue: DeviceSpecs.needsBurnInProtection ? 1.0 : 0.0
+    }
+
+    property var bipLabels: [
+        //% "Off"
+        qsTr("Off"),
+        //% "High"
+        qsTr("High"),
+        //% "Medium"
+        qsTr("Medium"),
+        //% "Low"
+        qsTr("Low")
+    ]
+
+    property var bipValues: [0.0, 1.0, 0.5, 0.25]
+
+    ConfigurationValue {
+        id: alwaysOnDisplay
+        key: "/org/bolideos/settings/always-on-display"
+        defaultValue: true
+    }
+
+    ConfigurationValue {
+        id: nightstandEnabled
+        key: "/desktop/bolide/nightstand/enabled"
+        defaultValue: true
+    }
+
+    MceChargerType {
+        id: mceChargerType
+    }
+
+    property string rowHeight: Dims.h(25)
+
+    Flickable {
+        anchors.fill: parent
+        anchors.topMargin: Dims.l(15)
+        anchors.bottomMargin: Dims.l(15)
+        contentHeight: contentColumn.implicitHeight
+
+        Column {
+            id: contentColumn
+            anchors.fill: parent
+
+            Label {
+                id: brightnessLabel
+                width: parent.width
+                height: Dims.l(12)
+                //% "Brightness"
+                text: qsTr("Brightness")
+                font.pixelSize: Dims.l(6)
+                font.family: Theme.fontFamily
+                verticalAlignment: Text.AlignBottom
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.Wrap
+            }
+
+            ThemedSlider {
+                width: parent.width
+                height: rowHeight
+                stepSize: 10
+                min: 10
+                value: displaySettings.brightness
+                onValueChanged: displaySettings.brightness = value
+            }
+
+            RowSeparator {}
+
+            LabeledSwitch {
+                height: rowHeight
+                width: parent.width
+                //% "Automatic brightness"
+                text: qsTr("Automatic Brightness")
+                checked: displaySettings.ambientLightSensorEnabled
+                onCheckedChanged: displaySettings.ambientLightSensorEnabled = checked
+            }
+
+            RowSeparator {}
+
+            LabeledSwitch {
+                height: rowHeight
+                width: parent.width
+                //% "Always on Display"
+                text: qsTr("Always On Display")
+                checked: alwaysOnDisplay.value
+                onCheckedChanged: {
+                    alwaysOnDisplay.value = checked
+                    // alter displaySettings unless NightStand mode is active
+                    // and we are on a charger
+                    if (!nightstandEnabled.value || mceChargerType.type == MceChargerType.None) {
+                        displaySettings.lowPowerModeEnabled = checked
+                    }
+                }
+            }
+
+            RowSeparator {}
+
+            OptionCycler {
+                height: rowHeight
+                width: parent.width
+                visible: DeviceSpecs.needsBurnInProtection
+                //% "Burn-in Protection"
+                text: qsTr("Burn In Protection")
+                valueArray: bipLabels
+                currentValue: bipLabels[bipValues.indexOf(bipLevel.value)] || bipLabels[0]
+                onValueChanged: bipLevel.value = bipValues[bipLabels.indexOf(value)]
+            }
+
+            RowSeparator {}
+
+            LabeledSwitch {
+                height: rowHeight
+                width: parent.width
+                opacity: !tiltToWake.available ? 0.6 : 1.0
+                enabled: tiltToWake.available
+                //% "Tilt-to-wake"
+                text: qsTr("Tilt To Wake")
+                checked: tiltToWake.enabled
+                onCheckedChanged: tiltToWake.enabled = checked
+            }
+
+            RowSeparator {}
+
+            LabeledSwitch {
+                height: rowHeight
+                width: parent.width
+                //% "Tap-to-wake"
+                text: qsTr("Tap To Wake")
+                checked: tapToWake.enabled
+                onCheckedChanged: tapToWake.enabled = checked
+            }
+        }
+    }
+
+    PageTitle {
+        text: qsTr("Display Page")
+    }
+}
+
