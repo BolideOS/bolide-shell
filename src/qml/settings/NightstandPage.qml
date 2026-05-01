@@ -22,8 +22,8 @@ import QtQuick 2.12
 import QtQuick.Layouts 1.3
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
-import org.asteroid.theme 1.0
-import org.asteroid.settings 1.0
+import org.bolide.theme 1.0
+import org.bolide.settings 1.0
 import org.nemomobile.systemsettings 1.0 as NemoSystemSettings
 import Nemo.Configuration 1.0
 import Nemo.Mce 1.0

@@ -37,7 +37,7 @@ import org.nemomobile.lipstick 0.1
 import org.nemomobile.systemsettings 1.0
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
-import org.asteroid.launcher 1.0
+import org.bolide.launcher 1.0
 import "desktop.js" as Desktop
 
 Item {

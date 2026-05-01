@@ -34,7 +34,7 @@ import QtGraphicalEffects 1.0
 import QtMultimedia 5.8
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
-import org.asteroid.launcher 1.0
+import org.bolide.launcher 1.0
 import org.nemomobile.systemsettings 1.0
 import Nemo.Configuration 1.0
 import Nemo.Mce 1.0

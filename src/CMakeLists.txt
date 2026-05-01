@@ -1,8 +1,8 @@
 # Paths to the original projects (set via externalsrc or defaults)
-set(LAUNCHER_SRC_DIR "${CMAKE_SOURCE_DIR}/../bolide-launcher/src"
-    CACHE PATH "Path to bolide-launcher src/ directory")
-set(SETTINGS_SRC_DIR "${CMAKE_SOURCE_DIR}/../bolide-settings/src"
-    CACHE PATH "Path to bolide-settings src/ directory")
+set(LAUNCHER_SRC_DIR "${CMAKE_CURRENT_SOURCE_DIR}"
+    CACHE PATH "Path to bolide-shell src/ directory" FORCE)
+set(SETTINGS_SRC_DIR "${CMAKE_CURRENT_SOURCE_DIR}"
+    CACHE PATH "Path to bolide-settings src/ directory" FORCE)
 
 # Generate D-Bus proxy classes from settings XML
 find_program(QDBUSXML2CPP NAMES qdbusxml2cpp-qt5 qdbusxml2cpp)
@@ -83,12 +83,12 @@ install(TARGETS bolide-shell
 
 # Install launcher data dirs
 install(DIRECTORY ${LAUNCHER_SRC_DIR}/watchfaces
-	DESTINATION ${CMAKE_INSTALL_DATADIR}/bolide-launcher)
+	DESTINATION ${CMAKE_INSTALL_DATADIR}/bolide-shell)
 install(DIRECTORY ${LAUNCHER_SRC_DIR}/watchfaces-img
-	DESTINATION ${CMAKE_INSTALL_DATADIR}/bolide-launcher)
+	DESTINATION ${CMAKE_INSTALL_DATADIR}/bolide-shell)
 install(DIRECTORY ${LAUNCHER_SRC_DIR}/watchfaces-preview
-	DESTINATION ${CMAKE_INSTALL_DATADIR}/bolide-launcher)
+	DESTINATION ${CMAKE_INSTALL_DATADIR}/bolide-shell)
 install(DIRECTORY ${LAUNCHER_SRC_DIR}/applauncher
-	DESTINATION ${CMAKE_INSTALL_DATADIR}/bolide-launcher)
-install(DIRECTORY ${CMAKE_SOURCE_DIR}/../bolide-launcher/wallpapers
-	DESTINATION ${CMAKE_INSTALL_DATADIR}/bolide-launcher)
+	DESTINATION ${CMAKE_INSTALL_DATADIR}/bolide-shell)
+install(DIRECTORY ${CMAKE_SOURCE_DIR}/wallpapers
+	DESTINATION ${CMAKE_INSTALL_DATADIR}/bolide-shell)
