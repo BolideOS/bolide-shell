@@ -35,6 +35,8 @@
 import QtQuick 2.9
 import QtGraphicalEffects 1.0
 import org.asteroid.controls 1.0
+import org.bolide.ui 1.0
+import "qrc:/qml/desktop.js" as Desktop
 
 GridView {
     id: appsView
@@ -42,8 +44,12 @@ GridView {
     snapMode: GridView.SnapToRow
     anchors.fill: parent
     clip: true
-    cellHeight: appsView.height / 2
-    cellWidth: appsView.width / 2
+    cellHeight: Math.max(
+        appsView.height / 2,
+        UiScale.controlPx(44),
+        UiScale.textSize === "extra-large"
+            ? appsView.cellWidth * 1.18 : 0)
+    cellWidth: Math.max(appsView.width / 2, UiScale.controlPx(44))
 
     preferredHighlightBegin: width / 2 - currentItem.width / 2
     preferredHighlightEnd: width / 2 + currentItem.width / 2
@@ -91,11 +97,11 @@ GridView {
 
     delegate: MouseArea {
         id: launcherItem
-        width: appsView.width / 2
-        height: width
+        width: appsView.cellWidth
+        height: appsView.cellHeight
         enabled: !appsView.dragging
 
-        onClicked: model.object.launchApplication()
+        onClicked: Desktop.launchApplication(model.object)
 
         Item {
             id: circleWrapper
@@ -103,6 +109,8 @@ GridView {
             height: width
             anchors {
                 verticalCenter: parent.verticalCenter
+                verticalCenterOffset: UiScale.textSize === "extra-large"
+                    ? -parent.height * .10 : 0
                 horizontalCenter: parent.horizontalCenter
                 horizontalCenterOffset: index % 2 ? -parent.width * 0.045 : parent.width * 0.045
             }
@@ -140,12 +148,18 @@ GridView {
             anchors.top: icon.bottom
             width: parent.width
             horizontalAlignment: Text.AlignHCenter
-            anchors.topMargin: parent.height * 0.116
+            anchors.topMargin: parent.height *
+                (UiScale.textSize === "extra-large" ? 0.035 : 0.116)
             anchors.horizontalCenter: circleWrapper.horizontalCenter
             color: "#ffffff"
-            font.pixelSize: ((appsView.width > appsView.height ? appsView.height : appsView.width) / Dims.l(100)) * Dims.l(5)
+            font.pixelSize: UiScale.textPx(
+                ((appsView.width > appsView.height
+                  ? appsView.height : appsView.width)
+                 / Dims.l(100)) * Dims.l(5))
+            font.family: UiScale.fontFamily || "Roboto Condensed"
             font.styleName: "SemiCondensed Bold"
             font.letterSpacing: parent.width * 0.002
+            wrapMode: Text.WrapAtWordBoundaryOrAnywhere
             text: model.object.title.toUpperCase() + localeManager.changesObserver
             layer.enabled: true
             layer.effect: DropShadow {

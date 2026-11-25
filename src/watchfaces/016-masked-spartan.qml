@@ -33,7 +33,7 @@ import QtQuick.Shapes 1.0
 import QtGraphicalEffects 1.0
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
-import Nemo.Mce 1.0
+import org.bolide.ui 1.0
 
 Item {
     anchors.fill: parent
@@ -72,13 +72,19 @@ Item {
 
                 renderType: Text.NativeRendering
                 font {
-                    pixelSize: parent.height * .58
+                    pixelSize: Math.min(
+                        UiScale.textPx(parent.height * .58),
+                        parent.height * .68)
                     letterSpacing: -parent.width * .08
-                    family: "League Spartan"
+                    family: UiScale.fontFamily || "League Spartan"
                 }
                 color: Qt.rgba(1, 1, 1, 1)
-                y: parent.height / 3 - height / 2 + voffset
-                x: -parent.width * .055
+                y: Math.max(
+                    0, Math.min(
+                        parent.height - height,
+                        parent.height / 3 - height / 2 + voffset))
+                x: Math.max(
+                    0, Math.min(parent.width - width, -parent.width * .055))
                 text: if (use12H.value) {
                           wallClock.time.toLocaleString(Qt.locale(), "hh ap").slice(0, 2).replace(/1/g," 1 ") }
                       else
@@ -92,13 +98,19 @@ Item {
 
                 renderType: Text.NativeRendering
                 font {
-                    pixelSize: parent.height * .58
+                    pixelSize: Math.min(
+                        UiScale.textPx(parent.height * .58),
+                        parent.height * .68)
                     letterSpacing: -parent.width * .06
-                    family: "League Spartan"
+                    family: UiScale.fontFamily || "League Spartan"
                 }
                 color: Qt.rgba(1, 1, 1, 1)
-                y: parent.height / 1.3 - height / 2 + voffset
-                x: parent.width*.25
+                y: Math.max(
+                    0, Math.min(
+                        parent.height - height,
+                        parent.height / 1.3 - height / 2 + voffset))
+                x: Math.max(
+                    0, Math.min(parent.width - width, parent.width * .25))
                 text: wallClock.time.toLocaleString(Qt.locale(), "<b>mm</b>").replace(/1/g,"&nbsp;1")
             }
 
@@ -111,9 +123,9 @@ Item {
                     leftMargin: parent.height * .19
                 }
                 font {
-                    pixelSize: parent.height * .24
+                    pixelSize: UiScale.textPx(parent.height * .24)
                     letterSpacing: -parent.width * .025
-                    family: "League Spartan"
+                    family: UiScale.fontFamily || "League Spartan"
                 }
                 color: Qt.rgba(1, 1, 1, 1)
                 visible: !displayAmbient
@@ -129,9 +141,9 @@ Item {
                     leftMargin: parent.height * .222
                 }
                 font {
-                    pixelSize: parent.height * .1
+                    pixelSize: UiScale.textPx(parent.height * .1)
                     letterSpacing: -parent.width * .01
-                    family: "League Spartan"
+                    family: UiScale.fontFamily || "League Spartan"
                 }
                 visible: use12H.value
                 lineHeight: .9
@@ -149,9 +161,9 @@ Item {
                     rightMargin: parent.height * .24
                 }
                 font{
-                    pixelSize: parent.height * .24
+                    pixelSize: UiScale.textPx(parent.height * .24)
                     letterSpacing: -parent.width * .025
-                    family: "League Spartan"
+                    family: UiScale.fontFamily || "League Spartan"
                 }
                 lineHeight: .7
                 color: Qt.rgba(1, 1, 1, 1)
@@ -168,9 +180,9 @@ Item {
                     rightMargin: parent.height * .23
                 }
                 font {
-                    pixelSize: parent.height*.1
+                    pixelSize: UiScale.textPx(parent.height * .1)
                     letterSpacing: -parent.width * .01
-                    family: "League Spartan"
+                    family: UiScale.fontFamily || "League Spartan"
                 }
                 lineHeight: .7
                 color: Qt.rgba(1, 1, 1, 1)
@@ -207,7 +219,7 @@ Item {
             property int batteryPercentChanged: batteryChargePercentage.percent
 
             anchors.fill: parent
-            visible: nightstandMode.active
+            visible: nightstandMode.active && batteryChargePercentage.known
             layer {
                 enabled: true
                 samples: 4
@@ -251,8 +263,6 @@ Item {
             }
         }
 
-        MceBatteryLevel {
-            id: batteryChargePercentage
-        }
+        QtObject { id: batteryChargePercentage; property bool known: powerdDisplay.batteryKnown; property int percent: powerdDisplay.batteryLevel; property string displayText: known && powerdDisplay.batteryLevel >= 0 ? powerdDisplay.batteryLevel + "%" : "--" }
     }
 }

@@ -26,7 +26,7 @@ import QtQuick.Shapes 1.0
 import QtGraphicalEffects 1.0
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
-import Nemo.Mce 1.0
+import org.bolide.ui 1.0
 
 Item {
     anchors.fill: parent
@@ -34,9 +34,7 @@ Item {
     property string imgPath: "../watchfaces-img/analog-scientific-v2-"
     property real rad: .01745
 
-    MceBatteryLevel {
-        id: batteryChargePercentage
-    }
+    QtObject { id: batteryChargePercentage; property bool known: powerdDisplay.batteryKnown; property int percent: powerdDisplay.batteryLevel; property string displayText: known && powerdDisplay.batteryLevel >= 0 ? powerdDisplay.batteryLevel + "%" : "--" }
 
     Item {
         id: root
@@ -109,8 +107,8 @@ Item {
                                centerY + Math.sin(rotM * 2 * Math.PI) * parent.width * .388 :
                                centerY + Math.sin(rotM * 2 * Math.PI) * parent.width * .4
                     font {
-                        pixelSize: parent.height * .088
-                        family: "Outfit"
+                        pixelSize: UiScale.textPx(parent.height * .088)
+                        family: UiScale.fontFamily || "Outfit"
                         styleName: "Regular"
                     }
                     horizontalAlignment: Text.AlignHCenter
@@ -141,8 +139,8 @@ Item {
                         verticalCenterOffset: -parent.height * .005
                     }
                     font {
-                        pixelSize: parent.height * .31
-                        family: "Raleway"
+                        pixelSize: UiScale.textPx(parent.height * .31)
+                        family: UiScale.fontFamily || "Raleway"
                     }
                     visible: !displayAmbient
                     color: "white"
@@ -167,8 +165,8 @@ Item {
                     verticalCenterOffset: -parent.width * .124
                 }
                 font {
-                    pixelSize: parent.height * .15
-                    family: "Open Sans"
+                    pixelSize: UiScale.textPx(parent.height * .15)
+                    family: UiScale.fontFamily || "Open Sans"
                     styleName: "Regular"
                     letterSpacing: -parent.width * .001
                 }
@@ -188,8 +186,8 @@ Item {
                     leftMargin: root.width * .004
                 }
                 font {
-                    pixelSize: root.height * .15
-                    family: "Open Sans"
+                    pixelSize: UiScale.textPx(root.height * .15)
+                    family: UiScale.fontFamily || "Open Sans"
                     styleName: "Light"
                     letterSpacing: -parent.width * .001
                 }
@@ -207,8 +205,8 @@ Item {
                     bottomMargin: -parent.width * .012
                 }
                 font {
-                    pixelSize: root.height * .06
-                    family: "Open Sans Condensed"
+                    pixelSize: UiScale.textPx(root.height * .06)
+                    family: UiScale.fontFamily || "Open Sans Condensed"
                     styleName: "Regular"
                 }
                 visible: use12H.value
@@ -289,9 +287,12 @@ Item {
                                    "#ffffffff" :
                                    "#88ffffff"
                         font {
-                            pixelSize: currentDayHighlight ? root.height * .036 : root.height * .03
+                            pixelSize: UiScale.textPx(
+                                currentDayHighlight
+                                    ? root.height * .036
+                                    : root.height * .03)
                             letterSpacing: parent.width * .004
-                            family: "Outfit"
+                            family: UiScale.fontFamily || "Outfit"
                             styleName: currentDayHighlight ?
                                             "Bold" :
                                             "Regular"
@@ -313,8 +314,8 @@ Item {
                         verticalCenterOffset: -root.width * .003
                     }
                     font {
-                        pixelSize: parent.height * .39
-                        family: "Noto Sans"
+                        pixelSize: UiScale.textPx(parent.height * .39)
+                        family: UiScale.fontFamily || "Noto Sans"
                         styleName: "Condensed Light"
                     }
                     color: "#ffffffff"
@@ -392,11 +393,12 @@ Item {
                         antialiasing: true
                         opacity: !displayAmbient ? 1 : .6
                         font {
-                            pixelSize: currentMonthHighlight ?
-                                           root.height * .036 :
-                                           root.height * .03
+                            pixelSize: UiScale.textPx(
+                                currentMonthHighlight
+                                    ? root.height * .036
+                                    : root.height * .03)
                             letterSpacing: parent.width * .004
-                            family: "Outfit"
+                            family: UiScale.fontFamily || "Outfit"
                             styleName: currentMonthHighlight ?
                                            "Bold" :
                                            "Regular"
@@ -419,8 +421,8 @@ Item {
                     anchors.centerIn: parent
                     renderType: Text.NativeRendering
                     font {
-                        pixelSize: parent.height * .366
-                        family: "Noto Sans"
+                        pixelSize: UiScale.textPx(parent.height * .366)
+                        family: UiScale.fontFamily || "Noto Sans"
                         styleName: "Condensed Light"
                         letterSpacing: -root.width * .0018
                     }
@@ -442,6 +444,7 @@ Item {
                 }
                 width: parent.width * .26
                 height: parent.height * .26
+                visible: batteryChargePercentage.known
 
                 Canvas {
                     id: batteryArc
@@ -513,12 +516,17 @@ Item {
                     anchors.centerIn: parent
                     renderType: Text.NativeRendering
                     font {
-                        pixelSize: parent.height * (batteryDisplay.text === "100" ? 0.46 : .48)
-                        family: "Outfit"
+                        pixelSize: Math.min(
+                            UiScale.textPx(
+                                parent.height *
+                                (batteryDisplay.text === "100"
+                                 ? 0.46 : .48)),
+                            parent.height * .60)
+                        family: UiScale.fontFamily || "Outfit"
                         styleName:"Thin"
                     }
                     color: "#ffffffff"
-                    text: batteryChargePercentage.percent
+                    text: batteryChargePercentage.known ? batteryChargePercentage.displayText : "--"
 
                     Text {
                          id: batteryPercent
@@ -528,8 +536,8 @@ Item {
                              verticalCenterOffset: parent.height*.34
                          }
                          font {
-                             pixelSize: parent.height * .194
-                             family: "Open Sans"
+                             pixelSize: UiScale.textPx(parent.height * .194)
+                             family: UiScale.fontFamily || "Open Sans"
                              styleName:"Regular"
                          }
                          renderType: Text.NativeRendering
@@ -663,7 +671,7 @@ Item {
                 smooth: true
                 textureSize: Qt.size(nightstandMode.width * 2, nightstandMode.height * 2)
             }
-            visible: nightstandMode.active
+            visible: nightstandMode.active && batteryChargePercentage.known
 
             Repeater {
                 id: segmentedArc

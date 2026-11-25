@@ -16,11 +16,12 @@
 import QtQuick 2.9
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
+import org.bolide.ui 1.0
 
 ListView {
     id: snapList
 
-    property int itemHeight: Dims.h(17)
+    property int itemHeight: UiScale.controlPx(44)
 
     preferredHighlightBegin: height / 2 - itemHeight / 2
     preferredHighlightEnd: height / 2 + itemHeight / 2

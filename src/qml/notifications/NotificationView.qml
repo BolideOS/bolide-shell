@@ -29,10 +29,19 @@
 
 import QtQuick 2.9
 import org.asteroid.controls 1.0
+import org.asteroid.utils 1.0
+import org.bolide.ui 1.0
 import QtMultimedia 5.4
 
 MouseArea {
     id: view
+    LayoutMirroring.enabled:
+        Qt.application.layoutDirection === Qt.RightToLeft
+
+    readonly property real safeInset:
+        DeviceSpecs.hasRoundScreen
+        ? Math.max(Dims.w(8), width * 0.1)
+        : Dims.w(5)
 
     property QtObject panelsGrid
     property QtObject notification
@@ -93,7 +102,7 @@ MouseArea {
     Column {
         id: column
         anchors.horizontalCenter: parent.horizontalCenter
-        width: view.width * 0.7
+        width: view.width - 2 * view.safeInset
 
         Item {
             id: spacing1
@@ -102,13 +111,21 @@ MouseArea {
         }
 
         Row {
-            height: Dims.h(10)
+            width: parent.width
+            height:
+                Math.max(
+                    Dims.h(10),
+                    appName.implicitHeight,
+                    timestamp.implicitHeight)
 
             Label {
                 id: appName
-                width: Dims.w(56)
-                font.pixelSize: Dims.l(6)
-                elide: Text.ElideRight
+                width: parent.width - timestamp.width - Dims.w(2)
+                font {
+                    pixelSize: UiScale.textPx(Dims.l(6))
+                    family: UiScale.fontFamily
+                }
+                wrapMode: Text.WordWrap
 
                 Connections {
                     target: panelsGrid
@@ -118,9 +135,13 @@ MouseArea {
 
             Label {
                 id: timestamp
-                font.pixelSize: appName.font.pixelSize
+                font {
+                    pixelSize: appName.font.pixelSize
+                    family: UiScale.fontFamily
+                }
                 horizontalAlignment: Text.AlignRight
-                width: Dims.w(14)
+                width: Math.min(parent.width * 0.34, Dims.w(25))
+                wrapMode: Text.WordWrap
             }
         }
 
@@ -132,9 +153,13 @@ MouseArea {
 
         Label {
             id: summary
-            font.bold: true
+            font {
+                pixelSize: UiScale.textPx(Dims.l(7))
+                family: UiScale.fontFamily
+                bold: true
+            }
             width: parent.width
-            elide: Text.ElideRight
+            wrapMode: Text.WordWrap
         }
 
         Item {
@@ -148,6 +173,10 @@ MouseArea {
             anchors.horizontalCenter: parent.horizontalCenter
             wrapMode: Text.Wrap
             width: parent.width
+            font {
+                pixelSize: UiScale.textPx(Dims.l(6))
+                family: UiScale.fontFamily
+            }
         }
 
         Item {
@@ -160,8 +189,7 @@ MouseArea {
             //% "Dismiss"
             text: qsTr("Dismiss") + localeManager.changesObserver
             anchors.horizontalCenter: parent.horizontalCenter
-            width: Dims.w(55)
-            height: Dims.h(20)
+            width: parent.width
             onClicked: if (notification !== undefined && notification.userRemovable) notification.actionInvoked("default")
         }
 

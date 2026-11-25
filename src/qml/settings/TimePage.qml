@@ -20,6 +20,7 @@ import QtQuick 2.9
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
 import org.bolide.theme 1.0
+import org.bolide.ui 1.0
 import Nemo.Time 1.0
 import Nemo.Configuration 1.0
 import org.nemomobile.systemsettings 1.0
@@ -45,8 +46,9 @@ Item {
             right: parent.right
             rightMargin: DeviceSpecs.hasRoundScreen ? Dims.w(5) : 0
             top: title.bottom
+            bottom: confirmButton.top
+            bottomMargin: Dims.h(3)
         }
-        height: Dims.h(60)
 
         property int spinnerWidth: use12H.value ? width/3 : width/2
 
@@ -56,7 +58,12 @@ Item {
             width: parent.spinnerWidth
             model: use12H.value ? 12 : 24
             showSeparator: true
-            delegate: SpinnerDelegate { text: (index == 0 && use12H.value) ? "12" : ("0" + index).slice(-2) }
+            delegate: SpinnerDelegate {
+                text: (index == 0 && use12H.value)
+                    ? "12" : ("0" + index).slice(-2)
+                font.pixelSize: UiScale.textPx(Dims.l(6))
+                font.family: Theme.fontFamily
+            }
         }
 
         CircularSpinner {
@@ -72,7 +79,11 @@ Item {
             height: parent.height
             width: parent.spinnerWidth
             model: 2
-            delegate: SpinnerDelegate { text: index == 0 ? "AM" : "PM" }
+            delegate: SpinnerDelegate {
+                text: index == 0 ? "AM" : "PM"
+                font.pixelSize: UiScale.textPx(Dims.l(5))
+                font.family: Theme.fontFamily
+            }
         }
     }
 
@@ -87,6 +98,9 @@ Item {
     }
 
     IconButton {
+        id: confirmButton
+        width: UiScale.controlPx(44)
+        height: width
         iconName: "ios-checkmark-circle-outline"
         anchors { 
             bottom: parent.bottom
@@ -106,6 +120,7 @@ Item {
     }
 
     PageTitle {
-        text: qsTr("Time Page")
+        id: title
+        text: qsTr("Time")
     }
 }

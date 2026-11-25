@@ -28,7 +28,7 @@ import QtQuick.Shapes 1.0
 import QtGraphicalEffects 1.0
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
-import Nemo.Mce 1.0
+import org.bolide.ui 1.0
 
 Item {
     anchors.fill: parent
@@ -87,8 +87,10 @@ Item {
                     verticalCenter: parent.verticalCenter
                 }
                 font {
-                    pixelSize: parent.height * .87
-                    family: "BebasKai"
+                    pixelSize: Math.min(
+                        UiScale.textPx(parent.height * .87),
+                        parent.height * .9)
+                    family: UiScale.fontFamily || "BebasKai"
                     styleName:"Bold"
                 }
                 color: Qt.rgba(1, 1, 1, .9)
@@ -109,8 +111,12 @@ Item {
                 property real rotM: (wallClock.time.getMinutes() - 15) / 60
                 property real centerX: parent.width / 2
                 property real centerY: parent.height / 2
-                property real minuteX: centerX+Math.cos(rotM * 2 * Math.PI) * width / 2.75
-                property real minuteY: centerY+Math.sin(rotM * 2 * Math.PI) * height / 2.75
+                property real minuteRadius: UiScale.textSize === "extra-large"
+                    ? width * .33 : width / 2.75
+                property real minuteX: centerX +
+                    Math.cos(rotM * 2 * Math.PI) * minuteRadius
+                property real minuteY: centerY +
+                    Math.sin(rotM * 2 * Math.PI) * minuteRadius
 
                 anchors.fill: parent
                 renderStrategy: Canvas.Cooperative
@@ -123,7 +129,11 @@ Item {
                     ctx.fillStyle = Qt.rgba(.184, .184, .184, .95)
                     ctx.beginPath()
                     ctx.moveTo(minuteX, minuteY)
-                    ctx.arc(minuteX, minuteY, width / 8.6, rot1, rot2, false);
+                    ctx.arc(
+                        minuteX, minuteY,
+                        UiScale.textSize === "extra-large"
+                            ? width / 7 : width / 8.6,
+                        rot1, rot2, false);
                     ctx.lineTo(minuteX, minuteY);
                     ctx.fill();
                 }
@@ -135,16 +145,18 @@ Item {
                 property real rotM: (wallClock.time.getMinutes() - 15) / 60
                 property real centerX: parent.width / 2 - width / 2
                 property real centerY: parent.height / 2 - height / 2
+                property real minuteRadius: UiScale.textSize === "extra-large"
+                    ? parent.width * .33 : parent.width / 2.75
 
                 font {
-                    pixelSize: parent.height / 5.24
-                    family: "BebasKai"
+                    pixelSize: UiScale.textPx(parent.height / 5.24)
+                    family: UiScale.fontFamily || "BebasKai"
                     styleName:'Condensed'
                 }
                 color: "white"
                 opacity: 1.00
-                x: centerX + Math.cos(rotM * 2 * Math.PI) * parent.width * .364
-                y: centerY+Math.sin(rotM * 2 * Math.PI) * parent.width * .364
+                x: centerX + Math.cos(rotM * 2 * Math.PI) * minuteRadius
+                y: centerY + Math.sin(rotM * 2 * Math.PI) * minuteRadius
                 text: wallClock.time.toLocaleString(Qt.locale(), "mm")
             }
         }
@@ -156,7 +168,7 @@ Item {
             property int batteryPercentChanged: batteryChargePercentage.percent
 
             anchors.fill: parent
-            visible: nightstandMode.active
+            visible: nightstandMode.active && batteryChargePercentage.known
             layer {
                 enabled: true
                 samples: 4
@@ -201,9 +213,7 @@ Item {
         }
     }
 
-    MceBatteryLevel {
-        id: batteryChargePercentage
-    }
+    QtObject { id: batteryChargePercentage; property bool known: powerdDisplay.batteryKnown; property int percent: powerdDisplay.batteryLevel; property string displayText: known && powerdDisplay.batteryLevel >= 0 ? powerdDisplay.batteryLevel + "%" : "--" }
 
     Connections {
         target: wallClock

@@ -22,8 +22,11 @@ import Nemo.Time 1.0
 import Nemo.Configuration 1.0
 import org.asteroid.controls 1.0
 import QtQml.Models 2.12
+import org.bolide.theme 1.0
+import org.bolide.ui 1.0
 
 Item {
+    id: root
     property alias displayAmbient: compositor.displayAmbient
     property bool fakePressed:     false
     property bool toTopAllowed:    false
@@ -36,6 +39,7 @@ Item {
     property bool forbidRight:     false
     property var launcherCenterColor: alb.centerColor("")
     property var launcherOuterColor: alb.outerColor("")
+    property var launcherColorOverride: false
 
     ConfigurationValue {
         id: appLauncherSource
@@ -45,8 +49,8 @@ Item {
 
     GridView {
         id: grid
-        cellWidth: Dims.w(50)
-        cellHeight: Dims.h(40)
+        cellWidth: width / 2
+        cellHeight: Math.max(Dims.h(36), UiScale.controlPx(88))
         anchors.fill: parent
 
         model: FolderListModel {
@@ -74,6 +78,11 @@ Item {
             property int bottomOffset
             property int widthOffset
             property int heightOffset
+        }
+
+        QtObject {
+            id: appLauncher
+            property bool fakePressed: false
         }
 
         QtObject {
@@ -146,8 +155,32 @@ Item {
                     anchors.centerIn: parent
                     width: Math.min(grid.cellWidth, grid.cellHeight)
                     height: Math.min(grid.cellWidth, grid.cellHeight)
+                    active: true
                     source: folderModel.folder + "/" + fileName
                     asynchronous: true
+                    onStatusChanged: {
+                        if (status === Loader.Error)
+                            console.warn(
+                                "[SHELL] Launcher preview failed: "
+                                + fileName)
+                    }
+                }
+
+                AdaptiveLabel {
+                    anchors {
+                        fill: parent
+                        margins: Dims.w(4)
+                    }
+                    visible: preview.status !== Loader.Ready
+                    text: fileName.replace(
+                        /^\d+-/, "").replace(/\.qml$/, "")
+                        .replace(/-/g, " ")
+                    color: Theme.textPrimary
+                    font.pixelSize: UiScale.textPx(Dims.l(3.8))
+                    font.family: Theme.fontFamily
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                    wrapMode: Text.WordWrap
                 }
 
                 Timer {
@@ -156,6 +189,8 @@ Item {
                     running: preview.status == Loader.Ready && (appLauncherSource.value == folderModel.folder + "/" + fileName)
                     repeat: true
                     onTriggered: {
+                        if (!preview.item)
+                            return
                         if (preview.item.currentIndex == 0) {
                             preview.item.currentIndex = preview.item.count - 1;
                         } else {

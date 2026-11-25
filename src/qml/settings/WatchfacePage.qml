@@ -26,9 +26,17 @@ import Nemo.Configuration 1.0
 import Nemo.Time 1.0
 
 Item {
+    id: watchfacePage
     property alias displayAmbient: compositor.displayAmbient
     property string assetPath: "file:///usr/share/bolide-launcher/"
     property alias watchface: watchfaceSource.value
+    property real topInset: 0
+    property real bottomInset: 0
+    signal selectionCommitted(string source)
+
+    function selectWatchface(source) {
+        selector.selectSource(source)
+    }
 
     ConfigurationValue {
         id: watchfaceSource
@@ -54,6 +62,10 @@ Item {
     }
 
     WatchfaceSelector {
+        id: selector
         anchors.fill: parent
+        anchors.topMargin: watchfacePage.topInset
+        anchors.bottomMargin: watchfacePage.bottomInset
+        onSelectionCommitted: watchfacePage.selectionCommitted(source)
     }
 }

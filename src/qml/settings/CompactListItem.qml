@@ -11,19 +11,23 @@ import QtGraphicalEffects 1.0
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
 import org.bolide.theme 1.0
+import org.bolide.ui 1.0
 
 Item {
     id: root
     property alias title: label.text
     property alias iconName: icon.name
     property bool highlight: false
-    property int iconSize: Dims.h(10)
-    property int labelFontSize: Dims.l(9)
+    property int iconSize: UiScale.controlPx(34)
+    property int labelFontSize: UiScale.textPx(Dims.l(7.2))
     property color iconColor: Theme.iconActive
     signal clicked()
 
     width: parent ? parent.width : 0
-    height: Dims.h(17)
+    implicitHeight: Math.max(
+        UiScale.controlPx(44), label.implicitHeight + Dims.h(4))
+    height: implicitHeight
+    LayoutMirroring.enabled: Qt.application.layoutDirection === Qt.RightToLeft
 
     // ========= CLASSIC STYLE (flat, no gradients/shaders) =========
     Rectangle {
@@ -206,7 +210,47 @@ Item {
     MouseArea {
         id: clickArea
         anchors.fill: parent
-        onClicked: root.clicked()
+        property real pressX: 0
+        property real pressY: 0
+        property bool moved: false
+        property bool activationSent: false
+
+        Timer {
+            id: activationTimer
+            interval: 120
+            repeat: false
+            onTriggered: {
+                if (!clickArea.moved
+                        && !clickArea.activationSent) {
+                    clickArea.activationSent = true
+                    root.clicked()
+                }
+            }
+        }
+
+        onPressed: {
+            pressX = mouse.x
+            pressY = mouse.y
+            moved = false
+            activationSent = false
+            activationTimer.restart()
+        }
+        onPositionChanged: {
+            if (Math.abs(mouse.x - pressX) > 8
+                    || Math.abs(mouse.y - pressY) > 8) {
+                moved = true
+                activationTimer.stop()
+            }
+        }
+        onReleased: {
+            activationTimer.stop()
+            if (!moved && !activationSent)
+                root.clicked()
+        }
+        onCanceled: {
+            moved = true
+            activationTimer.stop()
+        }
     }
 
     Icon {
@@ -251,15 +295,21 @@ Item {
         }
     }
 
-    Label {
+    AdaptiveLabel {
         id: label
+        objectName: "adaptiveMenuLabel"
         renderType: Text.NativeRendering
         color: root.highlight ? Theme.menuSelectedText : Theme.menuUnselectedText
         anchors {
             leftMargin: Dims.w(2)
             left: separatorAnchor.right
+            right: parent.right
+            rightMargin: Dims.w(6)
             verticalCenter: parent.verticalCenter
         }
+        wrapMode: Text.WordWrap
+        horizontalAlignment: Text.AlignLeft
+        clip: false
         font {
             pixelSize: labelFontSize
             family: Theme.fontFamily

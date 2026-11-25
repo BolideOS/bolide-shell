@@ -55,6 +55,7 @@ Item {
     }
 
     WatchfaceSelector {
+        nightstand: true
         anchors.fill: parent
     }
 }

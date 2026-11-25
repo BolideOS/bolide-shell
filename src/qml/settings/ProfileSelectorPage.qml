@@ -19,12 +19,20 @@ import QtQuick 2.9
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
 import org.bolide.theme 1.0
+import org.bolide.ui 1.0
 import Nemo.DBus 2.0
+import "BatteryUi.js" as BatteryUi
 
 Item {
     id: root
 
     property string activeProfileId: ""
+    property string pendingProfileId: ""
+    property string profileIdBeforeActivation: ""
+    property string observedActiveProfileId: ""
+    property bool activationUnconfirmed: false
+    property string activationFault: ""
+    property int activationGeneration: 0
 
     ListModel {
         id: profilesModel
@@ -41,23 +49,171 @@ Item {
 
         function handleError(error) {
             console.log("Profile Selector D-Bus error:", error)
+            activationFault = qsTr("bolide-powerd error: %1").arg(error)
         }
 
         function loadData() {
             typedCall("GetActiveProfile", [], function(result) {
-                activeProfileId = result
+                if (pendingProfileId) {
+                    var readback = BatteryUi.profileReadbackResult(
+                        pendingProfileId, result)
+                    activeProfileId = readback.activeProfileId
+                    pendingProfileId = readback.pendingProfileId
+                    activationUnconfirmed = readback.unconfirmed
+                    activationFault = readback.fault
+                    ++activationGeneration
+                    if (readback.confirmed)
+                        layerStack.pop(root)
+                } else {
+                    activeProfileId = result
+                }
             }, handleError)
 
             typedCall("GetProfiles", [], function(result) {
-                var profiles = JSON.parse(result)
-                profilesModel.clear()
-                for (var i = 0; i < profiles.length; i++) {
-                    profilesModel.append(profiles[i])
+                try {
+                    var profiles = BatteryUi.profilesFromJson(result)
+                    profilesModel.clear()
+                    for (var i = 0; i < profiles.length; i++) {
+                        profilesModel.append(profiles[i])
+                    }
+                } catch (error) {
+                    activationFault = qsTr("Invalid profile list: %1").arg(error)
                 }
             }, handleError)
         }
 
+        function activateProfile(profileId) {
+            if (pendingProfileId)
+                return
+            var generation = ++activationGeneration
+            profileIdBeforeActivation = activeProfileId
+            observedActiveProfileId = ""
+            pendingProfileId = profileId
+            activationUnconfirmed = false
+            activationFault = ""
+            typedCall("SetActiveProfile",
+                [{"type": "s", "value": profileId}],
+                function(success) {
+                    if (generation !== activationGeneration)
+                        return
+                    if (success !== true) {
+                        var failure = BatteryUi.profileActivationResult(
+                            profileIdBeforeActivation, profileId, false)
+                        activeProfileId = failure.activeProfileId
+                        pendingProfileId = failure.pendingProfileId
+                        activationUnconfirmed = false
+                        activationFault = failure.fault
+                        return
+                    }
+
+                    typedCall("GetActiveProfile", [], function(appliedId) {
+                        if (generation !== activationGeneration)
+                            return
+                        var readback = BatteryUi.profileReadbackResult(
+                            profileId, appliedId)
+                        activeProfileId = readback.activeProfileId
+                        pendingProfileId = readback.pendingProfileId
+                        activationUnconfirmed = readback.unconfirmed
+                        activationFault = readback.fault
+                        if (!readback.unconfirmed)
+                            ++activationGeneration
+                        if (readback.confirmed)
+                            layerStack.pop(root)
+                    }, function(error) {
+                        if (generation !== activationGeneration)
+                            return
+                        var unconfirmed = BatteryUi.profileUnconfirmedResult(
+                            profileId, observedActiveProfileId === profileId,
+                            qsTr("Profile activation write succeeded, but confirmation failed: %1").arg(error))
+                        activeProfileId = unconfirmed.activeProfileId
+                        pendingProfileId = unconfirmed.pendingProfileId
+                        activationUnconfirmed = unconfirmed.unconfirmed
+                        activationFault = unconfirmed.fault
+                        if (unconfirmed.confirmed)
+                            layerStack.pop(root)
+                    })
+                }, function(error) {
+                    if (generation !== activationGeneration)
+                        return
+                    var unconfirmed = BatteryUi.profileUnconfirmedResult(
+                        profileId, observedActiveProfileId === profileId,
+                        qsTr("Profile activation outcome is unconfirmed: %1").arg(error))
+                    activeProfileId = unconfirmed.activeProfileId
+                    pendingProfileId = unconfirmed.pendingProfileId
+                    activationUnconfirmed = unconfirmed.unconfirmed
+                    activationFault = unconfirmed.fault
+                    if (unconfirmed.confirmed)
+                        layerStack.pop(root)
+                })
+        }
+
+        function verifyPendingActivation() {
+            if (!pendingProfileId)
+                return
+            var generation = activationGeneration
+            var intended = pendingProfileId
+            activationFault = qsTr("Verifying intended profile %1").arg(intended)
+            typedCall("GetActiveProfile", [], function(appliedId) {
+                if (generation !== activationGeneration)
+                    return
+                var readback = BatteryUi.profileReadbackResult(
+                    intended, appliedId)
+                activeProfileId = readback.activeProfileId
+                pendingProfileId = readback.pendingProfileId
+                activationUnconfirmed = readback.unconfirmed
+                activationFault = readback.fault
+                if (!readback.unconfirmed)
+                    ++activationGeneration
+                if (readback.confirmed) {
+                    layerStack.pop(root)
+                }
+            }, function(error) {
+                if (generation !== activationGeneration)
+                    return
+                activeProfileId = ""
+                activationUnconfirmed = true
+                activationFault = qsTr("Profile verification failed: %1").arg(error)
+            })
+        }
+
+        function cancelPendingActivation() {
+            if (!pendingProfileId)
+                return
+            ++activationGeneration
+            pendingProfileId = ""
+            activationUnconfirmed = false
+            activationFault = ""
+            activeProfileId = ""
+            var generation = activationGeneration
+            typedCall("GetActiveProfile", [], function(appliedId) {
+                if (generation !== activationGeneration)
+                    return
+                activeProfileId = appliedId || ""
+            }, function(error) {
+                if (generation !== activationGeneration)
+                    return
+                activationFault = qsTr("Could not reconcile active profile: %1").arg(error)
+            })
+        }
+
         function activeProfileChanged(newId) {
+            observedActiveProfileId = newId
+            if (!newId)
+                return
+
+            if (pendingProfileId) {
+                var result = BatteryUi.profileReadbackResult(
+                    pendingProfileId, newId)
+                activeProfileId = result.activeProfileId
+                pendingProfileId = result.pendingProfileId
+                activationUnconfirmed = result.unconfirmed
+                activationFault = result.fault
+                ++activationGeneration
+                if (result.confirmed)
+                    layerStack.pop(root)
+                return
+            }
+
             activeProfileId = newId
         }
 
@@ -72,23 +228,51 @@ Item {
 
     SnapListView {
         id: profileListView
-        anchors.fill: parent
+        anchors {
+            fill: parent
+            topMargin: Dims.h(15)
+            leftMargin: DeviceSpecs.hasRoundScreen ? Dims.w(7) : Dims.w(2)
+            rightMargin: DeviceSpecs.hasRoundScreen ? Dims.w(7) : Dims.w(2)
+            bottomMargin:
+                (activationActions.visible
+                    ? activationActions.implicitHeight + Dims.h(2) : 0)
+                + (activationFaultLabel.visible
+                    ? activationFaultLabel.implicitHeight + Dims.h(2) : 0)
+                + (DeviceSpecs.hasRoundScreen ? Dims.h(7) : Dims.h(3))
+        }
         model: profilesModel
+        itemHeight: Math.max(
+            UiScale.controlPx(Dims.h(17)),
+            UiScale.textPx(Dims.l(13))
+                + UiScale.textPx(Dims.l(4)) + Dims.h(4))
 
         delegate: CompactListItem {
             title: model.name
             iconName: model.icon || "ios-battery-full"
-            highlight: ListView.isCurrentItem
+            highlight: model.id === activeProfileId
+            enabled: pendingProfileId === ""
+            width: profileListView.width
+            height: Math.max(profileListView.itemHeight, implicitHeight)
+            labelFontSize: UiScale.textPx(Dims.l(9))
 
             onClicked: {
-                powerd.typedCall("SetActiveProfile",
-                    [{"type": "s", "value": model.id}],
-                    function(success) {
-                        if (success) {
-                            activeProfileId = model.id
-                            layerStack.pop(root)
-                        }
-                    }, powerd.handleError)
+                powerd.activateProfile(model.id)
+            }
+
+            AdaptiveLabel {
+                width: parent.width * 0.82
+                anchors {
+                    horizontalCenter: parent.horizontalCenter
+                    bottom: parent.bottom
+                    bottomMargin: Dims.h(1)
+                }
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.WordWrap
+                visible: model.id === pendingProfileId
+                text: qsTr("Intended profile: unconfirmed")
+                color: Theme.healthWarn
+                font.pixelSize: UiScale.textPx(Dims.l(3.5))
+                font.family: UiScale.fontFamily || Theme.fontFamily
             }
         }
 
@@ -103,27 +287,82 @@ Item {
                 spacing: Dims.h(3)
                 width: parent.width
 
-                Label {
+                AdaptiveLabel {
                     width: parent.width
                     horizontalAlignment: Text.AlignHCenter
                     //% "No profiles available"
                     text: qsTr("No Profiles")
-                    font.pixelSize: Dims.l(6)
-                    font.family: Theme.fontFamily
+                    font.pixelSize: UiScale.textPx(Dims.l(6))
+                    font.family: UiScale.fontFamily || Theme.fontFamily
                     wrapMode: Text.WordWrap
                 }
 
-                Label {
+                AdaptiveLabel {
                     width: parent.width
                     horizontalAlignment: Text.AlignHCenter
                     //% "Service may be unavailable"
                     text: qsTr("Service May Be Unavailable")
-                    font.pixelSize: Dims.l(4)
-                    font.family: Theme.fontFamily
+                    font.pixelSize: UiScale.textPx(Dims.l(4))
+                    font.family: UiScale.fontFamily || Theme.fontFamily
                     opacity: 0.6
                     wrapMode: Text.WordWrap
                 }
             }
+        }
+    }
+
+    AdaptiveLabel {
+        id: activationFaultLabel
+        anchors {
+            left: parent.left
+            right: parent.right
+            bottom: activationActions.top
+            leftMargin: DeviceSpecs.hasRoundScreen ? Dims.w(8) : Dims.w(4)
+            rightMargin: DeviceSpecs.hasRoundScreen ? Dims.w(8) : Dims.w(4)
+            bottomMargin: Dims.h(1.5)
+        }
+        horizontalAlignment: Text.AlignHCenter
+        wrapMode: Text.WordWrap
+        visible: activationFault !== ""
+        text: activationFault
+        color: Theme.healthBad
+        font.pixelSize: UiScale.textPx(Dims.l(4))
+        font.family: UiScale.fontFamily || Theme.fontFamily
+    }
+
+    Column {
+        id: activationActions
+        anchors {
+            left: parent.left
+            right: parent.right
+            bottom: parent.bottom
+            leftMargin: DeviceSpecs.hasRoundScreen ? Dims.w(7) : Dims.w(2)
+            rightMargin: DeviceSpecs.hasRoundScreen ? Dims.w(7) : Dims.w(2)
+            bottomMargin: DeviceSpecs.hasRoundScreen ? Dims.h(7) : Dims.h(3)
+        }
+        visible: pendingProfileId !== ""
+        height: visible ? implicitHeight : 0
+        spacing: Dims.h(0.5)
+
+        AdaptiveActionButton {
+            width: parent.width
+            height: Math.max(
+                UiScale.controlPx(Dims.h(13)), implicitHeight)
+            visible: pendingProfileId !== ""
+            text: qsTr("Verify profile activation")
+            icon: "ios-refresh"
+            onClicked: powerd.verifyPendingActivation()
+        }
+
+        AdaptiveActionButton {
+            id: activationCancel
+            width: parent.width
+            height: Math.max(
+                UiScale.controlPx(Dims.h(13)), implicitHeight)
+            visible: pendingProfileId !== ""
+            text: qsTr("Cancel pending profile")
+            icon: "ios-close"
+            onClicked: powerd.cancelPendingActivation()
         }
     }
 

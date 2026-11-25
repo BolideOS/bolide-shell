@@ -58,6 +58,6 @@ Item {
 
     PageTitle {
         //% "Language"
-        text: qsTr("Language Page")
+        text: qsTr("Language")
     }
 }

@@ -24,11 +24,64 @@ import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
 import org.bolide.theme 1.0
 import org.bolide.settings 1.0
-import org.nemomobile.systemsettings 1.0 as NemoSystemSettings
+import org.bolide.ui 1.0
 import Nemo.Configuration 1.0
-import Nemo.Mce 1.0
+import Nemo.DBus 2.0
 
 Item {
+    id: root
+
+    property var activeProfile: ({})
+    property bool profileLoaded: false
+    property string profileFault: ""
+
+    function loadProfilePolicy() {
+        profileLoaded = false
+        profileFault = ""
+        powerd.typedCall("GetActiveProfile", [], function(profileId) {
+            powerd.typedCall("GetProfile",
+                [{"type": "s", "value": profileId}],
+                function(result) {
+                    try {
+                        activeProfile = JSON.parse(result)
+                        profileLoaded = true
+                    } catch (error) {
+                        profileFault = qsTr("Invalid active profile: %1").arg(error)
+                    }
+                }, function(error) {
+                    profileFault = qsTr("Could not read active profile: %1").arg(error)
+                })
+        }, function(error) {
+            profileFault = qsTr("Could not read active profile ID: %1").arg(error)
+        })
+    }
+
+    function profileAodStatus() {
+        if (!profileLoaded || !activeProfile.system
+                || activeProfile.system.always_on_display === undefined)
+            return qsTr("Active profile AOD state unavailable")
+        return activeProfile.system.always_on_display === true
+            ? qsTr("Active profile AOD is on")
+            : qsTr("Active profile AOD is off")
+    }
+
+    DBusInterface {
+        id: powerd
+        bus: DBus.SystemBus
+        service: "org.bolideos.powerd"
+        path: "/org/bolideos/powerd"
+        iface: "org.bolideos.powerd.ProfileManager"
+        signalsEnabled: true
+
+        function activeProfileChanged() {
+            root.loadProfilePolicy()
+        }
+
+        function profilesChanged() {
+            root.loadProfilePolicy()
+        }
+    }
+
     ConfigurationValue {
         id: nightstandBrightness
         key: "/desktop/bolide/nightstand/brightness"
@@ -56,44 +109,65 @@ Item {
     ConfigurationValue {
         id: nightstandAlwaysOnDisplay
         key: "/desktop/bolide/nightstand/always-on-display"
-        defaultValue: true
+        defaultValue: false
     }
 
-    NemoSystemSettings.DisplaySettings {
-        id: displaySettings
+    ConfigurationValue {
+        id: nightstandAodOverrideActive
+        key: "/desktop/bolide/nightstand/aod-override-active"
+        defaultValue: false
     }
 
-    MceChargerType {
-        id: mceChargerType
+    ConfigurationValue {
+        id: nightstandAodOverrideApplied
+        key: "/desktop/bolide/nightstand/aod-override-applied"
+        defaultValue: false
     }
 
+    ConfigurationValue {
+        id: nightstandAodOverrideFault
+        key: "/desktop/bolide/nightstand/aod-override-fault"
+        defaultValue: ""
+    }
 
-    property string rowHeight: Dims.h(25)
+    ConfigurationValue {
+        id: nightstandAodRetryRequest
+        key: "/desktop/bolide/nightstand/aod-retry-request"
+        defaultValue: 0
+    }
+
+    property real rowHeight: UiScale.controlPx(Dims.h(25))
 
     Flickable {
-        anchors.fill: parent
+        anchors {
+            fill: parent
+            leftMargin: DeviceSpecs.hasRoundScreen ? Dims.w(7) : Dims.w(2)
+            rightMargin: DeviceSpecs.hasRoundScreen ? Dims.w(7) : Dims.w(2)
+            topMargin: Dims.l(10)
+            bottomMargin: Dims.h(3)
+        }
         contentHeight: onOffSettings.implicitHeight
+        contentWidth: width
         boundsBehavior: Flickable.DragOverBounds
         flickableDirection: Flickable.VerticalFlick
-        anchors {
-            topMargin: Dims.l(10)
-            bottomMargin: Dims.l(15)
-        }
-
-        Item { width: parent.width; height: Dims.l(15) }
+        clip: true
 
         Column {
             id: onOffSettings
+            width: parent.width
+            topPadding: Dims.l(15)
+            bottomPadding: DeviceSpecs.hasRoundScreen ? Dims.h(14) : Dims.h(8)
 
-            anchors.fill: parent
-
-            LabeledSwitch {
+            AdaptiveLabeledSwitch {
                 //% "Enable"
                 text: qsTr("Nightstand Enable")
                 width: parent.width
-                height: rowHeight
+                height: Math.max(rowHeight, implicitHeight)
                 checked: nightstandEnabled.value
-                onCheckedChanged: nightstandEnabled.value = checked
+                onToggled: {
+                    if (nightstandEnabled.value !== nextChecked)
+                        nightstandEnabled.value = nextChecked
+                }
             }
 
             Column {
@@ -108,13 +182,14 @@ Item {
                     }
                 }
 
-                Label {
+                AdaptiveLabel {
                     //% "Brightness"
                     text: qsTr("Nightstand Brightness")
                     width: parent.width
-                    height: Dims.l(12)
-                    font.pixelSize: Dims.l(6)
-                    font.family: Theme.fontFamily
+                    height: Math.max(
+                        Dims.l(12), implicitHeight + Dims.h(2))
+                    font.pixelSize: UiScale.textPx(Dims.l(6))
+                    font.family: UiScale.fontFamily || Theme.fontFamily
                     verticalAlignment: Text.AlignBottom
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.Wrap
@@ -122,19 +197,20 @@ Item {
 
                 ThemedSlider {
                     width: parent.width
-                    height: rowHeight
+                    height: Math.max(rowHeight, implicitHeight)
                     stepSize: 10
                     value: nightstandBrightness.value
-                    onValueChanged: nightstandBrightness.value = value
+                    onValueEdited: nightstandBrightness.value = value
                 }
 
-                Label {
+                AdaptiveLabel {
                     //% "Delay"
                     text: qsTr("Nightstand Delay")
                     width: parent.width
-                    height: Dims.l(12)
-                    font.pixelSize: Dims.l(6)
-                    font.family: Theme.fontFamily
+                    height: Math.max(
+                        Dims.l(12), implicitHeight + Dims.h(2))
+                    font.pixelSize: UiScale.textPx(Dims.l(6))
+                    font.family: UiScale.fontFamily || Theme.fontFamily
                     verticalAlignment: Text.AlignBottom
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.Wrap
@@ -142,52 +218,112 @@ Item {
 
                 ThemedSlider {
                     width: parent.width
-                    height: rowHeight
+                    height: Math.max(rowHeight, implicitHeight)
                     stepSize: 5
                     max: 30
                     unitMarker: "s"
                     value: nightstandDelay.value
-                    onValueChanged: nightstandDelay.value = value
+                    onValueEdited: nightstandDelay.value = value
                 }
 
-                LabeledSwitch {
-                    height: rowHeight
+                AdaptiveLabeledSwitch {
+                    height: Math.max(rowHeight, implicitHeight)
                     width: parent.width
-                    //% "Always on Display"
-                    text: qsTr("Always On Display")
+                    text: qsTr("Always-on display while docked")
                     checked: nightstandAlwaysOnDisplay.value
-                    onCheckedChanged: {
-                        // only alter displaySettings if Nightstand mode is
-                        // active and we're currently on a charger
-                        if (nightstandEnabled.value && mceChargerType.type != MceChargerType.None) {
-                            displaySettings.lowPowerModeEnabled = checked
-                        }
+                    onToggled: {
+                        if (nightstandAlwaysOnDisplay.value !== nextChecked)
+                            nightstandAlwaysOnDisplay.value = nextChecked
                     }
+                }
+
+                AdaptiveLabel {
+                    width: parent.width * 0.88
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                    text: profileAodStatus()
+                    color: profileFault ? Theme.healthBad : Theme.textSecondary
+                    font.pixelSize: UiScale.textPx(Dims.l(4))
+                    font.family: UiScale.fontFamily || Theme.fontFamily
+                    opacity: 0.8
+                }
+
+                AdaptiveLabel {
+                    width: parent.width * 0.88
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                    text: {
+                        if (nightstandAodOverrideFault.value)
+                            return qsTr("Nightstand AOD fault: %1")
+                                .arg(nightstandAodOverrideFault.value)
+                        if (nightstandAodOverrideActive.value
+                                && !nightstandAodOverrideApplied.value)
+                            return qsTr("Nightstand AOD is pending verification")
+                        if (nightstandAodOverrideApplied.value)
+                            return qsTr("Temporary Nightstand AOD is applied by bolide-powerd")
+                        if (nightstandAlwaysOnDisplay.value)
+                            return qsTr("Nightstand AOD will be applied while docked")
+                        return qsTr("Nightstand AOD uses the active profile")
+                    }
+                    color: nightstandAodOverrideFault.value
+                        ? Theme.healthBad : Theme.textSecondary
+                    font.pixelSize: UiScale.textPx(Dims.l(4))
+                    font.family: UiScale.fontFamily || Theme.fontFamily
+                    opacity: 0.75
+                }
+
+                AdaptiveActionButton {
+                    width: parent.width
+                    height: Math.max(rowHeight, implicitHeight)
+                    visible: nightstandAodOverrideFault.value !== ""
+                        || (nightstandAodOverrideActive.value
+                            && !nightstandAodOverrideApplied.value)
+                    text: qsTr("Retry Nightstand AOD")
+                    icon: "ios-refresh"
+                    onClicked: nightstandAodRetryRequest.value =
+                        nightstandAodRetryRequest.value + 1
+                }
+
+                AdaptiveLabel {
+                    width: parent.width * 0.88
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                    visible: profileFault !== ""
+                    text: profileFault
+                    color: Theme.healthBad
+                    font.pixelSize: UiScale.textPx(Dims.l(4))
+                    font.family: UiScale.fontFamily || Theme.fontFamily
                 }
             }
 
             Item { width: parent.width; height: Dims.h(6) }
 
-            LabeledSwitch {
+            AdaptiveLabeledSwitch {
                 width: parent.width
-                height: rowHeight
+                height: Math.max(rowHeight, implicitHeight)
                 //% "Custom watchface"
                 text: qsTr("Nightstand Custom Watchface")
                 checked: nightstandUseCustomWatchface.value
                 opacity: nightstandEnabled.value ? 1.0 : 0.4
-                onCheckedChanged: nightstandUseCustomWatchface.value = checked
+                onToggled: {
+                    if (nightstandUseCustomWatchface.value !== nextChecked)
+                        nightstandUseCustomWatchface.value = nextChecked
+                }
                 enabled: nightstandEnabled.value
             }
 
-            LabeledActionButton {
+            AdaptiveActionButton {
                 width: parent.width
-                height: rowHeight
+                height: Math.max(rowHeight, implicitHeight)
                 //% "Select watchface"
                 text: qsTr("Nightstand Watchface")
                 icon: "ios-arrow-dropright"
                 opacity: nightstandEnabled.value && nightstandUseCustomWatchface.value ? 1.0 : 0.4
                 enabled: nightstandEnabled.value && nightstandUseCustomWatchface.value
-                onClicked: function() { layerStack.push(nightstandWatchfaceLayer) }
+                onClicked: app.openPage("nightstandwatchface")
             }
 
             Item { width: parent.width; height: Dims.l(10) }
@@ -195,6 +331,8 @@ Item {
     }
 
     PageTitle {
-        text: qsTr("Nightstand Page")
+        text: qsTr("Nightstand")
     }
+
+    Component.onCompleted: loadProfilePolicy()
 }

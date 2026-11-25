@@ -37,6 +37,8 @@ import QtQuick 2.12
 import QtGraphicalEffects 1.0
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
+import org.bolide.ui 1.0
+import "qrc:/qml/desktop.js" as Desktop
 
 Item {
     id: root
@@ -78,8 +80,8 @@ Item {
         MouseArea {
             id: launcherItem
 
-            width: appsView.width / numColumns
-            height: width
+            width: appsView.cellWidth
+            height: appsView.cellHeight
             enabled: !appsView.dragging
 
             property int pressAndHoldDuration: 200
@@ -103,7 +105,7 @@ Item {
 
             onClicked: {
                 clickToggle = true
-                model.object.launchApplication()
+                Desktop.launchApplication(model.object)
             }
 
             onPressed: {
@@ -197,8 +199,8 @@ Item {
             rightMargin: parent.width * .026
         }
         clip: true
-        cellHeight: height / numColumns
-        cellWidth: width / numColumns
+        cellHeight: Math.max(height / numColumns, UiScale.controlPx(44))
+        cellWidth: Math.max(width / numColumns, UiScale.controlPx(44))
         contentY: -height / (2*numColumns)
 
         header: spacer
@@ -285,7 +287,9 @@ Item {
             verticalCenterOffset: root.clickY > Dims.h(48) ? -Dims.h(2) : Dims.h(2)
         }
         width: root.width
-        height: root.height * .24
+        height: Math.max(
+            root.height * .24,
+            hoverTitle.height + Dims.h(4))
         color: alb.centerColor(launcherModel.get(currentPressedIndex).filePath)
     }
 
@@ -296,7 +300,8 @@ Item {
         property real hoverTextOffset: root.clickY > Dims.h(48) ? -Dims.h(62) : Dims.h(62)
         property bool rootPressToggle: root.pressToggle
 
-        width: parent.width
+        width: parent.width * .82
+        height: Math.max(implicitHeight, UiScale.controlPx(44))
         color: "#fff"
         opacity: 0
         visible: !root.clickToggle
@@ -305,10 +310,15 @@ Item {
         style: Text.Outline;
         styleColor: alb.centerColor(launcherModel.get(currentPressedIndex).filePath)
         font {
-            pixelSize: ((appsView.width > appsView.height ? appsView.height : appsView.width) / Dims.l(100)) * Dims.l(9)
+            pixelSize: UiScale.textPx(
+                ((appsView.width > appsView.height
+                  ? appsView.height : appsView.width)
+                 / Dims.l(100)) * Dims.l(9))
+            family: UiScale.fontFamily || "Roboto Condensed"
             styleName: "Condensed Medium"
             letterSpacing: -parent.width * .004
         }
+        wrapMode: Text.WrapAtWordBoundaryOrAnywhere
         text: appTitle.toUpperCase() + localeManager.changesObserver
 
         Behavior on rootPressToggle {

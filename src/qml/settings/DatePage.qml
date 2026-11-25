@@ -20,6 +20,7 @@ import QtQuick 2.9
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
 import org.bolide.theme 1.0
+import org.bolide.ui 1.0
 import org.nemomobile.systemsettings 1.0
 
 Item {
@@ -36,8 +37,9 @@ Item {
             right: parent.right
             rightMargin: DeviceSpecs.hasRoundScreen ? Dims.w(5) : 0
             top: title.bottom
+            bottom: confirmButton.top
+            bottomMargin: Dims.h(3)
         }
-        height: Dims.h(60)
 
         CircularSpinner {
             id: dayLV
@@ -45,7 +47,11 @@ Item {
             width: parent.width/3
             model: 31
             showSeparator: true
-            delegate: SpinnerDelegate { text: index+1 }
+            delegate: SpinnerDelegate {
+                text: index+1
+                font.pixelSize: UiScale.textPx(Dims.l(6))
+                font.family: Theme.fontFamily
+            }
         }
 
         CircularSpinner {
@@ -54,7 +60,11 @@ Item {
             width: parent.width/3
             model: 12
             showSeparator: true
-            delegate: SpinnerDelegate { text: Qt.locale().monthName(index, Locale.ShortFormat) }
+            delegate: SpinnerDelegate {
+                text: Qt.locale().monthName(index, Locale.ShortFormat)
+                font.pixelSize: UiScale.textPx(Dims.l(4.5))
+                font.family: Theme.fontFamily
+            }
         }
 
         CircularSpinner {
@@ -62,7 +72,11 @@ Item {
             height: parent.height
             width: parent.width/3
             model: 100
-            delegate: SpinnerDelegate { text: index+2000 }
+            delegate: SpinnerDelegate {
+                text: index+2000
+                font.pixelSize: UiScale.textPx(Dims.l(4.8))
+                font.family: Theme.fontFamily
+            }
         }
     }
 
@@ -75,6 +89,9 @@ Item {
     }
 
     IconButton {
+        id: confirmButton
+        width: UiScale.controlPx(44)
+        height: width
         iconName: "ios-checkmark-circle-outline"
         anchors { 
             bottom: parent.bottom
@@ -94,7 +111,8 @@ Item {
     }
 
     PageTitle {
-        text: qsTr("Date Page")
+        id: title
+        text: qsTr("Date")
     }
 }
 

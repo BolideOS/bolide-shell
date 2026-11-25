@@ -19,6 +19,7 @@ import QtQuick 2.9
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
 import org.bolide.theme 1.0
+import org.bolide.ui 1.0
 import Nemo.DBus 2.0
 
 Item {
@@ -70,16 +71,22 @@ Item {
     }
 
     Flickable {
-        anchors.fill: parent
-        anchors.topMargin: Dims.h(15)
-        anchors.bottomMargin: Dims.h(5)
+        anchors {
+            fill: parent
+            topMargin: Dims.h(15)
+            leftMargin: DeviceSpecs.hasRoundScreen ? Dims.w(7) : Dims.w(2)
+            rightMargin: DeviceSpecs.hasRoundScreen ? Dims.w(7) : Dims.w(2)
+            bottomMargin: Dims.h(3)
+        }
         contentHeight: contentColumn.implicitHeight
+        contentWidth: width
+        flickableDirection: Flickable.VerticalFlick
         clip: true
 
         Column {
             id: contentColumn
-            anchors.left: parent.left
-            anchors.right: parent.right
+            width: parent.width
+            bottomPadding: DeviceSpecs.hasRoundScreen ? Dims.h(14) : Dims.h(8)
             spacing: 0
 
             Item {
@@ -87,27 +94,28 @@ Item {
                 height: Dims.h(3)
             }
 
-            Label {
+            AdaptiveLabel {
                 width: parent.width
-                height: Dims.h(10)
+                height: Math.max(Dims.h(10), implicitHeight + Dims.h(2))
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
+                wrapMode: Text.WordWrap
                 //% "Battery Rules"
                 text: qsTr("Battery Rules")
-                font.pixelSize: Dims.l(6)
-                font.family: Theme.fontFamily
+                font.pixelSize: UiScale.textPx(Dims.l(6))
+                font.family: UiScale.fontFamily || Theme.fontFamily
                 opacity: 0.8
             }
 
             RowSeparator {}
 
-            Label {
+            AdaptiveLabel {
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
                 //% "Switch profile when battery reaches threshold"
                 text: qsTr("Battery Rules Desc")
-                font.pixelSize: Dims.l(3)
-                font.family: Theme.fontFamily
+                font.pixelSize: UiScale.textPx(Dims.l(3))
+                font.family: UiScale.fontFamily || Theme.fontFamily
                 color: "#80FFFFFF"
                 wrapMode: Text.WordWrap
                 padding: Dims.w(4)
@@ -122,10 +130,12 @@ Item {
 
                     ListItem {
                         id: batteryRuleItem
-                        height: Dims.h(15)
+                        height: Math.max(
+                            UiScale.controlPx(Dims.h(15)), implicitHeight)
                         width: parent.width
                         title: modelData.threshold + "% → " + modelData.switch_to_profile
                         iconName: "ios-battery-charging"
+                        labelFontSize: UiScale.textPx(Dims.l(9))
                     }
 
                     MouseArea {
@@ -149,11 +159,13 @@ Item {
             }
 
             ListItem {
-                height: Dims.h(15)
+                height: Math.max(
+                    UiScale.controlPx(Dims.h(15)), implicitHeight)
                 width: parent.width
                 //% "Add Battery Rule"
                 title: qsTr("Add Battery Rule")
                 iconName: "ios-add-circle-outline"
+                labelFontSize: UiScale.textPx(Dims.l(9))
                 enabled: false
                 opacity: 0.5
             }
@@ -165,27 +177,28 @@ Item {
                 height: Dims.h(5)
             }
 
-            Label {
+            AdaptiveLabel {
                 width: parent.width
-                height: Dims.h(10)
+                height: Math.max(Dims.h(10), implicitHeight + Dims.h(2))
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
+                wrapMode: Text.WordWrap
                 //% "Time Rules"
                 text: qsTr("Time Rules")
-                font.pixelSize: Dims.l(6)
-                font.family: Theme.fontFamily
+                font.pixelSize: UiScale.textPx(Dims.l(6))
+                font.family: UiScale.fontFamily || Theme.fontFamily
                 opacity: 0.8
             }
 
             RowSeparator {}
 
-            Label {
+            AdaptiveLabel {
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
                 //% "Switch profile during time window"
                 text: qsTr("Time Rules Desc")
-                font.pixelSize: Dims.l(3)
-                font.family: Theme.fontFamily
+                font.pixelSize: UiScale.textPx(Dims.l(3))
+                font.family: UiScale.fontFamily || Theme.fontFamily
                 color: "#80FFFFFF"
                 wrapMode: Text.WordWrap
                 padding: Dims.w(4)
@@ -200,10 +213,12 @@ Item {
 
                     ListItem {
                         id: timeRuleItem
-                        height: Dims.h(15)
+                        height: Math.max(
+                            UiScale.controlPx(Dims.h(15)), implicitHeight)
                         width: parent.width
                         title: modelData.start + " - " + modelData.end + " → " + modelData.switch_to_profile
                         iconName: "ios-time-outline"
+                        labelFontSize: UiScale.textPx(Dims.l(9))
                     }
 
                     MouseArea {
@@ -227,11 +242,13 @@ Item {
             }
 
             ListItem {
-                height: Dims.h(15)
+                height: Math.max(
+                    UiScale.controlPx(Dims.h(15)), implicitHeight)
                 width: parent.width
                 //% "Add Time Rule"
                 title: qsTr("Add Time Rule")
                 iconName: "ios-add-circle-outline"
+                labelFontSize: UiScale.textPx(Dims.l(9))
                 enabled: false
                 opacity: 0.5
             }
@@ -243,39 +260,40 @@ Item {
                 height: Dims.h(5)
             }
 
-            Label {
+            AdaptiveLabel {
                 width: parent.width
-                height: Dims.h(10)
+                height: Math.max(Dims.h(10), implicitHeight + Dims.h(2))
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
+                wrapMode: Text.WordWrap
                 //% "Workout Profiles"
                 text: qsTr("Workout Profiles")
-                font.pixelSize: Dims.l(6)
-                font.family: Theme.fontFamily
+                font.pixelSize: UiScale.textPx(Dims.l(6))
+                font.family: UiScale.fontFamily || Theme.fontFamily
                 opacity: 0.8
             }
 
             RowSeparator {}
 
-            Label {
+            AdaptiveLabel {
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
                 //% "Assign profile for each workout type"
                 text: qsTr("Workout Profiles Desc")
-                font.pixelSize: Dims.l(3)
-                font.family: Theme.fontFamily
+                font.pixelSize: UiScale.textPx(Dims.l(3))
+                font.family: UiScale.fontFamily || Theme.fontFamily
                 color: "#80FFFFFF"
                 wrapMode: Text.WordWrap
                 padding: Dims.w(4)
             }
 
-            Label {
+            AdaptiveLabel {
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
                 //% "Configure in Workout app settings"
                 text: qsTr("Workout Configure In App")
-                font.pixelSize: Dims.l(3)
-                font.family: Theme.fontFamily
+                font.pixelSize: UiScale.textPx(Dims.l(3))
+                font.family: UiScale.fontFamily || Theme.fontFamily
                 color: "#80FFFFFF"
                 wrapMode: Text.WordWrap
                 padding: Dims.w(4)
@@ -290,24 +308,31 @@ Item {
 
             Item {
                 width: parent.width
-                height: Dims.h(18)
+                height: Math.max(
+                    UiScale.controlPx(Dims.h(18)),
+                    saveLabel.implicitHeight + Dims.h(8))
 
                 IconButton {
                     anchors.centerIn: parent
                     width: parent.width * 0.8
-                    height: Dims.h(15)
+                    height: Math.max(
+                        UiScale.controlPx(Dims.h(15)), implicitHeight)
                     iconName: "ios-checkmark-circle-outline"
                     iconColor: "#4CAF50"
 
                     onClicked: saveAutomation()
                 }
 
-                Label {
+                AdaptiveLabel {
+                    id: saveLabel
+                    width: parent.width * 0.72
                     anchors.centerIn: parent
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
                     //% "Save"
                     text: qsTr("Save")
-                    font.pixelSize: Dims.l(6)
-                    font.family: Theme.fontFamily
+                    font.pixelSize: UiScale.textPx(Dims.l(6))
+                    font.family: UiScale.fontFamily || Theme.fontFamily
                 }
             }
 

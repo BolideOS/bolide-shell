@@ -34,6 +34,8 @@
 import QtQuick 2.9
 import QtGraphicalEffects 1.0
 import org.asteroid.controls 1.0
+import org.bolide.ui 1.0
+import "qrc:/qml/desktop.js" as Desktop
 
 ListView {
     id: appsListView
@@ -69,11 +71,11 @@ ListView {
 
     delegate: MouseArea {
         id: launcherItem
-        width: appsListView.width / 2
-        height: width
+        width: Math.max(appsListView.width / 2, UiScale.controlPx(44))
+        height: Math.max(width, UiScale.controlPx(44))
         enabled: !appsListView.dragging
 
-        onClicked: model.object.launchApplication()
+        onClicked: Desktop.launchApplication(model.object)
 
         Item {
             id: circleWrapper
@@ -112,12 +114,18 @@ ListView {
             anchors.top: icon.bottom
             width: parent.width
             horizontalAlignment: Text.AlignHCenter
-            anchors.topMargin: parent.height * 0.12
+            anchors.topMargin: parent.height *
+                (UiScale.textSize === "extra-large" ? 0.04 : 0.12)
             anchors.horizontalCenter: parent.horizontalCenter
             color: "#ffffff"
-            font.pixelSize: ((appsListView.width > appsListView.height ? appsListView.height : appsListView.width) / Dims.l(100)) * Dims.l(5)
+            font.pixelSize: UiScale.textPx(
+                ((appsListView.width > appsListView.height
+                  ? appsListView.height : appsListView.width)
+                 / Dims.l(100)) * Dims.l(5))
+            font.family: UiScale.fontFamily || "Roboto Condensed"
             font.styleName: "SemiCondensed Bold"
             font.letterSpacing: parent.width * 0.002
+            wrapMode: Text.WrapAtWordBoundaryOrAnywhere
             text: model.object.title.toUpperCase() + localeManager.changesObserver
             layer.enabled: true
             layer.effect: DropShadow {

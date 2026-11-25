@@ -93,7 +93,7 @@ Item {
     }
 
     PageTitle {
-        //% "USB Mode"
-        text: qsTr("Usb Mode Page")
+        //% "USB mode"
+        text: qsTr("USB mode")
     }
 }

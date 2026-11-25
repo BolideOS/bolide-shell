@@ -29,10 +29,19 @@
 
 import QtQuick 2.9
 import org.asteroid.controls 1.0
+import org.asteroid.utils 1.0
 import org.bolide.launcher 1.0
+import org.bolide.ui 1.0
 
 Item {
     id: actions
+    LayoutMirroring.enabled:
+        Qt.application.layoutDirection === Qt.RightToLeft
+
+    readonly property real safeInset:
+        DeviceSpecs.hasRoundScreen
+        ? Math.max(Dims.w(8), width * 0.1)
+        : Dims.w(5)
 
     property QtObject panelsGrid
     property QtObject notification
@@ -103,42 +112,56 @@ Item {
         id: actionsComponent
 
         Item {
-            Column {
-                id: column
+            Flickable {
+                id: actionFlick
+                anchors.fill: parent
+                clip: true
+                contentWidth: width
+                contentHeight:
+                    Math.max(height, column.height + 2 * actions.safeInset)
+                flickableDirection: Flickable.VerticalFlick
+                boundsBehavior: Flickable.StopAtBounds
 
-                anchors.centerIn: parent
-                width: Dims.w(55)
-                spacing: Dims.h(8)
+                Column {
+                    id: column
 
-                NotificationButton {
-                    //% "Snooze"
-                    text: qsTr("Snooze") + localeManager.changesObserver
-                    width: parent.width
-                    height: Dims.h(20)
-                    onClicked: layerStack.push(snoozeLayer)
-                }
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    y:
+                        Math.max(
+                            actions.safeInset,
+                            (actionFlick.height - height) / 2)
+                    width: Math.min(
+                        Dims.w(55),
+                        parent.width - 2 * actions.safeInset)
+                    spacing: Math.max(Dims.h(5), Dims.l(2))
 
-                NotificationButton {
-                    //% "Dismiss all"
-                    text: qsTr("Dismiss All") + localeManager.changesObserver
-                    width: parent.width
-                    height: Dims.h(20)
-                    onClicked: {
-                        for(var i = 0 ; i < notificationModel.itemCount ; i++) {
-                            var notifI = notificationModel.get(i)
-                            if (notifI.userRemovable) {
-                                notifI.removeRequested()
+                    NotificationButton {
+                        //% "Snooze"
+                        text: qsTr("Snooze") + localeManager.changesObserver
+                        width: parent.width
+                        onClicked: layerStack.push(snoozeLayer)
+                    }
+
+                    NotificationButton {
+                        //% "Dismiss all"
+                        text: qsTr("Dismiss All") + localeManager.changesObserver
+                        width: parent.width
+                        onClicked: {
+                            for(var i = 0 ; i < notificationModel.itemCount ; i++) {
+                                var notifI = notificationModel.get(i)
+                                if (notifI.userRemovable) {
+                                    notifI.removeRequested()
+                                }
                             }
                         }
                     }
-                }
 
-                NotificationButton {
-                    //% "Dismiss"
-                    text: qsTr("Dismiss") + localeManager.changesObserver
-                    width: parent.width
-                    height: Dims.h(20)
-                    onClicked: if (notification.userRemovable) notification.removeRequested()
+                    NotificationButton {
+                        //% "Dismiss"
+                        text: qsTr("Dismiss") + localeManager.changesObserver
+                        width: parent.width
+                        onClicked: if (notification.userRemovable) notification.removeRequested()
+                    }
                 }
             }
         }
@@ -157,54 +180,86 @@ Item {
                 text: qsTr("Snooze")
             }
 
-            Grid {
-                anchors.fill: parent
-                columns: 2
-                spacing: Dims.l(8)
-                anchors.margins: Dims.l(20)
-
-                NotificationButton {
-                    //% "m"
-                    text: "10" + qsTr("Minute Abbrev") + localeManager.changesObserver
-                    onClicked: {
-                        if(snoozer.snooze(notification, 10))
-                            notification.removeRequested()
-                    }
-                    width: Dims.l(26)
-                    height: width
+            Item {
+                anchors {
+                    top: title.bottom
+                    left: parent.left
+                    right: parent.right
+                    bottom: parent.bottom
+                    leftMargin: actions.safeInset
+                    rightMargin: actions.safeInset
+                    bottomMargin: Dims.h(8)
                 }
 
-                NotificationButton {
-                    //% "m"
-                    text: "30" + qsTr("Minute Abbrev") + localeManager.changesObserver
-                    onClicked: {
-                        if(snoozer.snooze(notification, 30))
-                            notification.removeRequested()
-                    }
-                    width: Dims.l(26)
-                    height: width
-                }
+                Grid {
+                    id: snoozeGrid
+                    anchors.centerIn: parent
+                    readonly property real preferredCell:
+                        Math.max(Dims.l(26), UiScale.controlPx(44))
+                    columns:
+                        Math.max(
+                            1,
+                            Math.min(
+                                2,
+                                Math.floor(
+                                    (parent.width + spacing)
+                                    / (preferredCell + spacing))))
+                    readonly property real cellSize:
+                        Math.max(
+                            UiScale.controlPx(44),
+                            Math.min(
+                                preferredCell,
+                                (parent.width
+                                 - spacing * (columns - 1))
+                                / columns))
+                    spacing: Math.max(Dims.l(4), 6)
+                    width:
+                        cellSize * columns
+                        + spacing * (columns - 1)
 
-                NotificationButton {
-                    //% "h"
-                    text: "1" + qsTr("Hour Abbrev") + localeManager.changesObserver
-                    onClicked: {
-                        if(snoozer.snooze(notification, 60))
-                            notification.removeRequested()
+                    NotificationButton {
+                        //% "m"
+                        text: "10" + qsTr("Minute Abbrev") + localeManager.changesObserver
+                        onClicked: {
+                            if(snoozer.snooze(notification, 10))
+                                notification.removeRequested()
+                        }
+                        width: snoozeGrid.cellSize
+                        height: width
                     }
-                    width: Dims.l(26)
-                    height: width
-                }
 
-                NotificationButton {
-                    //% "h"
-                    text: "3" + qsTr("Hour Abbrev") + localeManager.changesObserver
-                    onClicked: {
-                        if(snoozer.snooze(notification, 180))
-                            notification.removeRequested()
+                    NotificationButton {
+                        //% "m"
+                        text: "30" + qsTr("Minute Abbrev") + localeManager.changesObserver
+                        onClicked: {
+                            if(snoozer.snooze(notification, 30))
+                                notification.removeRequested()
+                        }
+                        width: snoozeGrid.cellSize
+                        height: width
                     }
-                    width: Dims.l(26)
-                    height: width
+
+                    NotificationButton {
+                        //% "h"
+                        text: "1" + qsTr("Hour Abbrev") + localeManager.changesObserver
+                        onClicked: {
+                            if(snoozer.snooze(notification, 60))
+                                notification.removeRequested()
+                        }
+                        width: snoozeGrid.cellSize
+                        height: width
+                    }
+
+                    NotificationButton {
+                        //% "h"
+                        text: "3" + qsTr("Hour Abbrev") + localeManager.changesObserver
+                        onClicked: {
+                            if(snoozer.snooze(notification, 180))
+                                notification.removeRequested()
+                        }
+                        width: snoozeGrid.cellSize
+                        height: width
+                    }
                 }
             }
         }
@@ -242,7 +297,11 @@ Item {
             id: timestamp
             color: "#b0b0b0"
             text: timestampStr
-            font.pixelSize: Dims.l(6)
+            font {
+                pixelSize: UiScale.textPx(Dims.l(6))
+                family: UiScale.fontFamily
+            }
+            wrapMode: Text.NoWrap
         }
     }
 

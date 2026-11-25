@@ -32,6 +32,7 @@
 
 #include <QObject>
 #include <QQuickItem>
+#include <QTimer>
 
 class GestureFilterArea : public QQuickItem
 {
@@ -41,6 +42,12 @@ class GestureFilterArea : public QQuickItem
     Q_PROPERTY(bool toLeftAllowed WRITE setToLeftAllowed READ toLeftAllowed NOTIFY toLeftAllowedChanged)
     Q_PROPERTY(bool toBottomAllowed WRITE setToBottomAllowed READ toBottomAllowed NOTIFY toBottomAllowedChanged)
     Q_PROPERTY(bool toTopAllowed WRITE setToTopAllowed READ toTopAllowed NOTIFY toTopAllowedChanged)
+    Q_PROPERTY(bool pressAndHoldEnabled READ pressAndHoldEnabled
+               WRITE setPressAndHoldEnabled NOTIFY pressAndHoldEnabledChanged)
+    Q_PROPERTY(int pressAndHoldInterval
+               READ pressAndHoldInterval
+               WRITE setPressAndHoldInterval
+               NOTIFY pressAndHoldIntervalChanged)
 
 public:
     GestureFilterArea(QQuickItem *parent = 0);
@@ -48,6 +55,8 @@ public:
     bool toLeftAllowed()   { return m_toLeftAllowed;   }
     bool toBottomAllowed() { return m_toBottomAllowed; }
     bool toTopAllowed()    { return m_toTopAllowed;    }
+    bool pressAndHoldEnabled() const { return m_pressAndHoldEnabled; }
+    int pressAndHoldInterval() const { return m_pressAndHoldInterval; }
 
     void setToRightAllowed(const bool allowed) {
         if (m_toRightAllowed != allowed) {
@@ -73,15 +82,20 @@ public:
             emit toTopAllowedChanged();
         }
     }
+    void setPressAndHoldEnabled(bool enabled);
+    void setPressAndHoldInterval(int interval);
 
 signals:
     void swipeMoved(bool horizontal, qreal delta);
     void swipeReleased(bool horizontal, qreal velocity, bool tracing);
+    void pressAndHold(qreal x, qreal y);
 
     void toRightAllowedChanged();
     void toLeftAllowedChanged();
     void toTopAllowedChanged();
     void toBottomAllowedChanged();
+    void pressAndHoldEnabledChanged();
+    void pressAndHoldIntervalChanged();
 
 private:
     bool m_toRightAllowed, m_toLeftAllowed, m_toBottomAllowed, m_toTopAllowed;
@@ -89,6 +103,8 @@ private:
     bool m_horizontal = false;
     bool m_pressed = false;
     bool m_tracing = false;
+    bool m_pressAndHoldEnabled = true;
+    bool m_holdEmitted = false;
     unsigned int m_counter = 0;
     QPointF m_prevPos;
     QPointF m_startPos;
@@ -96,6 +112,9 @@ private:
     qreal m_velocityX = 0;
     qreal m_velocityY = 0;
     qreal m_threshold = 0;
+    int m_pressAndHoldInterval = 650;
+    qreal m_pressAndHoldThreshold = 8.0;
+    QTimer *m_pressAndHoldTimer = nullptr;
 
 protected:
     virtual bool childMouseEventFilter(QQuickItem *, QEvent *);

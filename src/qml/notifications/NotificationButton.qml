@@ -29,9 +29,17 @@
 
 import QtQuick 2.9
 import org.asteroid.controls 1.0
+import org.bolide.ui 1.0
 
 MouseArea {
+    id: button
+    height:
+        Math.max(
+            UiScale.controlPx(44),
+            content.implicitHeight + Dims.l(6))
     property alias text: content.text
+    LayoutMirroring.enabled:
+        Qt.application.layoutDirection === Qt.RightToLeft
 
     Rectangle {
         anchors.fill: parent
@@ -41,8 +49,16 @@ MouseArea {
 
     Label {
         id: content
-        font.pixelSize: Dims.l(8)
-        anchors.centerIn: parent
+        font {
+            pixelSize: UiScale.textPx(Dims.l(8))
+            family: UiScale.fontFamily
+            bold: true
+        }
+        anchors.fill: parent
+        anchors.margins: Dims.l(3)
+        horizontalAlignment: Text.AlignHCenter
+        verticalAlignment: Text.AlignVCenter
+        wrapMode: Text.WordWrap
     }
 }
 

@@ -31,12 +31,21 @@
 
 import QtQuick 2.9
 import org.asteroid.controls 1.0
+import org.asteroid.utils 1.0
+import org.bolide.ui 1.0
 import org.nemomobile.lipstick 0.1
 
 Item {
     id: notificationWindow
     width: initialSize.width
     height: initialSize.height
+    LayoutMirroring.enabled:
+        Qt.application.layoutDirection === Qt.RightToLeft
+
+    readonly property real safeInset:
+        DeviceSpecs.hasRoundScreen
+        ? Math.max(Dims.w(8), width * 0.1)
+        : Dims.w(5)
 
     MouseArea {
         id: notificationArea
@@ -50,69 +59,88 @@ Item {
             opacity: notificationArea.pressed ? 0.85 : 0.8
         }
 
-        Item {
+        Flickable {
+            id: previewContent
             anchors.verticalCenter: parent.verticalCenter
-            width: parent.width
-            height: icon.anchors.topMargin + icon.height + summary.anchors.topMargin + summary.height + body.anchors.topMargin + body.height
+            width: parent.width - 2 * notificationWindow.safeInset
+            height:
+                Math.min(
+                    previewColumn.height,
+                    parent.height - 2 * notificationWindow.safeInset)
+            anchors.horizontalCenter: parent.horizontalCenter
+            contentWidth: width
+            contentHeight: previewColumn.height
+            clip: true
+            flickableDirection: Flickable.VerticalFlick
+            boundsBehavior: Flickable.StopAtBounds
+            interactive: contentHeight > height
 
-            Icon {
-                id: icon
-                anchors.top: parent.top
-                anchors.topMargin: Dims.iconButtonMargin
-                anchors.horizontalCenter: parent.horizontalCenter
-                width: Dims.w(20)
-                height: width
-                color: "#FFFFFF"
-                name: {
-                    var notif = notificationPreviewPresenter.notification;
-                    if(notif==null)
-                        return "";
+            Column {
+                id: previewColumn
+                width: parent.width
+                spacing: Dims.h(3)
 
-                    function noicon(str) {
-                        return str === "" || str === null || str === undefined;
-                    }
-                    if(noicon(notif.icon) && noicon(notif.appIcon))
-                        return "ios-mail-outline";
-                    if(noicon(notif.icon) && !noicon(notif.appIcon))
-                        return notif.appIcon;
-                    if(!noicon(notif.icon) && noicon(notif.appIcon))
+                Icon {
+                    id: icon
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: Dims.w(20)
+                    height: width
+                    color: "#FFFFFF"
+                    name: {
+                        var notif = notificationPreviewPresenter.notification;
+                        if(notif==null)
+                            return "";
+
+                        function noicon(str) {
+                            return str === "" || str === null || str === undefined;
+                        }
+                        if(noicon(notif.icon) && noicon(notif.appIcon))
+                            return "ios-mail-outline";
+                        if(noicon(notif.icon) && !noicon(notif.appIcon))
+                            return notif.appIcon;
+                        if(!noicon(notif.icon) && noicon(notif.appIcon))
+                            return notif.icon;
+
                         return notif.icon;
+                    }
+                }
 
-                    return notif.icon;
+                Label {
+                    id: summary
+                    visible: text.length > 0
+                    width: parent.width
+                    horizontalAlignment: Text.AlignHCenter
+                    color: "#FFFFFF"
+                    font {
+                        pixelSize: UiScale.textPx(Dims.l(6))
+                        family: UiScale.fontFamily
+                        bold: true
+                    }
+                    wrapMode: Text.WordWrap
+                    text: notificationPreviewPresenter.notification != null ? notificationPreviewPresenter.notification.previewSummary : ""
+                }
+
+                Label {
+                    id: body
+                    visible: text.length > 0
+                    width: parent.width
+                    horizontalAlignment: Text.AlignHCenter
+                    color: "#FFFFFF"
+                    font {
+                        pixelSize: UiScale.textPx(Dims.l(6))
+                        family: UiScale.fontFamily
+                        bold: summary.text == ""
+                    }
+                    wrapMode: Text.Wrap
+                    text: notificationPreviewPresenter.notification != null ? notificationPreviewPresenter.notification.previewBody : ""
                 }
             }
 
-            Label {
-                id: summary
-                anchors.top: icon.bottom
-                height: text == "" ? 0 : undefined
-                width: Dims.w(90)
-                horizontalAlignment: Text.AlignHCenter
-                anchors.horizontalCenter: parent.horizontalCenter
-                anchors.topMargin: text == "" ? 0 : Dims.h(3)
-                color: "#FFFFFF"
-                font.pixelSize: Dims.l(6)
-                font.bold: true
-                clip: true
-                elide: Text.ElideRight
-                text: notificationPreviewPresenter.notification != null ? notificationPreviewPresenter.notification.previewSummary : ""
-            }
-
-            Label {
-                id: body
-                anchors.top: summary.bottom
-                width: Dims.w(80)
-                horizontalAlignment: Text.AlignHCenter
-                anchors.horizontalCenter: parent.horizontalCenter
-                anchors.topMargin: Dims.h(3)
-                color: "#FFFFFF"
-                font.pixelSize: Dims.h(6)
-                font.bold: summary.text == ""
-                clip: true
-                maximumLineCount: 4
-                elide: Text.ElideRight
-                wrapMode: Text.Wrap
-                text: notificationPreviewPresenter.notification != null ? notificationPreviewPresenter.notification.previewBody : ""
+            MouseArea {
+                width: previewContent.contentWidth
+                height: previewContent.contentHeight
+                preventStealing: false
+                onClicked: notificationArea.state = "hide"
             }
         }
 
@@ -172,7 +200,12 @@ Item {
 
         Connections {
             target: notificationPreviewPresenter;
-            function onNotificationChanged() { notificationArea.state = (notificationPreviewPresenter.notification != null) ? "show" : "hide" }
+            function onNotificationChanged() {
+                previewContent.contentY = 0
+                notificationArea.state =
+                    notificationPreviewPresenter.notification != null
+                    ? "show" : "hide"
+            }
         }
     }
 }

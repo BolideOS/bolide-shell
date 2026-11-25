@@ -35,7 +35,7 @@ import QtQuick.Shapes 1.0
 import QtGraphicalEffects 1.0
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
-import Nemo.Mce 1.0
+import org.bolide.ui 1.0
 
 Item {
     anchors.fill: parent
@@ -84,7 +84,10 @@ Item {
                     var ctx = getContext("2d")
                     prepareContext(ctx)
 
-                    ctx.font = "57 " + height * .36 + "px Roboto"
+                    var fontSize = Math.min(
+                        UiScale.textPx(height * .36), height * .48)
+                    ctx.font = "57 " + fontSize + "px " +
+                               (UiScale.fontFamily || "Roboto")
                     ctx.fillText(twoDigits(hour), width * .378, height * .537);
                 }
             }
@@ -103,7 +106,10 @@ Item {
                     var ctx = getContext("2d")
                     prepareContext(ctx)
 
-                    ctx.font = "30 " + height * .18 + "px Roboto"
+                    var fontSize = Math.min(
+                        UiScale.textPx(height * .18), height * .26)
+                    ctx.font = "30 " + fontSize + "px " +
+                               (UiScale.fontFamily || "Roboto")
                     ctx.fillText(twoDigits(minute), width * .717, height * .473);
                 }
             }
@@ -123,7 +129,8 @@ Item {
                     var ctx = getContext("2d")
                     prepareContext(ctx)
 
-                    ctx.font = "25 " + height / 15 + "px Raleway"
+                    ctx.font = "25 " + UiScale.textPx(height / 15) +
+                               "px " + (UiScale.fontFamily || "Raleway")
                     ctx.fillText(wallClock.time.toLocaleString(Qt.locale("en_EN"), "AP"), width * .894, height * .371);
                 }
             }
@@ -142,8 +149,25 @@ Item {
                 onPaint: {
                     var ctx = getContext("2d")
                     prepareContext(ctx)
-                    ctx.font = "25 " + height / 13 + "px Raleway"
+                    ctx.font = "25 " + UiScale.textPx(height / 13) +
+                               "px " + (UiScale.fontFamily || "Raleway")
                     ctx.fillText(wallClock.time.toLocaleString(Qt.locale(), "d MMM"), width * .719, height * .595);
+                }
+            }
+
+            Connections {
+                target: UiScale
+                function onTextSizeChanged() {
+                    hourCanvas.requestPaint()
+                    minuteCanvas.requestPaint()
+                    amPmCanvas.requestPaint()
+                    dateCanvas.requestPaint()
+                }
+                function onFontFamilyChanged() {
+                    hourCanvas.requestPaint()
+                    minuteCanvas.requestPaint()
+                    amPmCanvas.requestPaint()
+                    dateCanvas.requestPaint()
                 }
             }
         }
@@ -161,7 +185,7 @@ Item {
                 smooth: true
                 textureSize: Qt.size(nightstandMode.width * 2, nightstandMode.height * 2)
             }
-            visible: nightstandMode.active
+            visible: nightstandMode.active && batteryChargePercentage.known
 
             Repeater {
                 id: segmentedArc
@@ -186,7 +210,10 @@ Item {
 
                     ShapePath {
                         fillColor: "transparent"
-                        strokeColor: segmentedArc.colorArray[segmentedArc.chargecolor]
+                        strokeColor: segmentedArc.colorArray[
+                            Math.max(0, Math.min(
+                                segmentedArc.colorArray.length - 1,
+                                segmentedArc.chargecolor))]
                         strokeWidth: parent.height * segmentedArc.arcStrokeWidth
                         capStyle: ShapePath.FlatCap
                         joinStyle: ShapePath.MiterJoin
@@ -208,9 +235,7 @@ Item {
             }
         }
 
-        MceBatteryLevel {
-            id: batteryChargePercentage
-        }
+        QtObject { id: batteryChargePercentage; property bool known: powerdDisplay.batteryKnown; property int percent: powerdDisplay.batteryLevel; property string displayText: known && powerdDisplay.batteryLevel >= 0 ? powerdDisplay.batteryLevel + "%" : "--" }
 
         Connections {
             target: wallClock

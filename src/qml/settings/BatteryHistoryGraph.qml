@@ -19,18 +19,18 @@ import QtQuick 2.9
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
 import org.bolide.theme 1.0
+import org.bolide.ui 1.0
 
 /*
  * BatteryHistoryGraph — Canvas-drawn 7-day battery history chart with
- * smooth bezier curves, gradient fill that fades from opaque near the
- * line to transparent at the bottom, and a dashed prediction line.
+ * smooth bezier curves and a daemon-supplied prediction.
  */
 Canvas {
     id: graph
 
     property var historyData: []
-    property real currentLevel: 0
-    property real drainRatePerHour: 0
+    property var predictionData: ({})
+    property real currentLevel: -1
     property bool isCharging: false
     property string titleText: ""
 
@@ -39,10 +39,17 @@ Canvas {
     on_ThemeVersionChanged: requestPaint()
 
     onHistoryDataChanged: requestPaint()
+    onPredictionDataChanged: requestPaint()
     onCurrentLevelChanged: requestPaint()
-    onDrainRatePerHourChanged: requestPaint()
+    onIsChargingChanged: requestPaint()
     onWidthChanged: requestPaint()
     onHeightChanged: requestPaint()
+
+    Connections {
+        target: UiScale
+        onTextSizeChanged: requestPaint()
+        onFontFamilyChanged: requestPaint()
+    }
 
     onPaint: {
         var ctx = getContext("2d")
@@ -50,10 +57,18 @@ Canvas {
 
         if (width <= 0 || height <= 0) return
 
-        var leftPad   = width * 0.14
+        var fontBase = Math.max(10, Math.round(height * 0.18))
+        var fontSize = UiScale.textPx(fontBase)
+        var dayFontSize = UiScale.textPx(
+            Math.max(10, Math.round(height * 0.16)))
+        var nowFontSize = UiScale.textPx(
+            Math.max(10, Math.round(height * 0.16)))
+        var canvasFontFamily = UiScale.fontFamily || Theme.fontFamily
+
+        var leftPad   = Math.max(width * 0.14, fontSize * 2.2)
         var rightPad  = width * 0.03
-        var topPad    = height * 0.08
-        var bottomPad = height * 0.22
+        var topPad    = Math.max(height * 0.08, nowFontSize + 4)
+        var bottomPad = Math.max(height * 0.22, dayFontSize + 6)
 
         var chartW = width - leftPad - rightPad
         var chartH = height - topPad - bottomPad
@@ -61,7 +76,8 @@ Canvas {
 
         var now = Math.floor(Date.now() / 1000)
         var historySpan = 7 * 24 * 3600
-        var totalSpan   = 8 * 24 * 3600
+        var predictionSpan = 24 * 3600
+        var totalSpan   = historySpan + predictionSpan
         var startTime   = now - historySpan
 
         function timeToX(t) {
@@ -84,7 +100,7 @@ Canvas {
             ctx.stroke()
         }
         // Vertical lines — one per day
-        for (var vd = 0; vd <= 7; vd++) {
+        for (var vd = 0; vd <= 8; vd++) {
             var vx = timeToX(startTime + vd * 24 * 3600)
             ctx.beginPath()
             ctx.moveTo(vx, topPad)
@@ -93,17 +109,15 @@ Canvas {
         }
 
         // --- Y-axis labels ---
-        var fontSize = Math.max(10, Math.round(height * 0.18))
         ctx.fillStyle = Theme.graphYAxisLabel
-        ctx.font = fontSize + "px " + Theme.fontFamily
+        ctx.font = fontSize + "px " + canvasFontFamily
         ctx.textAlign = "right"
         ctx.textBaseline = "middle"
         ctx.fillText("100", leftPad - 3, levelToY(100))
         ctx.fillText("50",  leftPad - 3, levelToY(50))
 
         // --- Day labels ---
-        var dayFontSize = Math.max(10, Math.round(height * 0.16))
-        ctx.font = dayFontSize + "px " + Theme.fontFamily
+        ctx.font = dayFontSize + "px " + canvasFontFamily
         ctx.fillStyle = Theme.graphXAxisLabel
         ctx.textAlign = "center"
         ctx.textBaseline = "top"
@@ -124,8 +138,7 @@ Canvas {
         ctx.lineTo(nowX, chartBottom)
         ctx.stroke()
 
-        var nowFontSize = Math.max(10, Math.round(height * 0.16))
-        ctx.font = nowFontSize + "px " + Theme.fontFamily
+        ctx.font = nowFontSize + "px " + canvasFontFamily
         ctx.fillStyle = Theme.graphNowText
         ctx.textAlign = "center"
         ctx.textBaseline = "bottom"
@@ -139,18 +152,12 @@ Canvas {
 
             // Filter to visible range
             var visible = []
-            var lastBefore = null
             for (var i = 0; i < sorted.length; i++) {
-                if (sorted[i].timestamp < startTime) {
-                    lastBefore = sorted[i]
-                } else {
+                if (sorted[i].timestamp >= startTime
+                        && sorted[i].timestamp <= now) {
                     visible.push(sorted[i])
                 }
             }
-            if (visible.length === 0 && lastBefore)
-                visible.push(lastBefore)
-            if (visible.length > 0 && lastBefore && visible[0] !== lastBefore)
-                visible.unshift(lastBefore)
 
             if (visible.length >= 2) {
                 // Build point arrays
@@ -162,7 +169,6 @@ Canvas {
                     })
                 }
 
-                // --- Smooth bezier curve using Catmull-Rom spline ---
                 // --- Smooth bezier curve using Catmull-Rom spline ---
                 // continuePath: draws bezier segments from current pen position
                 function traceSmoothSegments(ctx, pts) {
@@ -244,7 +250,7 @@ Canvas {
                     ctx.lineTo(leftPad + chartW, ghy)
                     ctx.stroke()
                 }
-                for (var gv = 0; gv <= 7; gv++) {
+                for (var gv = 0; gv <= 8; gv++) {
                     var gvx = timeToX(startTime + gv * 24 * 3600)
                     ctx.beginPath()
                     ctx.moveTo(gvx, topPad)
@@ -261,77 +267,75 @@ Canvas {
                 ctx.stroke()
 
             } else if (visible.length === 1) {
-                // Single data point — draw a horizontal line from point to "now"
+                // Do not imply battery telemetry between the one reported point
+                // and now. Draw only the daemon observation.
                 var px = timeToX(Math.max(visible[0].timestamp, startTime))
                 var py = levelToY(visible[0].level)
-                var endX = Math.min(nowX, leftPad + chartW)
-
-                // Gradient fill under the line
-                ctx.beginPath()
-                ctx.moveTo(px, chartBottom)
-                ctx.lineTo(px, py)
-                ctx.lineTo(endX, py)
-                ctx.lineTo(endX, chartBottom)
-                ctx.closePath()
-                var sGrad = ctx.createLinearGradient(0, py, 0, chartBottom)
-                sGrad.addColorStop(0.0, Theme.graphFillTop)
-                sGrad.addColorStop(0.5, Theme.graphFillMid)
-                sGrad.addColorStop(1.0, Theme.graphFillBottom)
-                ctx.fillStyle = sGrad
-                ctx.fill()
-
-                // Visible line
-                ctx.beginPath()
-                ctx.moveTo(px, py)
-                ctx.lineTo(endX, py)
-                ctx.strokeStyle = Theme.graphLineColor
-                ctx.lineWidth = 2.5
-                ctx.stroke()
 
                 // Dot at current position
                 ctx.beginPath()
-                ctx.arc(endX, py, 4, 0, 2 * Math.PI)
+                ctx.arc(px, py, 4, 0, 2 * Math.PI)
                 ctx.fillStyle = Theme.graphLineColor
                 ctx.fill()
             }
         }
 
         // --- Prediction dashed line ---
-        if (drainRatePerHour > 0 && !isCharging && currentLevel > 0) {
+        var projection = predictionData || ({})
+        var projectionCharging = projection.charging === true
+            || (projection.charging === null && isCharging)
+        var projectionHours = projectionCharging
+            ? Number(projection.hoursToFull)
+            : Number(projection.hoursRemaining)
+        var projectionEndLevel = projectionCharging ? 100 : 0
+
+        if (currentLevel >= 0 && currentLevel <= 100
+                && projectionHours > 0
+                && (!projectionCharging || currentLevel < 100)) {
             var predStartX = nowX
             var predStartY = levelToY(currentLevel)
-            var hoursToEmpty = currentLevel / drainRatePerHour
-            var emptyTime = now + hoursToEmpty * 3600
-            var predEndX = timeToX(emptyTime)
-            var predEndY = levelToY(0)
+            var projectionEndX =
+                timeToX(now + projectionHours * 3600)
+            var projectionEndY = levelToY(projectionEndLevel)
+            var chartRight = leftPad + chartW
 
-            if (predEndX > leftPad + chartW) {
-                var ratio = (leftPad + chartW - predStartX) / (predEndX - predStartX)
-                predEndX = leftPad + chartW
-                predEndY = predStartY + ratio * (levelToY(0) - predStartY)
+            if (projectionEndX > chartRight) {
+                var ratio = (chartRight - predStartX)
+                    / (projectionEndX - predStartX)
+                projectionEndX = chartRight
+                projectionEndY = predStartY
+                    + ratio * (projectionEndY - predStartY)
             }
 
-            ctx.strokeStyle = Theme.graphPrediction
+            ctx.strokeStyle = Theme.graphNowText
             ctx.lineWidth = 1.5
-            var pdx = predEndX - predStartX
-            var pdy = predEndY - predStartY
+            var pdx = projectionEndX - predStartX
+            var pdy = projectionEndY - predStartY
             var dist = Math.sqrt(pdx * pdx + pdy * pdy)
             if (dist > 0) {
-                var dashLen = 5, gapLen = 4
-                var drawn = 0, on = true
+                var dashLength = 5
+                var gapLength = 4
+                var drawn = 0
+                var drawSegment = true
                 while (drawn < dist) {
-                    var segLen = on ? dashLen : gapLen
-                    if (drawn + segLen > dist) segLen = dist - drawn
-                    var t1 = drawn / dist
-                    var t2 = (drawn + segLen) / dist
-                    if (on) {
+                    var segmentLength = drawSegment
+                        ? dashLength : gapLength
+                    if (drawn + segmentLength > dist)
+                        segmentLength = dist - drawn
+                    var startRatio = drawn / dist
+                    var endRatio = (drawn + segmentLength) / dist
+                    if (drawSegment) {
                         ctx.beginPath()
-                        ctx.moveTo(predStartX + t1 * pdx, predStartY + t1 * pdy)
-                        ctx.lineTo(predStartX + t2 * pdx, predStartY + t2 * pdy)
+                        ctx.moveTo(
+                            predStartX + startRatio * pdx,
+                            predStartY + startRatio * pdy)
+                        ctx.lineTo(
+                            predStartX + endRatio * pdx,
+                            predStartY + endRatio * pdy)
                         ctx.stroke()
                     }
-                    drawn += segLen
-                    on = !on
+                    drawn += segmentLength
+                    drawSegment = !drawSegment
                 }
             }
         }

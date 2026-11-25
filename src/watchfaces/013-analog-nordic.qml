@@ -29,7 +29,7 @@ import QtQuick.Shapes 1.0
 import QtGraphicalEffects 1.0
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
-import Nemo.Mce 1.0
+import org.bolide.ui 1.0
 
 Item {
     anchors.fill: parent
@@ -52,6 +52,7 @@ Item {
 
             anchors.fill: parent
             visible: nightstandMode.active
+                && batteryChargePercentage.known
             layer {
                 enabled: true
                 samples: 4
@@ -103,11 +104,13 @@ Item {
                     verticalCenterOffset: -parent.width * .16
                 }
                 visible: nightstandMode.active
+                    && powerdDisplay.chargingVisualActive
                 width: parent.width * .13
                 height: parent.height * .13
             }
 
             ColorOverlay {
+                visible: batteryIcon.visible
                 anchors.fill: batteryIcon
                 source: batteryIcon
                 color: chargeArc.colorArray[chargeArc.chargecolor]
@@ -121,20 +124,18 @@ Item {
                     verticalCenterOffset: parent.width * .155
                 }
                 font {
-                    pixelSize: parent.width * .12
-                    family: "Noto Sans"
+                    pixelSize: UiScale.textPx(parent.width * .12)
+                    family: UiScale.fontFamily || "Noto Sans"
                     styleName: "ExtraCondensed"
                 }
-                visible: nightstandMode.active
+                visible: nightstandMode.active && batteryChargePercentage.known
                 color: chargeArc.colorArray[chargeArc.chargecolor]
                 style: Text.Outline; styleColor: "#80000000"
-                text: batteryChargePercentage.percent
+                text: batteryChargePercentage.known ? batteryChargePercentage.displayText : "--"
             }
         }
 
-        MceBatteryLevel {
-            id: batteryChargePercentage
-        }
+        QtObject { id: batteryChargePercentage; property bool known: powerdDisplay.batteryKnown; property int percent: powerdDisplay.batteryLevel; property string displayText: known && powerdDisplay.batteryLevel >= 0 ? powerdDisplay.batteryLevel + "%" : "--" }
 
         Item {
             id: watchfaceRoot
@@ -213,7 +214,9 @@ Item {
                     var ctx = getContext("2d")
                     ctx.fillStyle = Qt.rgba(1, 1, 1, .9)
                     ctx.lineWidth = parent.height * .0124
-                    ctx.font = "0 " + parent.height * .18 + "px FatCow"
+                    ctx.font = "0 " +
+                               UiScale.textPx(parent.height * .18) +
+                               "px " + (UiScale.fontFamily || "FatCow")
                     ctx.textAlign = "center"
                     ctx.textBaseline = 'middle';
                     ctx.strokeStyle = Qt.rgba(0, 0, 0, .3)
@@ -228,6 +231,16 @@ Item {
                                               Math.sin((i - 3) / 12 * 2 * Math.PI) * parent.height * .34 - voffset)
                         ctx.closePath()
                     }
+                }
+            }
+
+            Connections {
+                target: UiScale
+                function onTextSizeChanged() {
+                        numberStrokes.requestPaint()
+                }
+                function onFontFamilyChanged() {
+                        numberStrokes.requestPaint()
                 }
             }
 

@@ -20,8 +20,11 @@ import QtQuick.Layouts 1.3
 import Nemo.Configuration 1.0
 import org.asteroid.controls 1.0
 import org.bolide.theme 1.0
+import org.bolide.ui 1.0
 
-Item {
+Flickable {
+    id: root
+    contentHeight: contentColumn.implicitHeight + Dims.h(4)
 
     ConfigurationValue {
         id: use12H
@@ -35,33 +38,42 @@ Item {
         defaultValue: false
     }
 
-    property string rowHeight: Dims.h(25)
+    property real rowHeight: UiScale.controlPx(44)
 
     Column {
-        anchors.fill: parent
+        id: contentColumn
+        width: parent.width
+        spacing: Dims.h(1)
 
-        Item { width: parent.width; height: Dims.l(25) }
+        Item { width: parent.width; height: unitsTitle.height }
 
-        LabeledSwitch {
+        AdaptiveLabeledSwitch {
             width: parent.width
-            height: rowHeight
+            height: Math.max(rowHeight, implicitHeight)
             //% "Use 12H format:"
             text: qsTr("12h Format")
             checked: use12H.value
-            onCheckedChanged: use12H.value = checked
+            onToggled: {
+                if (use12H.value !== nextChecked)
+                    use12H.value = nextChecked
+            }
         }
 
-        LabeledSwitch {
+        AdaptiveLabeledSwitch {
             width: parent.width
-            height: rowHeight
+            height: Math.max(rowHeight, implicitHeight)
             //% "Use Fahrenheit:"
             text: qsTr("Fahrenheit")
             checked: useFahrenheit.value
-            onCheckedChanged: useFahrenheit.value = checked
+            onToggled: {
+                if (useFahrenheit.value !== nextChecked)
+                    useFahrenheit.value = nextChecked
+            }
         }
     }
 
     PageTitle {
-        text: qsTr("Units Page")
+        id: unitsTitle
+        text: qsTr("Units")
     }
 }

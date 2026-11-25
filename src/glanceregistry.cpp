@@ -115,6 +115,35 @@ void GlanceRegistry::removeApp(const QString &appId)
     }
 }
 
+void GlanceRegistry::openWorkouts()
+{
+    emit workoutsRequested();
+}
+
+void GlanceRegistry::openGlances()
+{
+    emit glancesRequested();
+}
+
+void GlanceRegistry::openSettingsPage(const QString &pageKey)
+{
+    emit settingsPageRequested(pageKey);
+}
+
+void GlanceRegistry::activateGlance(
+    const QString &appId, const QString &glanceId)
+{
+    const QString key = appId + "/" + glanceId;
+    const auto glance = m_glances.constFind(key);
+    if (glance == m_glances.constEnd()) {
+        qWarning(
+            "GlanceRegistry: requested glance is unavailable: %s",
+            qPrintable(key));
+        return;
+    }
+    emit glanceActivationRequested(glance.value());
+}
+
 QVariantList GlanceRegistry::allGlances() const
 {
     QVariantList list;

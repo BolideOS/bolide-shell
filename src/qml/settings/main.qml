@@ -29,6 +29,7 @@ Application {
 
     centerColor: Theme.appCenterColor
     outerColor: Theme.appOuterColor
+    property bool menuReady: false
 
     // Provide bgCenterColor/bgOuterColor for QML wallpapers (e.g. flatmesh.qml)
     // that expect these from the launcher's context.
@@ -94,33 +95,170 @@ Application {
             Theme.loadTheme(themeConfig.value)
     }
 
-    Component { id: quickPanelLayer;         QuickPanelPage { } }
-    Component { id: timeLayer;                  TimePage       { } }
-    Component { id: dateLayer;                  DatePage       { } }
-    Component { id: timezoneLayer;              TimezonePage   { } }
-    Component { id: languageLayer;              LanguagePage   { } }
-    Component { id: bluetoothLayer;             BluetoothPage  { } }
-    Component { id: displayLayer;               DisplayPage    { } }
-    Component { id: soundLayer;                 SoundPage      { } }
-    Component { id: nightstandLayer;            NightstandPage { } }
-    Component { id: nightstandWatchfaceLayer;   NightstandWatchfacePage { } }
-    Component { id: unitsLayer;                 UnitsPage      { } }
-    Component { id: wallpaperLayer;             WallpaperPage  { } }
-    Component { id: watchfaceLayer;             WatchfacePage  { } }
-    Component { id: launcherLayer;              LauncherPage   { } }
-    Component { id: usbLayer;                   USBPage        { } }
-    Component { id: powerLayer;                 PowerPage      { } }
-    Component { id: powerManagerLayer;          PowerManagerPage { } }
-    Component { id: aboutLayer;                 AboutPage      { } }
-    Component { id: themeLayer;                 ThemePage      { } }
+    Component { id: quickPanelLayer; QuickPanelPage {} }
+    Component { id: timeLayer; TimePage {} }
+    Component { id: dateLayer; DatePage {} }
+    Component { id: timezoneLayer; TimezonePage {} }
+    Component { id: languageLayer; LanguagePage {} }
+    Component { id: bluetoothLayer; BluetoothPage {} }
+    Component { id: displayLayer; DisplayPage {} }
+    Component { id: soundLayer; SoundPage {} }
+    Component { id: nightstandLayer; NightstandPage {} }
+    Component {
+        id: nightstandWatchfaceLayer
+        NightstandWatchfacePage {}
+    }
+    Component { id: unitsLayer; UnitsPage {} }
+    Component { id: wallpaperLayer; WallpaperPage {} }
+    Component { id: watchfaceLayer; WatchfacePage {} }
+    Component { id: launcherLayer; LauncherPage {} }
+    Component { id: usbLayer; USBPage {} }
+    Component { id: powerLayer; PowerPage {} }
+    Component { id: powerManagerLayer; PowerManagerPage {} }
+    Component { id: healthLayer; HealthPage {} }
+    Component { id: aboutLayer; AboutPage {} }
+    Component { id: themeLayer; ThemePage {} }
 
-    TiltToWake { id: tiltToWake }
-
-    LayerStack {
+    Item {
         id: layerStack
-        z: 2
+        objectName: "settingsLayerStack"
+        anchors.fill: parent
+        z: 3
+        property Component firstPage: firstPageComponent
+        property var firstPageItem: null
+        property var layers: []
+        readonly property var currentLayer:
+            layers.length > 0
+            ? layers[layers.length - 1]
+            : null
 
-        firstPage: firstPageComponent
+        function prepareProperties(properties, depth) {
+            var result = {}
+            if (properties) {
+                for (var key in properties)
+                    result[key] = properties[key]
+            }
+            result.width = Qt.binding(function() {
+                return layerStack.width
+            })
+            result.height = Qt.binding(function() {
+                return layerStack.height
+            })
+            result.depth = depth
+            result.x = 0
+            result.y = 0
+            result.clip = true
+            result.visible = depth > 0 ? true : false
+            result.pop = function() {
+                return layerStack.pop(layerStack.currentLayer)
+            }
+            return result
+        }
+
+        function createFirstPage() {
+            if (firstPageItem || !firstPage
+                    || firstPage.status !== Component.Ready)
+                return
+            firstPageItem = firstPage.createObject(
+                layerStack, prepareProperties({}, 0))
+            if (!firstPageItem) {
+                console.warn(
+                    "[SHELL] Failed to create Settings root: "
+                    + firstPage.errorString())
+                return
+            }
+            firstPageItem.visible = layers.length === 0
+        }
+
+        function push(component, properties) {
+            if (!component) {
+                console.warn(
+                    "[SHELL] Cannot push a null Settings component")
+                return null
+            }
+            if (component.status !== Component.Ready) {
+                console.warn(
+                    "[SHELL] Settings component is not ready")
+                return null
+            }
+            if (firstPageItem)
+                firstPageItem.visible = false
+            for (var i = 0; i < layers.length; i++)
+                layers[i].visible = false
+            var next = layers.slice()
+            var layer = component.createObject(
+                layerStack,
+                prepareProperties(properties, next.length + 1))
+            if (!layer) {
+                if (firstPageItem && next.length === 0)
+                    firstPageItem.visible = true
+                for (var j = 0; j < next.length; j++)
+                    next[j].visible = j === next.length - 1
+                console.warn(
+                    "[SHELL] Failed to create Settings page: "
+                    + component.errorString())
+                return null
+            }
+            next.push(layer)
+            layers = next
+            return layer
+        }
+
+        function pop(layer) {
+            if (layers.length === 0)
+                return false
+            if (layer && layer !== layers[layers.length - 1])
+                return false
+            var next = layers.slice()
+            var removed = next.pop()
+            if (removed)
+                removed.destroy()
+            layers = next
+            for (var i = 0; i < layers.length; i++)
+                layers[i].visible = i === layers.length - 1
+            if (firstPageItem)
+                firstPageItem.visible = layers.length === 0
+            return true
+        }
+
+        Component.onCompleted: createFirstPage()
+        onFirstPageChanged: createFirstPage()
+    }
+
+    function openPage(key) {
+        if (key === "workouts") {
+            fitnessHost.requestWorkoutsPage()
+            return
+        }
+        var pages = {
+            "quickpanel": quickPanelLayer,
+            "time": timeLayer,
+            "date": dateLayer,
+            "timezone": timezoneLayer,
+            "language": languageLayer,
+            "bluetooth": bluetoothLayer,
+            "display": displayLayer,
+            "sound": soundLayer,
+            "nightstand": nightstandLayer,
+            "nightstandwatchface": nightstandWatchfaceLayer,
+            "units": unitsLayer,
+            "wallpaper": wallpaperLayer,
+            "watchface": watchfaceLayer,
+            "launcher": launcherLayer,
+            "usb": usbLayer,
+            "power": powerLayer,
+            "powermanager": powerManagerLayer,
+            "health": healthLayer,
+            "about": aboutLayer,
+            "theme": themeLayer
+        }
+        var page = pages[key]
+        if (!page) {
+            console.warn("[SHELL] Unknown settings page: " + key)
+            return
+        }
+        console.warn("[SHELL] Opening settings page " + key)
+        layerStack.push(page)
     }
 
     Component {
@@ -128,6 +266,8 @@ Application {
 
         SnapListView {
             id: settingsList
+            objectName: "settingsRootList"
+            anchors.fill: parent
 
             model: ListModel { id: menuModel }
 
@@ -139,74 +279,121 @@ Application {
                 highlight: ListView.isCurrentItem
                 onClicked: {
                     settingsList.currentIndex = index
-                    settingsList.openPage(model.pageKey)
+                    app.openPage(model.pageKey)
                 }
+            }
+
+            MouseArea {
+                id: settingsListInput
+                anchors.fill: parent
+                z: 100
+                preventStealing: true
+
+                property real pressY: 0
+                property real pressContentY: 0
+                property int pressIndex: 0
+                property bool moved: false
+
+                onPressed: {
+                    pressY = mouse.y
+                    pressContentY = settingsList.contentY
+                    pressIndex = settingsList.currentIndex
+                    moved = false
+                }
+                onPositionChanged: {
+                    var delta = mouse.y - pressY
+                    if (Math.abs(delta) > 8)
+                        moved = true
+                    if (moved)
+                        settingsList.contentY = pressContentY - delta
+                }
+                onReleased: {
+                    if (!moved) {
+                        var row = settingsList.indexAt(
+                            settingsList.width / 2,
+                            settingsList.contentY + mouse.y)
+                        if (row < 0)
+                            row = settingsList.currentIndex
+                        var target = Math.max(
+                            0, Math.min(menuModel.count - 1, row))
+                        settingsList.currentIndex = target
+                        settingsList.positionViewAtIndex(
+                            target, ListView.Center)
+                        var page = menuModel.get(target)
+                        if (page)
+                            app.openPage(page.pageKey)
+                        return
+                    }
+
+                    var next = settingsList.indexAt(
+                        settingsList.width / 2,
+                        settingsList.contentY
+                            + settingsList.height / 2)
+                    if (next < 0) {
+                        var delta = mouse.y - pressY
+                        var step = Math.max(
+                            1, Math.round(Math.abs(delta)
+                                          / settingsList.itemHeight))
+                        next = pressIndex
+                        if (delta < 0)
+                            next += step
+                        else
+                            next -= step
+                    }
+                    next = Math.max(
+                        0, Math.min(menuModel.count - 1, next))
+                    settingsList.currentIndex = next
+                    settingsList.positionViewAtIndex(
+                        next, ListView.Center)
+                }
+                onCanceled: moved = true
             }
 
             Component.onCompleted: {
+                app.menuReady = true
                 //% "Display"
-                menuModel.append({title: qsTr("Display Page"), iconName: "ios-display-outline", pageKey: "display"})
+                menuModel.append({title: qsTr("Display"), iconName: "ios-display-outline", pageKey: "display"})
                 //% "Nightstand"
-                menuModel.append({title: qsTr("Nightstand Page"), iconName: "ios-moon-outline", pageKey: "nightstand"})
+                menuModel.append({title: qsTr("Nightstand"), iconName: "ios-moon-outline", pageKey: "nightstand"})
                 //% "Quick Panel"
-                menuModel.append({title: qsTr("Quickpanel Page"), iconName: "ios-quickpanel-batterybottom", pageKey: "quickpanel"})
+                menuModel.append({title: qsTr("Quick Panel"), iconName: "ios-quickpanel-batterybottom", pageKey: "quickpanel"})
+                menuModel.append({title: qsTr("Workouts"), iconName: "ios-fitness-outline", pageKey: "workouts"})
                 if (DeviceSpecs.hasSpeaker) {
                     //% "Sound"
-                    menuModel.append({title: qsTr("Sound Page"), iconName: "ios-sound-outline", pageKey: "sound"})
+                    menuModel.append({title: qsTr("Sound"), iconName: "ios-sound-outline", pageKey: "sound"})
                 }
                 //% "Wallpaper"
-                menuModel.append({title: qsTr("Wallpaper Page"), iconName: "ios-wallpaper-outline", pageKey: "wallpaper"})
+                menuModel.append({title: qsTr("Wallpaper"), iconName: "ios-wallpaper-outline", pageKey: "wallpaper"})
                 //% "Theme"
-                menuModel.append({title: qsTr("Theme Page"), iconName: "ios-color-palette-outline", pageKey: "theme"})
-                //% "Watchface"
-                menuModel.append({title: qsTr("Watchface Page"), iconName: "ios-watchface-outline", pageKey: "watchface"})
+                menuModel.append({title: qsTr("Theme"), iconName: "ios-color-palette-outline", pageKey: "theme"})
+                //% "Watch face"
+                menuModel.append({title: qsTr("Watch face"), iconName: "ios-watchface-outline", pageKey: "watchface"})
                 //% "Launcher"
-                menuModel.append({title: qsTr("Launcher Page"), iconName: "ios-launcher-outline", pageKey: "launcher"})
+                menuModel.append({title: qsTr("Launcher"), iconName: "ios-launcher-outline", pageKey: "launcher"})
                 //% "Time"
-                menuModel.append({title: qsTr("Time Page"), iconName: "ios-clock-outline", pageKey: "time"})
+                menuModel.append({title: qsTr("Time"), iconName: "ios-clock-outline", pageKey: "time"})
                 //% "Date"
-                menuModel.append({title: qsTr("Date Page"), iconName: "ios-date-outline", pageKey: "date"})
+                menuModel.append({title: qsTr("Date"), iconName: "ios-date-outline", pageKey: "date"})
                 //% "Units"
-                menuModel.append({title: qsTr("Units Page"), iconName: "ios-units-outline", pageKey: "units"})
+                menuModel.append({title: qsTr("Units"), iconName: "ios-units-outline", pageKey: "units"})
                 //% "Language"
-                menuModel.append({title: qsTr("Language Page"), iconName: "ios-earth-outline", pageKey: "language"})
+                menuModel.append({title: qsTr("Language"), iconName: "ios-earth-outline", pageKey: "language"})
                 //% "Time zone"
-                menuModel.append({title: qsTr("Timezone Page"), iconName: "ios-globe-outline", pageKey: "timezone"})
+                menuModel.append({title: qsTr("Time zone"), iconName: "ios-globe-outline", pageKey: "timezone"})
                 //% "Bluetooth"
-                menuModel.append({title: qsTr("Bluetooth Page"), iconName: "ios-bluetooth-outline", pageKey: "bluetooth"})
+                menuModel.append({title: qsTr("Bluetooth"), iconName: "ios-bluetooth-outline", pageKey: "bluetooth"})
                 //% "USB"
-                menuModel.append({title: qsTr("Usb Page"), iconName: "ios-usb", pageKey: "usb"})
+                menuModel.append({title: qsTr("USB"), iconName: "ios-usb", pageKey: "usb"})
                 //% "Power"
-                menuModel.append({title: qsTr("Power Page"), iconName: "ios-power-outline", pageKey: "power"})
-                //% "Power Manager"
-                menuModel.append({title: qsTr("Power Manager Page"), iconName: "ios-battery-full", pageKey: "powermanager"})
+                menuModel.append({title: qsTr("Power"), iconName: "ios-power-outline", pageKey: "power"})
+                //% "Battery Profile Manager"
+                menuModel.append({title: qsTr("Battery Profile Manager"), iconName: "ios-battery-full", pageKey: "powermanager"})
+                //% "Health"
+                menuModel.append({title: qsTr("Health"), iconName: "ios-heart-outline", pageKey: "health"})
                 //% "About"
-                menuModel.append({title: qsTr("About Page"), iconName: "ios-help-circle-outline", pageKey: "about"})
+                menuModel.append({title: qsTr("About"), iconName: "ios-help-circle-outline", pageKey: "about"})
             }
 
-            function openPage(key) {
-                var pages = {
-                    "display": displayLayer,
-                    "nightstand": nightstandLayer,
-                    "quickpanel": quickPanelLayer,
-                    "sound": soundLayer,
-                    "wallpaper": wallpaperLayer,
-                    "watchface": watchfaceLayer,
-                    "launcher": launcherLayer,
-                    "time": timeLayer,
-                    "date": dateLayer,
-                    "units": unitsLayer,
-                    "language": languageLayer,
-                    "timezone": timezoneLayer,
-                    "bluetooth": bluetoothLayer,
-                    "usb": usbLayer,
-                    "power": powerLayer,
-                    "powermanager": powerManagerLayer,
-                    "about": aboutLayer,
-                    "theme": themeLayer
-                }
-                if (pages[key]) layerStack.push(pages[key])
-            }
         }
     }
     function backToMainMenu() {

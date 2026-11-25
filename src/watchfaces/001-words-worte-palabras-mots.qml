@@ -38,7 +38,7 @@ import QtQuick.Shapes 1.0
 import QtGraphicalEffects 1.0
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
-import Nemo.Mce 1.0
+import org.bolide.ui 1.0
 
 Item {
     anchors.fill: parent
@@ -177,21 +177,30 @@ Item {
 
                 anchors {
                     verticalCenter: parent.verticalCenter
-                    verticalCenterOffset: -parent.height * .085
+                    verticalCenterOffset: -parent.height *
+                        (UiScale.textSize === "extra-large" ? .10 : .085)
                     left: parent.left
                     right: parent.right
                 }
                 horizontalAlignment: Text.AlignHCenter
-                lineHeight: .64
+                wrapMode: Text.WordWrap
+                lineHeight: UiScale.textSize === "extra-large" ? .58 : .64
                 color: "white"
                 font {
-                    pixelSize: text.includes('veinticinco') || text.includes('moins') || text.includes('demie') || text.includes('vingt-cinq') ?
-                                       parent.height * .185 :
-                                   text.includes('nach halb') || text.includes('zwanzig') ?
-                                           parent.height * .22 :
-                                           parent.height * .24
+                    pixelSize: Math.min(
+                        UiScale.textPx(
+                            text.includes('veinticinco') ||
+                            text.includes('moins') ||
+                            text.includes('demie') ||
+                            text.includes('vingt-cinq')
+                                ? parent.height * .185
+                                : text.includes('nach halb') ||
+                                  text.includes('zwanzig')
+                                    ? parent.height * .22
+                                    : parent.height * .24),
+                        parent.height * .36)
                     weight: Font.Light
-                    family: "SourceSansPro"
+                    family: UiScale.fontFamily || "SourceSansPro"
                 }
                 text: Qt.locale().name.substring(0,2) === "de" ?
                           generateTimeDe(wallClock.time) :
@@ -220,14 +229,18 @@ Item {
                 id: dateDisplay
 
                 anchors {
-                    topMargin: parent.width * .09
+                    topMargin: parent.width *
+                        (UiScale.textSize === "extra-large" ? .025 : .09)
                     top: timeDisplay.bottom
                     left: parent.left
                     right: parent.right
                 }
                 horizontalAlignment: Text.AlignHCenter
                 color: "white"
-                font.pixelSize: parent.height * .07
+                font {
+                    pixelSize: UiScale.textPx(parent.height * .07)
+                    family: UiScale.fontFamily || "Roboto"
+                }
                 text: wallClock.time.toLocaleString(Qt.locale(), "<b>ddd</b> d MMM")
             }
 
@@ -251,6 +264,7 @@ Item {
                         topMargin: watchfaceRoot.height * .005
                     }
                     visible: nightstandMode.active
+                        && powerdDisplay.chargingVisualActive
                     width: watchfaceRoot.width * .1
                     height: watchfaceRoot.height * .1
                 }
@@ -263,14 +277,14 @@ Item {
                         leftMargin: watchfaceRoot.height * .004
                     }
                     font {
-                        pixelSize: watchfaceRoot.width * .07
-                        family: "Roboto"
+                        pixelSize: UiScale.textPx(watchfaceRoot.width * .07)
+                        family: UiScale.fontFamily || "Roboto"
                         styleName: "Regular"
                     }
-                    visible: nightstandMode.active
+                    visible: nightstandMode.active && batteryChargePercentage.known
                     color: "#ffffffff"
                     style: Text.Outline; styleColor: "#80000000"
-                    text: batteryChargePercentage.percent + "%"
+                    text: batteryChargePercentage.displayText
                 }
             }
         }
@@ -288,7 +302,7 @@ Item {
                 smooth: true
                 textureSize: Qt.size(nightstandMode.width * 2, nightstandMode.height * 2)
             }
-            visible: nightstandMode.active
+            visible: nightstandMode.active && batteryChargePercentage.known
 
             Repeater {
                 id: segmentedArc
@@ -335,9 +349,7 @@ Item {
             }
         }
 
-        MceBatteryLevel {
-            id: batteryChargePercentage
-        }
+        QtObject { id: batteryChargePercentage; property bool known: powerdDisplay.batteryKnown; property int percent: powerdDisplay.batteryLevel; property string displayText: known && powerdDisplay.batteryLevel >= 0 ? powerdDisplay.batteryLevel + "%" : "--" }
 
         Connections {
             target: localeManager

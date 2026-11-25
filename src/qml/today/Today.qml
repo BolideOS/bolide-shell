@@ -30,13 +30,23 @@
 import QtQuick 2.9
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
+import org.bolide.ui 1.0
 import org.nemomobile.calendar 1.0
 import Nemo.Configuration 1.0
 import Nemo.Time 1.0
 import 'weathericons.js' as IconTools
 
 ListView {
+    id: todayView
     boundsBehavior: Flickable.StopAtBounds
+    clip: true
+    LayoutMirroring.enabled:
+        Qt.application.layoutDirection === Qt.RightToLeft
+
+    readonly property real safeInset:
+        DeviceSpecs.hasRoundScreen
+        ? Math.max(Dims.w(8), width * 0.1)
+        : Dims.w(5)
 
     WallClock {
         id: todayClock
@@ -106,7 +116,10 @@ ListView {
     footer: Item { height: Dims.h(25) }
     header: Item {
         width: parent.width
-        height: Dims.h(35)
+        height:
+            Math.max(
+                Dims.h(35),
+                UiScale.textPx(Dims.l(6)) * 2 + Dims.h(22))
 
         Icon {
             name: IconTools.getIconName(owmId.value)
@@ -120,14 +133,21 @@ ListView {
 
         Label {
             height: parent.height
-            width: Dims.w(45)
+            width:
+                parent.width / 2
+                - todayView.safeInset
+                - Dims.w(2)
             anchors.right: parent.right
+            anchors.rightMargin: todayView.safeInset
             anchors.top: parent.top
             text: convertTemp(minTemp.value) + "\n" + convertTemp(maxTemp.value)
             opacity: 0.8
             horizontalAlignment: Text.AlignLeft
             verticalAlignment: Text.AlignVCenter
-            font.pixelSize: Dims.l(5)
+            font {
+                pixelSize: UiScale.textPx(Dims.l(5))
+                family: UiScale.fontFamily
+            }
             visible: weatherAvailable
         }
 
@@ -135,18 +155,23 @@ ListView {
             //% "Today"
             text: qsTr("Today")
             visible: !modelEmpty
-            height: Dims.h(10)
-            font.pixelSize: Dims.l(6)
+            height:
+                Math.max(
+                    Dims.h(10),
+                    UiScale.textPx(Dims.l(6)) * 2)
+            font {
+                pixelSize: UiScale.textPx(Dims.l(6))
+                family: UiScale.fontFamily
+            }
             font.capitalization: Font.SmallCaps
             anchors.bottom: parent.bottom
             anchors.left: parent.left
             anchors.right: parent.right
             verticalAlignment: Text.AlignVCenter
             horizontalAlignment: Text.AlignHCenter
-            leftPadding: DeviceSpecs.hasRoundScreen ? Dims.w(25) : 0
-            rightPadding: DeviceSpecs.hasRoundScreen ? Dims.w(25) : 0
+            leftPadding: todayView.safeInset
+            rightPadding: todayView.safeInset
             wrapMode: Text.WordWrap
-            maximumLineCount: 1
         }
     }
 
@@ -158,7 +183,11 @@ ListView {
 
     delegate: Component {
         Item {
-            height: Dims.h(15)
+            height:
+                Math.max(
+                    Dims.h(15),
+                    UiScale.controlPx(44),
+                    title.implicitHeight + Dims.h(4))
             width: parent.width
 
             Label {
@@ -168,17 +197,26 @@ ListView {
                 horizontalAlignment: Text.AlignRight
                 anchors.verticalCenter: parent.verticalCenter
                 anchors.left: parent.left
-                width: parent.width*0.3
-                font.pixelSize: Dims.l(5)
+                anchors.leftMargin: todayView.safeInset
+                width: Math.min(Dims.w(30), parent.width * 0.3)
+                font {
+                    pixelSize: UiScale.textPx(Dims.l(5))
+                    family: UiScale.fontFamily
+                }
             }
             Label {
                 id: title
                 anchors.left: hour.right
                 anchors.right: parent.right
+                anchors.rightMargin: todayView.safeInset
                 anchors.leftMargin: Dims.w(4)
                 text: model.event.displayLabel
                 anchors.verticalCenter: parent.verticalCenter
-                font.pixelSize: Dims.h(7)
+                font {
+                    pixelSize: UiScale.textPx(Dims.l(6.5))
+                    family: UiScale.fontFamily
+                }
+                wrapMode: Text.WordWrap
             }
         }
     }
@@ -202,10 +240,16 @@ ListView {
         anchors.top: emptyIndicator.bottom
         anchors.left: parent.left
         anchors.right: parent.right
+        anchors.leftMargin: todayView.safeInset
+        anchors.rightMargin: todayView.safeInset
         horizontalAlignment: Text.AlignHCenter
+        wrapMode: Text.WordWrap
         //% "No events today"
         text: qsTr("No Events Today") + localeManager.changesObserver
-        font.pixelSize: Dims.l(6)
+        font {
+            pixelSize: UiScale.textPx(Dims.l(6))
+            family: UiScale.fontFamily
+        }
         opacity: 0.8
     }
 }

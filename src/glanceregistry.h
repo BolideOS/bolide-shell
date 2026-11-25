@@ -72,6 +72,19 @@ public slots:
     /** Get all glances as a flat list. */
     QVariantList allGlances() const;
 
+    /** Open the shell-owned Workouts page. */
+    void openWorkouts();
+
+    /** Open the launcher's pinned glance panel. */
+    void openGlances();
+
+    /** Open Settings, optionally at a detail-page key. */
+    void openSettingsPage(const QString &pageKey);
+
+    /** Open one registered glance in the shell-owned detail page. */
+    void activateGlance(const QString &appId,
+                        const QString &glanceId);
+
 signals:
     /** Emitted whenever any glance data changes. QML bindings use this. */
     Q_SCRIPTABLE void glancesChanged();
@@ -80,6 +93,11 @@ signals:
     Q_SCRIPTABLE void glanceUpdated(const QString &appId,
                                     const QString &glanceId,
                                     const QVariantMap &data);
+
+    void workoutsRequested();
+    void glancesRequested();
+    void settingsPageRequested(const QString &pageKey);
+    void glanceActivationRequested(const QVariantMap &data);
 
 private:
     void loadFromDisk();

@@ -19,6 +19,7 @@ import QtQuick 2.9
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
 import org.bolide.theme 1.0
+import org.bolide.ui 1.0
 import Nemo.DBus 2.0
 
 Item {
@@ -73,6 +74,17 @@ Item {
                         "compass": "on_demand",
                         "ambient_light": "low",
                         "gps": "off"
+                    },
+                    "sampling": {
+                        "heart_rate": {
+                            "mode": "profile"
+                        },
+                        "step_counter": {
+                            "mode": "profile"
+                        }
+                    },
+                    "features": {
+                        "dedicated_step_counter": false
                     },
                     "radios": {
                         "ble": {
@@ -131,6 +143,7 @@ Item {
 
     function persistProfile() {
         if (isLoading) return
+        disableBelugaUnsupportedSensors()
         var profileJson = JSON.stringify(profileData)
         if (isNewProfile) {
             powerd.typedCall("AddProfile",
@@ -211,6 +224,7 @@ Item {
     }
 
     function saveProfile() {
+        disableBelugaUnsupportedSensors()
         var profileJson = JSON.stringify(profileData)
         
         if (isNewProfile) {
@@ -242,6 +256,14 @@ Item {
             }, powerd.handleError)
     }
 
+    function disableBelugaUnsupportedSensors() {
+        if (!profileData.sensors)
+            profileData.sensors = {}
+        profileData.sensors.hrv = "off"
+        profileData.sensors.spo2 = "off"
+        profileData = profileData
+    }
+
     Component {
         id: automationEditLayer
         AutomationEditPage {
@@ -253,28 +275,35 @@ Item {
         anchors.fill: parent
         visible: isLoading
 
-        Label {
+        AdaptiveLabel {
             anchors.centerIn: parent
             //% "Loading..."
             text: qsTr("Loading")
-            font.pixelSize: Dims.l(6)
-            font.family: Theme.fontFamily
+            font.pixelSize: UiScale.textPx(Dims.l(6))
+            font.family: UiScale.fontFamily || Theme.fontFamily
+            wrapMode: Text.WordWrap
             opacity: 0.6
         }
     }
 
     Flickable {
-        anchors.fill: parent
-        anchors.topMargin: Dims.h(15)
-        anchors.bottomMargin: Dims.h(5)
+        anchors {
+            fill: parent
+            topMargin: Dims.h(15)
+            leftMargin: DeviceSpecs.hasRoundScreen ? Dims.w(7) : Dims.w(2)
+            rightMargin: DeviceSpecs.hasRoundScreen ? Dims.w(7) : Dims.w(2)
+            bottomMargin: Dims.h(3)
+        }
         contentHeight: contentColumn.implicitHeight
+        contentWidth: width
+        flickableDirection: Flickable.VerticalFlick
         clip: true
         visible: !isLoading
 
         Column {
             id: contentColumn
-            anchors.left: parent.left
-            anchors.right: parent.right
+            width: parent.width
+            bottomPadding: DeviceSpecs.hasRoundScreen ? Dims.h(14) : Dims.h(8)
             spacing: 0
 
             Item {
@@ -282,22 +311,24 @@ Item {
                 height: Dims.h(3)
             }
 
-            Label {
+            AdaptiveLabel {
                 width: parent.width
-                height: Dims.h(10)
+                height: Math.max(Dims.h(10), implicitHeight + Dims.h(2))
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
+                wrapMode: Text.WordWrap
                 //% "Sensors"
                 text: qsTr("Sensors")
-                font.pixelSize: Dims.l(6)
-                font.family: Theme.fontFamily
+                font.pixelSize: UiScale.textPx(Dims.l(6))
+                font.family: UiScale.fontFamily || Theme.fontFamily
                 opacity: 0.8
             }
 
             RowSeparator {}
 
             FillBarRow {
-                height: Dims.h(15)
+                height: Math.max(
+                    UiScale.controlPx(Dims.h(15)), implicitHeight)
                 width: parent.width
                 //% "Accelerometer"
                 text: qsTr("Accelerometer")
@@ -312,7 +343,8 @@ Item {
             RowSeparator {}
 
             FillBarRow {
-                height: Dims.h(15)
+                height: Math.max(
+                    UiScale.controlPx(Dims.h(15)), implicitHeight)
                 width: parent.width
                 //% "Gyroscope"
                 text: qsTr("Gyroscope")
@@ -327,7 +359,8 @@ Item {
             RowSeparator {}
 
             FillBarRow {
-                height: Dims.h(15)
+                height: Math.max(
+                    UiScale.controlPx(Dims.h(15)), implicitHeight)
                 width: parent.width
                 //% "Heart\nRate"
                 text: qsTr("Heart Rate")
@@ -341,23 +374,35 @@ Item {
 
             RowSeparator {}
 
-            FillBarRow {
-                height: Dims.h(15)
+            AdaptiveLabel {
+                height: Math.max(Dims.h(10), implicitHeight + Dims.h(2))
                 width: parent.width
-                //% "SpO2"
-                text: qsTr("Spo2")
-                valueArray: ["off", "periodic", "continuous"]
-                currentValue: profileData.sensors ? profileData.sensors.spo2 : "off"
-                onValueChanged: {
-                    currentValue = value
-                    updateSensor("spo2", value)
-                }
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
+                wrapMode: Text.WordWrap
+                text: qsTr("HRV: unsupported on Beluga")
+                font.pixelSize: UiScale.textPx(Dims.l(5))
+                font.family: UiScale.fontFamily || Theme.fontFamily
+                opacity: 0.65
+            }
+
+            AdaptiveLabel {
+                height: Math.max(Dims.h(10), implicitHeight + Dims.h(2))
+                width: parent.width
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
+                wrapMode: Text.WordWrap
+                text: qsTr("SpO2: unsupported on Beluga")
+                font.pixelSize: UiScale.textPx(Dims.l(5))
+                font.family: UiScale.fontFamily || Theme.fontFamily
+                opacity: 0.65
             }
 
             RowSeparator {}
 
             FillBarRow {
-                height: Dims.h(15)
+                height: Math.max(
+                    UiScale.controlPx(Dims.h(15)), implicitHeight)
                 width: parent.width
                 //% "Barometer"
                 text: qsTr("Barometer")
@@ -372,7 +417,8 @@ Item {
             RowSeparator {}
 
             FillBarRow {
-                height: Dims.h(15)
+                height: Math.max(
+                    UiScale.controlPx(Dims.h(15)), implicitHeight)
                 width: parent.width
                 //% "Compass"
                 text: qsTr("Compass")
@@ -387,7 +433,8 @@ Item {
             RowSeparator {}
 
             FillBarRow {
-                height: Dims.h(15)
+                height: Math.max(
+                    UiScale.controlPx(Dims.h(15)), implicitHeight)
                 width: parent.width
                 //% "Ambient\nLight"
                 text: qsTr("Ambient Light")
@@ -402,7 +449,8 @@ Item {
             RowSeparator {}
 
             FillBarRow {
-                height: Dims.h(15)
+                height: Math.max(
+                    UiScale.controlPx(Dims.h(15)), implicitHeight)
                 width: parent.width
                 //% "GPS"
                 text: qsTr("Gps")
@@ -421,22 +469,24 @@ Item {
                 height: Dims.h(5)
             }
 
-            Label {
+            AdaptiveLabel {
                 width: parent.width
-                height: Dims.h(10)
+                height: Math.max(Dims.h(10), implicitHeight + Dims.h(2))
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
+                wrapMode: Text.WordWrap
                 //% "Radios"
                 text: qsTr("Radios")
-                font.pixelSize: Dims.l(6)
-                font.family: Theme.fontFamily
+                font.pixelSize: UiScale.textPx(Dims.l(6))
+                font.family: UiScale.fontFamily || Theme.fontFamily
                 opacity: 0.8
             }
 
             RowSeparator {}
 
             FillBarRow {
-                height: Dims.h(15)
+                height: Math.max(
+                    UiScale.controlPx(Dims.h(15)), implicitHeight)
                 width: parent.width
                 //% "Bluetooth"
                 text: qsTr("Bluetooth")
@@ -451,9 +501,12 @@ Item {
             RowSeparator {}
 
             FillBarRow {
-                height: Dims.h(15)
+                height: Math.max(
+                    UiScale.controlPx(Dims.h(15)), implicitHeight)
                 width: parent.width
-                visible: profileData.radios && profileData.radios.ble && profileData.radios.ble.state === "on"
+                visible: !!(profileData.radios
+                    && profileData.radios.ble
+                    && profileData.radios.ble.state === "on")
                 //% "BLE Sync"
                 text: qsTr("Ble Sync")
                 valueArray: ["manual", "interval", "time_window"]
@@ -465,13 +518,19 @@ Item {
             }
 
             RowSeparator {
-                visible: profileData.radios && profileData.radios.ble && profileData.radios.ble.state === "on"
+                visible: !!(profileData.radios
+                    && profileData.radios.ble
+                    && profileData.radios.ble.state === "on")
             }
 
             FillBarRow {
-                height: Dims.h(15)
+                height: Math.max(
+                    UiScale.controlPx(Dims.h(15)), implicitHeight)
                 width: parent.width
-                visible: profileData.radios && profileData.radios.ble && profileData.radios.ble.state === "on" && profileData.radios.ble.sync_mode === "interval"
+                visible: !!(profileData.radios
+                    && profileData.radios.ble
+                    && profileData.radios.ble.state === "on"
+                    && profileData.radios.ble.sync_mode === "interval")
                 //% "BLE\nInterval"
                 text: qsTr("Ble Interval")
                 valueArray: ["1h", "5h", "10h", "24h"]
@@ -483,13 +542,20 @@ Item {
             }
 
             RowSeparator {
-                visible: profileData.radios && profileData.radios.ble && profileData.radios.ble.state === "on" && profileData.radios.ble.sync_mode === "interval"
+                visible: !!(profileData.radios
+                    && profileData.radios.ble
+                    && profileData.radios.ble.state === "on"
+                    && profileData.radios.ble.sync_mode === "interval")
             }
 
             FillBarRow {
-                height: Dims.h(15)
+                height: Math.max(
+                    UiScale.controlPx(Dims.h(15)), implicitHeight)
                 width: parent.width
-                visible: profileData.radios && profileData.radios.ble && profileData.radios.ble.state === "on" && profileData.radios.ble.sync_mode === "interval"
+                visible: !!(profileData.radios
+                    && profileData.radios.ble
+                    && profileData.radios.ble.state === "on"
+                    && profileData.radios.ble.sync_mode === "interval")
                 //% "Disable\nDuring Sleep"
                 text: qsTr("Ble Disable Sleep")
                 valueArray: ["off", "on"]
@@ -501,11 +567,15 @@ Item {
             }
 
             RowSeparator {
-                visible: profileData.radios && profileData.radios.ble && profileData.radios.ble.state === "on" && profileData.radios.ble.sync_mode === "interval"
+                visible: !!(profileData.radios
+                    && profileData.radios.ble
+                    && profileData.radios.ble.state === "on"
+                    && profileData.radios.ble.sync_mode === "interval")
             }
 
             FillBarRow {
-                height: Dims.h(15)
+                height: Math.max(
+                    UiScale.controlPx(Dims.h(15)), implicitHeight)
                 width: parent.width
                 //% "Wi-Fi"
                 text: qsTr("Wifi")
@@ -520,9 +590,12 @@ Item {
             RowSeparator {}
 
             FillBarRow {
-                height: Dims.h(15)
+                height: Math.max(
+                    UiScale.controlPx(Dims.h(15)), implicitHeight)
                 width: parent.width
-                visible: profileData.radios && profileData.radios.wifi && profileData.radios.wifi.state === "on"
+                visible: !!(profileData.radios
+                    && profileData.radios.wifi
+                    && profileData.radios.wifi.state === "on")
                 //% "Wi-Fi\nSync"
                 text: qsTr("Wifi Sync")
                 valueArray: ["manual", "interval", "time_window"]
@@ -534,7 +607,9 @@ Item {
             }
 
             RowSeparator {
-                visible: profileData.radios && profileData.radios.wifi && profileData.radios.wifi.state === "on"
+                visible: !!(profileData.radios
+                    && profileData.radios.wifi
+                    && profileData.radios.wifi.state === "on")
             }
 
             Item {
@@ -542,22 +617,24 @@ Item {
                 height: Dims.h(5)
             }
 
-            Label {
+            AdaptiveLabel {
                 width: parent.width
-                height: Dims.h(10)
+                height: Math.max(Dims.h(10), implicitHeight + Dims.h(2))
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
+                wrapMode: Text.WordWrap
                 //% "System"
                 text: qsTr("System")
-                font.pixelSize: Dims.l(6)
-                font.family: Theme.fontFamily
+                font.pixelSize: UiScale.textPx(Dims.l(6))
+                font.family: UiScale.fontFamily || Theme.fontFamily
                 opacity: 0.8
             }
 
             RowSeparator {}
 
             FillBarRow {
-                height: Dims.h(15)
+                height: Math.max(
+                    UiScale.controlPx(Dims.h(15)), implicitHeight)
                 width: parent.width
                 //% "Always-on\nDisplay"
                 text: qsTr("Always On Display")
@@ -572,7 +649,8 @@ Item {
             RowSeparator {}
 
             FillBarRow {
-                height: Dims.h(15)
+                height: Math.max(
+                    UiScale.controlPx(Dims.h(15)), implicitHeight)
                 width: parent.width
                 //% "Tilt-to-wake"
                 text: qsTr("Tilt To Wake")
@@ -587,7 +665,8 @@ Item {
             RowSeparator {}
 
             FillBarRow {
-                height: Dims.h(15)
+                height: Math.max(
+                    UiScale.controlPx(Dims.h(15)), implicitHeight)
                 width: parent.width
                 //% "Background\nSync"
                 text: qsTr("Background Sync")
@@ -606,22 +685,24 @@ Item {
                 height: Dims.h(5)
             }
 
-            Label {
+            AdaptiveLabel {
                 width: parent.width
-                height: Dims.h(10)
+                height: Math.max(Dims.h(10), implicitHeight + Dims.h(2))
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
+                wrapMode: Text.WordWrap
                 //% "CPU"
                 text: qsTr("Cpu")
-                font.pixelSize: Dims.l(6)
-                font.family: Theme.fontFamily
+                font.pixelSize: UiScale.textPx(Dims.l(6))
+                font.family: UiScale.fontFamily || Theme.fontFamily
                 opacity: 0.8
             }
 
             RowSeparator {}
 
             FillBarRow {
-                height: Dims.h(15)
+                height: Math.max(
+                    UiScale.controlPx(Dims.h(15)), implicitHeight)
                 width: parent.width
                 //% "Governor"
                 text: qsTr("Cpu Governor")
@@ -636,7 +717,8 @@ Item {
             RowSeparator {}
 
             FillBarRow {
-                height: Dims.h(15)
+                height: Math.max(
+                    UiScale.controlPx(Dims.h(15)), implicitHeight)
                 width: parent.width
                 //% "Max\nCores"
                 text: qsTr("Max Cores")
@@ -654,7 +736,8 @@ Item {
             RowSeparator {}
 
             FillBarRow {
-                height: Dims.h(15)
+                height: Math.max(
+                    UiScale.controlPx(Dims.h(15)), implicitHeight)
                 width: parent.width
                 //% "Screen\nBoost"
                 text: qsTr("Screen Boost")
@@ -673,22 +756,24 @@ Item {
                 height: Dims.h(5)
             }
 
-            Label {
+            AdaptiveLabel {
                 width: parent.width
-                height: Dims.h(10)
+                height: Math.max(Dims.h(10), implicitHeight + Dims.h(2))
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
+                wrapMode: Text.WordWrap
                 //% "Services"
                 text: qsTr("Services")
-                font.pixelSize: Dims.l(6)
-                font.family: Theme.fontFamily
+                font.pixelSize: UiScale.textPx(Dims.l(6))
+                font.family: UiScale.fontFamily || Theme.fontFamily
                 opacity: 0.8
             }
 
             RowSeparator {}
 
             FillBarRow {
-                height: Dims.h(15)
+                height: Math.max(
+                    UiScale.controlPx(Dims.h(15)), implicitHeight)
                 width: parent.width
                 //% "Audio\nModules"
                 text: qsTr("Audio Modules")
@@ -703,7 +788,8 @@ Item {
             RowSeparator {}
 
             FillBarRow {
-                height: Dims.h(15)
+                height: Math.max(
+                    UiScale.controlPx(Dims.h(15)), implicitHeight)
                 width: parent.width
                 //% "PulseAudio"
                 text: qsTr("Pulseaudio")
@@ -718,7 +804,8 @@ Item {
             RowSeparator {}
 
             FillBarRow {
-                height: Dims.h(15)
+                height: Math.max(
+                    UiScale.controlPx(Dims.h(15)), implicitHeight)
                 width: parent.width
                 //% "BT Sync"
                 text: qsTr("Btsyncd")
@@ -737,26 +824,29 @@ Item {
                 height: Dims.h(5)
             }
 
-            Label {
+            AdaptiveLabel {
                 width: parent.width
-                height: Dims.h(10)
+                height: Math.max(Dims.h(10), implicitHeight + Dims.h(2))
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
+                wrapMode: Text.WordWrap
                 //% "Automation"
                 text: qsTr("Automation")
-                font.pixelSize: Dims.l(6)
-                font.family: Theme.fontFamily
+                font.pixelSize: UiScale.textPx(Dims.l(6))
+                font.family: UiScale.fontFamily || Theme.fontFamily
                 opacity: 0.8
             }
 
             RowSeparator {}
 
             ListItem {
-                height: Dims.h(15)
+                height: Math.max(
+                    UiScale.controlPx(Dims.h(15)), implicitHeight)
                 width: parent.width
                 //% "Battery / Time Rules"
                 title: qsTr("Battery Time Rules")
                 iconName: "ios-cog-outline"
+                labelFontSize: UiScale.textPx(Dims.l(9))
                 
                 onClicked: {
                     layerStack.push(automationEditLayer)
@@ -772,13 +862,16 @@ Item {
 
             Item {
                 width: parent.width
-                height: Dims.h(18)
+                height: Math.max(
+                    UiScale.controlPx(Dims.h(18)),
+                    deleteLabel.implicitHeight + Dims.h(8))
                 visible: !isNewProfile && !isBuiltin
 
                 IconButton {
                     anchors.centerIn: parent
                     width: parent.width * 0.8
-                    height: Dims.h(15)
+                    height: Math.max(
+                        UiScale.controlPx(Dims.h(15)), implicitHeight)
                     iconName: "ios-trash-outline"
                     iconColor: "#F44336"
 
@@ -789,12 +882,16 @@ Item {
                     }
                 }
 
-                Label {
+                AdaptiveLabel {
+                    id: deleteLabel
+                    width: parent.width * 0.72
                     anchors.centerIn: parent
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
                     //% "Delete Profile"
                     text: qsTr("Delete Profile")
-                    font.pixelSize: Dims.l(6)
-                    font.family: Theme.fontFamily
+                    font.pixelSize: UiScale.textPx(Dims.l(6))
+                    font.family: UiScale.fontFamily || Theme.fontFamily
                     color: "#F44336"
                 }
 

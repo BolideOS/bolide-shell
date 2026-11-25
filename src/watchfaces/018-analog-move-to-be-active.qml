@@ -25,8 +25,8 @@ import QtQuick 2.12
 import QtQuick.Shapes 1.0
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
-import Nemo.Mce 1.0
 import BolideMetrics 1.0
+import org.bolide.ui 1.0
 
 Item {
     anchors.fill: parent
@@ -37,13 +37,7 @@ Item {
         id: metrics
     }
 
-    MceBatteryLevel {
-        id: batteryChargePercentage
-    }
-
-    MceBatteryState {
-        id: batteryChargeState
-    }
+    QtObject { id: batteryChargePercentage; property bool known: powerdDisplay.batteryKnown; property int percent: powerdDisplay.batteryLevel; property string displayText: known && powerdDisplay.batteryLevel >= 0 ? powerdDisplay.batteryLevel + "%" : "--" }
 
     Item {
         id: root
@@ -120,8 +114,8 @@ Item {
                 topMargin: parent.height * 0.06
             }
             font {
-                pixelSize: parent.height * 0.09
-                family: "Source Sans Pro"
+                pixelSize: UiScale.textPx(parent.height * 0.09)
+                family: UiScale.fontFamily || "Source Sans Pro"
                 weight: Font.Light
             }
             color: Qt.rgba(0.8, 0.8, 0.8, 0.9)
@@ -135,8 +129,8 @@ Item {
                 rightMargin: parent.width * 0.06
             }
             font {
-                pixelSize: parent.height * 0.09
-                family: "Source Sans Pro"
+                pixelSize: UiScale.textPx(parent.height * 0.09)
+                family: UiScale.fontFamily || "Source Sans Pro"
                 weight: Font.Light
             }
             color: Qt.rgba(0.8, 0.8, 0.8, 0.9)
@@ -150,8 +144,8 @@ Item {
                 bottomMargin: parent.height * 0.06
             }
             font {
-                pixelSize: parent.height * 0.09
-                family: "Source Sans Pro"
+                pixelSize: UiScale.textPx(parent.height * 0.09)
+                family: UiScale.fontFamily || "Source Sans Pro"
                 weight: Font.Light
             }
             color: Qt.rgba(0.8, 0.8, 0.8, 0.9)
@@ -165,8 +159,8 @@ Item {
                 leftMargin: parent.width * 0.07
             }
             font {
-                pixelSize: parent.height * 0.09
-                family: "Source Sans Pro"
+                pixelSize: UiScale.textPx(parent.height * 0.09)
+                family: UiScale.fontFamily || "Source Sans Pro"
                 weight: Font.Light
             }
             color: Qt.rgba(0.8, 0.8, 0.8, 0.9)
@@ -183,8 +177,8 @@ Item {
                 verticalCenterOffset: parent.height * 0.19
             }
             font {
-                pixelSize: parent.height * 0.046
-                family: "Source Sans Pro"
+                pixelSize: UiScale.textPx(parent.height * 0.046)
+                family: UiScale.fontFamily || "Source Sans Pro"
             }
             color: Qt.rgba(1, 1, 1, 0.85)
             horizontalAlignment: Text.AlignHCenter
@@ -196,6 +190,7 @@ Item {
         // Battery indicator
         Item {
             id: batteryIndicator
+            visible: batteryChargePercentage.known
 
             anchors {
                 horizontalCenter: parent.horizontalCenter
@@ -253,11 +248,11 @@ Item {
                     topMargin: root.height * 0.01
                 }
                 font {
-                    pixelSize: root.height * 0.036
-                    family: "Source Sans Pro"
+                    pixelSize: UiScale.textPx(root.height * 0.036)
+                    family: UiScale.fontFamily || "Source Sans Pro"
                 }
                 color: batteryIndicator.battColor
-                text: batteryIndicator.percent + "%"
+                text: batteryChargePercentage.displayText
             }
         }
 
@@ -271,8 +266,8 @@ Item {
                 verticalCenterOffset: -parent.height * 0.29
             }
             font {
-                pixelSize: parent.height * 0.055
-                family: "Source Sans Pro"
+                pixelSize: UiScale.textPx(parent.height * 0.055)
+                family: UiScale.fontFamily || "Source Sans Pro"
                 weight: Font.Bold
             }
             color: bluetoothStatus ? "#5555FF" : Qt.rgba(0.4, 0.4, 0.4, 0.8)
@@ -300,7 +295,8 @@ Item {
                     bottom: stepsText.top
                     bottomMargin: root.height * 0.005
                 }
-                font.pixelSize: root.height * 0.05
+                font.pixelSize: UiScale.textPx(root.height * 0.05)
+                font.family: UiScale.fontFamily || "Noto Color Emoji"
                 color: Qt.rgba(0.7, 0.7, 0.7, 0.9)
                 text: "👟"
             }
@@ -309,8 +305,8 @@ Item {
                 id: stepsText
                 anchors.centerIn: parent
                 font {
-                    pixelSize: root.height * 0.04
-                    family: "Source Sans Pro"
+                    pixelSize: UiScale.textPx(root.height * 0.04)
+                    family: UiScale.fontFamily || "Source Sans Pro"
                 }
                 color: Qt.rgba(1, 1, 1, 0.85)
                 text: metrics.connected && metrics.dailySteps > 0
@@ -329,8 +325,8 @@ Item {
                     topMargin: root.height * 0.02
                 }
                 font {
-                    pixelSize: root.height * 0.038
-                    family: "Source Sans Pro"
+                    pixelSize: UiScale.textPx(root.height * 0.038)
+                    family: UiScale.fontFamily || "Source Sans Pro"
                 }
                 color: metrics.connected && metrics.heartRate > 0
                        ? "#FF4444" : Qt.rgba(0.5, 0.5, 0.5, 0.7)
@@ -480,7 +476,7 @@ Item {
             readonly property bool active: nightstand
 
             anchors.fill: parent
-            visible: nightstandMode.active
+            visible: nightstandMode.active && batteryChargePercentage.known
 
             Repeater {
                 id: segmentedArc
@@ -527,12 +523,12 @@ Item {
             Text {
                 anchors.centerIn: parent
                 font {
-                    pixelSize: root.width * 0.14
-                    family: "Source Sans Pro"
+                    pixelSize: UiScale.textPx(root.width * 0.14)
+                    family: UiScale.fontFamily || "Source Sans Pro"
                     weight: Font.Light
                 }
                 color: segmentedArc.colorArray[segmentedArc.chargecolor]
-                text: batteryChargePercentage.percent + "%"
+                text: batteryChargePercentage.displayText
             }
         }
 

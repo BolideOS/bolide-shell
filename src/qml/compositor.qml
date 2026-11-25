@@ -33,7 +33,7 @@ Item {
     Item {
         property bool ready: false
         id: appLayer
-        visible: comp.appActive
+        visible: comp ? comp.appActive : false
         z: 2
 
         opacity: (width-2*gestureArea.value)/width
@@ -62,27 +62,58 @@ Item {
     SettingsPanel {
         id: settingsPanel
         z: 2.5  // Between app layer and notification layer
+        displayOn: Lipstick.compositor.displayOn
         // Gesture area handles close — see below
+    }
+
+    Connections {
+        target: fitnessHost
+        function onGlancesPageRequested() {
+            if (Desktop.panelsGrid)
+                Desktop.panelsGrid.moveTo(0, 1)
+        }
+    }
+
+    Connections {
+        target: settingsPanel
+        function onActiveChanged() {
+            if (settingsPanel.active
+                    && Desktop.desktop
+                    && Desktop.desktop.watchfaceChooserActive)
+                Desktop.desktop.cancelWatchfaceChooser()
+        }
     }
 
     BorderGestureArea {
         id: gestureArea
-        enabled: comp.appActive || settingsPanel.active
+        enabled: (comp ? comp.appActive : false)
+                 || settingsPanel.active
+                 || (Desktop.desktop
+                     && Desktop.desktop.watchfaceChooserActive)
         z: 5
         anchors.fill: parent
         acceptsDown: true
-        acceptsRight: !comp.topmostWindowRequestsGesturesDisabled
+        acceptsRight: settingsPanel.active
+                      || (Desktop.desktop
+                          && Desktop.desktop.watchfaceChooserActive)
+                      || (comp && !comp.topmostWindowRequestsGesturesDisabled)
 
         property real swipeThreshold: 0.15
+        property bool startedOnInlinePanel: false
+        property bool startedOnWorkouts: false
+        property bool startedOnWatchfaceChooser: false
 
         onGestureStarted: {
             swipeAnimation.stop()
-            if (settingsPanel.active) {
-                // Settings panel is showing — gestures dismiss it
-                if (gesture == "down" || gesture == "right") {
-                    Desktop.desktop.aboutToClose = true
-                }
-            } else {
+            startedOnInlinePanel = settingsPanel.active
+            startedOnWorkouts = settingsPanel.directWorkoutsActive
+            startedOnWatchfaceChooser = !!(
+                Desktop.desktop
+                && Desktop.desktop.watchfaceChooserActive)
+            // Inline pages do not switch windows or reset the desktop grid.
+            if (!startedOnInlinePanel
+                    && !startedOnWatchfaceChooser
+                    && Desktop.desktop) {
                 if (gesture == "down") {
                     Desktop.desktop.aboutToClose = true
                 } else if(gesture == "right") {
@@ -92,32 +123,33 @@ Item {
         }
 
         onGestureFinished: {
-            if ((gesture == "down" || gesture == "right")) {
-                if (gestureArea.progress >= swipeThreshold) {
-                    if (settingsPanel.active) {
-                        if (gesture == "right" && settingsPanel.canGoBack()) {
-                            // Pop one level in settings navigation
-                            settingsPanel.goBack()
-                        } else {
-                            // On root menu or swipe down — close settings
+            if ((gesture == "down" || gesture == "right") && progress >= swipeThreshold) {
+                if (startedOnWatchfaceChooser && Desktop.desktop) {
+                    Desktop.desktop.cancelWatchfaceChooser()
+                    cancelAnimation.start()
+                } else if (startedOnInlinePanel) {
+                    if (settingsPanel.active
+                            && startedOnWorkouts === settingsPanel.directWorkoutsActive) {
+                        if (gesture !== "right" || !settingsPanel.goBack())
                             settingsPanel.hide()
-                        }
-                        cancelAnimation.start()
-                    } else {
-                        swipeAnimation.valueTo = inverted ? -max : max
-                        swipeAnimation.start()
-                        var app = comp.topmostWindow
-                        comp.topmostWindow = comp.homeWindow
-                        Lipstick.compositor.closeClientForWindowId(app.window.windowId)
                     }
+                    cancelAnimation.start()
+                } else if (comp.appActive && comp.topmostWindow && comp.topmostWindow.window) {
+                    swipeAnimation.valueTo = inverted ? -max : max
+                    swipeAnimation.start()
+                    var app = comp.topmostWindow
+                    comp.topmostWindow = comp.homeWindow
+                    Lipstick.compositor.closeClientForWindowId(app.window.windowId)
                 } else {
                     cancelAnimation.start()
                 }
-            } else if (comp.homeActive) {
+            } else {
                 cancelAnimation.start()
             }
-            Desktop.desktop.aboutToClose = false
-            Desktop.desktop.aboutToMinimize = false
+            if (Desktop.desktop) {
+                Desktop.desktop.aboutToClose = false
+                Desktop.desktop.aboutToMinimize = false
+            }
         }
 
         NumberAnimation {
@@ -172,12 +204,31 @@ Item {
         property bool longTimeout: homeActive
 
         Component.onCompleted: {
-            longTimeout = Qt.binding(function() { return homeActive && !settingsPanel.active && (Desktop.panelsGrid.currentVerticalPos == 0 && Desktop.panelsGrid.currentHorizontalPos == 0) })
+            longTimeout = Qt.binding(function() {
+                return homeActive && !settingsPanel.active
+                    && Desktop.panelsGrid
+                    && Desktop.panelsGrid.currentVerticalPos === 0
+                    && Desktop.panelsGrid.currentHorizontalPos === 0
+            })
             Desktop.raiseAppFunc = raiseApp
             // Expose settings show function for QuickPanel
             Desktop.showSettings = function() {
                 console.warn("[SHELL] Opening inline settings")
                 settingsPanel.show()
+            }
+            Desktop.showWorkouts = function() {
+                console.warn("[SHELL] Opening inline workouts")
+                if (fitnessHost)
+                    fitnessHost.closeGlance()
+                settingsPanel.showPage("workouts")
+            }
+            Desktop.showFitnessGlance = function(glanceData) {
+                settingsPanel.showGlance(glanceData)
+            }
+            if (Lipstick.compositor.displayOn) {
+                settingsPanel.schedulePreload()
+            } else {
+                settingsPanel.preload()
             }
         }
         onLongTimeoutChanged: lipstickSettings.lockscreenVisible = longTimeout
@@ -257,8 +308,7 @@ Item {
 
         onDisplayOff: {
             comp.displayOn = false
-            // Hide settings panel on display off
-            if (settingsPanel.active) settingsPanel.hide()
+            settingsPanel.suspend()
 
             // Kill cached windows to free memory
             for (var title in Desktop.cachedWindows) {
@@ -276,6 +326,11 @@ Item {
             comp.displayOn = true
             delayTimer.stop()
             // No preloading needed — settings is in-process
+        }
+        onDisplayOn: {
+            // Starts 900 ms after the display is actually on, after the
+            // 770 ms physical-wake ceiling.
+            settingsPanel.schedulePreload()
         }
 
         onWindowAdded: {
@@ -300,11 +355,22 @@ Item {
             }
 
             var w = windowWrapper.createObject(parent, { window: window })
+            if (!w) {
+                console.warn("[SHELL] Failed to wrap window for " + window.title)
+                return
+            }
             window.userData = w
 
             if (isHomeWindow) {
-                parent.z = Qt.binding(function() { return w.window.rootItem.z })
-                Desktop.desktop.aboutToOpen = Qt.binding(function() {return !homeActive && !appLayer.ready })
+                parent.z = Qt.binding(function() {
+                    return w.window && w.window.rootItem
+                        ? w.window.rootItem.z : 1
+                })
+                if (Desktop.desktop) {
+                    Desktop.desktop.aboutToOpen = Qt.binding(function() {
+                        return !homeActive && !appLayer.ready
+                    })
+                }
                 comp.homeWindow = w
                 setCurrentWindow(homeWindow)
             } else if (!isNotificationWindow && !isAgentWindow && !isDialogWindow) {

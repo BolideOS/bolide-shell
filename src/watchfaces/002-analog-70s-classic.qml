@@ -29,7 +29,7 @@ import QtQuick.Shapes 1.0
 import QtGraphicalEffects 1.0
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
-import Nemo.Mce 1.0
+import org.bolide.ui 1.0
 
 Item {
     anchors.fill: parent
@@ -137,9 +137,9 @@ Item {
             property real offset: height * .5
 
             visible: !nightstandMode.active
-            font.pixelSize: parent.height / 24
+            font.pixelSize: UiScale.textPx(parent.height / 24)
             color: Qt.rgba(1, 1, 1, .7)
-            font.family: "League Spartan"
+            font.family: UiScale.fontFamily || "League Spartan"
             horizontalAlignment: Text.AlignHCenter
             style: Text.Outline; styleColor: Qt.rgba(0, 0, 0, .4)
             anchors {
@@ -160,8 +160,8 @@ Item {
             horizontalAlignment: Text.AlignHCenter
             style: Text.Outline; styleColor: Qt.rgba(0, 0, 0, .4)
             font {
-                pixelSize: parent.height / 14
-                family: "League Spartan"
+                pixelSize: UiScale.textPx(parent.height / 14)
+                family: UiScale.fontFamily || "League Spartan"
             }
             anchors {
                 horizontalCenter: parent.horizontalCenter
@@ -181,8 +181,8 @@ Item {
             horizontalAlignment: Text.AlignHCenter
             style: Text.Outline; styleColor: Qt.rgba(0, 0, 0, .4)
             font {
-                pixelSize: parent.height / 10
-                family: "League Spartan"
+                pixelSize: UiScale.textPx(parent.height / 10)
+                family: UiScale.fontFamily || "League Spartan"
             }
             anchors {
                 horizontalCenter: parent.horizontalCenter
@@ -199,8 +199,8 @@ Item {
             horizontalAlignment: Text.AlignHCenter
             style: Text.Outline; styleColor: Qt.rgba(0, 0, 0, .4)
             font {
-                pixelSize: parent.height / 20
-                family: "League Spartan"
+                pixelSize: UiScale.textPx(parent.height / 20)
+                family: UiScale.fontFamily || "League Spartan"
             }
             anchors {
                 horizontalCenter: parent.horizontalCenter
@@ -217,13 +217,13 @@ Item {
                 verticalCenterOffset: -parent.width * .18
             }
             font {
-                pixelSize: parent.width / 11
-                family: "League Spartan"
+                pixelSize: UiScale.textPx(parent.width / 11)
+                family: UiScale.fontFamily || "League Spartan"
             }
-            visible: nightstandMode.active
+            visible: nightstandMode.active && batteryChargePercentage.known
             color: segmentedArc.colorArray[segmentedArc.chargecolor]
             style: Text.Outline; styleColor: Qt.rgba(0, 0, 0, .4)
-            text: batteryChargePercentage.percent
+            text: batteryChargePercentage.known ? batteryChargePercentage.displayText : "--"
         }
 
         Canvas {
@@ -378,7 +378,7 @@ Item {
             property int batteryPercentChanged: batteryChargePercentage.percent
 
             anchors.fill: parent
-            visible: nightstandMode.active
+            visible: nightstandMode.active && batteryChargePercentage.known
             layer {
                 enabled: true
                 samples: 4
@@ -431,9 +431,7 @@ Item {
             }
         }
 
-        MceBatteryLevel {
-            id: batteryChargePercentage
-        }
+        QtObject { id: batteryChargePercentage; property bool known: powerdDisplay.batteryKnown; property int percent: powerdDisplay.batteryLevel; property string displayText: known && powerdDisplay.batteryLevel >= 0 ? powerdDisplay.batteryLevel + "%" : "--" }
 
         Connections {
             target: wallClock

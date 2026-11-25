@@ -252,7 +252,7 @@ FlatMesh {
     PageHeader {
         id: title
         //% "Language"
-        text: qsTr("Language Page") + localeManager.changesObserver
+        text: qsTr("Language") + localeManager.changesObserver
     }
 
     IconButton {
@@ -270,8 +270,8 @@ FlatMesh {
                     langSettings.setSystemLocale(locale, LanguageModel.UpdateWithoutReboot)
                     localeManager.selectLocale(locale)
                     
-                    //% "Time Zone"
-                    title.text = qsTr("Timezone Page") + localeManager.changesObserver
+                    //% "Time zone"
+                    title.text = qsTr("Time zone") + localeManager.changesObserver
                     
                     config.state = "TIMEZONE_REGION";
                     break;
@@ -286,13 +286,13 @@ FlatMesh {
                         function(error, message) { console.log("FirstRunConfig: SetTimezone failed:", error, message) })
 
                         //% "Time"
-                        title.text = qsTr("Time Page") + localeManager.changesObserver
+                        title.text = qsTr("Time") + localeManager.changesObserver
 
                         config.state = "TIME";
                     } else {
                         config.pendingRegion = selectedEntry.name
                         buildCityModel(config.pendingRegion)
-                        title.text = qsTr("Timezone Page") + localeManager.changesObserver
+                        title.text = qsTr("Time zone") + localeManager.changesObserver
                         config.state = "TIMEZONE_CITY";
                     }
                     break;
@@ -306,7 +306,7 @@ FlatMesh {
                     function(error, message) { console.log("FirstRunConfig: SetTimezone failed:", error, message) })
 
                     //% "Time"
-                    title.text = qsTr("Time Page") + localeManager.changesObserver
+                    title.text = qsTr("Time") + localeManager.changesObserver
 
                     config.state = "TIME";
                     break;
@@ -317,7 +317,7 @@ FlatMesh {
                     dtSettings.setTime(hour, minuteLV.currentIndex)
                     
                     //% "Date"
-                    title.text = qsTr("Date Page") + localeManager.changesObserver
+                    title.text = qsTr("Date") + localeManager.changesObserver
                     
                     config.state = "DATE";
                     break;

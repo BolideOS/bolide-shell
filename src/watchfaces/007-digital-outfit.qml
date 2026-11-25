@@ -22,7 +22,7 @@ import QtQuick.Shapes 1.0
 import QtGraphicalEffects 1.0
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
-import Nemo.Mce 1.0
+import org.bolide.ui 1.0
 
 Item {
     anchors.fill: parent
@@ -41,7 +41,7 @@ Item {
             property int batteryPercentChanged: batteryChargePercentage.percent
 
             anchors.fill: root
-            visible: nightstandMode.active
+            visible: nightstandMode.active && batteryChargePercentage.known
             layer {
                 enabled: true
                 samples: 4
@@ -94,9 +94,7 @@ Item {
             }
         }
 
-        MceBatteryLevel {
-            id: batteryChargePercentage
-        }
+        QtObject { id: batteryChargePercentage; property bool known: powerdDisplay.batteryKnown; property int percent: powerdDisplay.batteryLevel; property string displayText: known && powerdDisplay.batteryLevel >= 0 ? powerdDisplay.batteryLevel + "%" : "--" }
 
         Item {
             id: watchfaceRoot
@@ -110,13 +108,16 @@ Item {
 
                 anchors {
                     centerIn: watchfaceRoot
-                    verticalCenterOffset: -watchfaceRoot.height * .218
+                    verticalCenterOffset: -watchfaceRoot.height *
+                        (UiScale.textSize === "extra-large" ? .20 : .218)
                 }
                 renderType: Text.NativeRendering
                 font {
-                    pixelSize: watchfaceRoot.height * .4
+                    pixelSize: Math.min(
+                        UiScale.textPx(watchfaceRoot.height * .4),
+                        watchfaceRoot.height * .5)
                     letterSpacing: watchfaceRoot.height * .006
-                    family: "Outfit"
+                    family: UiScale.fontFamily || "Outfit"
                     styleName: "Medium"
                 }
                 color: "#ffffff"
@@ -139,8 +140,8 @@ Item {
                 visible: use12H.value
                 color: "#ddffffff"
                 font {
-                    pixelSize: watchfaceRoot.height * .076
-                    family: "Outfit"
+                    pixelSize: UiScale.textPx(watchfaceRoot.height * .076)
+                    family: UiScale.fontFamily || "Outfit"
                     styleName: "Regular"
                     letterSpacing: watchfaceRoot.height * .006
                 }
@@ -156,9 +157,9 @@ Item {
                 color: "#ddffffff"
                 horizontalAlignment: Text.AlignHCenter
                 font {
-                    pixelSize: watchfaceRoot.height * .1
+                    pixelSize: UiScale.textPx(watchfaceRoot.height * .1)
                     letterSpacing: watchfaceRoot.height * .006
-                    family: "Outfit"
+                    family: UiScale.fontFamily || "Outfit"
                     styleName: "Light"
                 }
                 text: wallClock.time.toLocaleString(Qt.locale(), "MMM dd").replace(".","").toUpperCase()
@@ -169,15 +170,18 @@ Item {
 
                 anchors {
                     centerIn: watchfaceRoot
-                    verticalCenterOffset: watchfaceRoot.height * .21
+                    verticalCenterOffset: watchfaceRoot.height *
+                        (UiScale.textSize === "extra-large" ? .20 : .21)
                 }
                 renderType: Text.NativeRendering
                 color: "#ffffff"
                 horizontalAlignment: Text.AlignHCenter
                 font {
-                    pixelSize: watchfaceRoot.height * .4
+                    pixelSize: Math.min(
+                        UiScale.textPx(watchfaceRoot.height * .4),
+                        watchfaceRoot.height * .5)
                     letterSpacing: watchfaceRoot.height * .006
-                    family: "Outfit"
+                    family: UiScale.fontFamily || "Outfit"
                     styleName: "Light"
                 }
                 text: wallClock.time.toLocaleString(Qt.locale(), "mm")

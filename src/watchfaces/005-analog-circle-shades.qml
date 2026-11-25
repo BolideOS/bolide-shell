@@ -27,7 +27,7 @@
 import QtQuick 2.12
 import QtGraphicalEffects 1.0
 import QtQuick.Shapes 1.0
-import Nemo.Mce 1.0
+import org.bolide.ui 1.0
 
 Item {
     anchors.fill: parent
@@ -41,15 +41,14 @@ Item {
         height: parent.width > parent.height ? parent.height : parent.width
         width: height
 
-        MceBatteryLevel {
-            id: batteryChargePercentage
-        }
+        QtObject { id: batteryChargePercentage; property bool known: powerdDisplay.batteryKnown; property int percent: powerdDisplay.batteryLevel; property string displayText: known && powerdDisplay.batteryLevel >= 0 ? powerdDisplay.batteryLevel + "%" : "--" }
 
         Item {
             id: batterySegments
 
             anchors.fill: parent
-            visible: !displayAmbient || nightstand
+            visible: batteryChargePercentage.known
+                && (!displayAmbient || nightstand)
 
             layer {
                 enabled: true
@@ -149,8 +148,8 @@ Item {
                 visible: !displayAmbient
 
                 font{
-                    pixelSize: parent.height * .082
-                    family: "Roboto Flex"
+                    pixelSize: UiScale.textPx(parent.height * .082)
+                    family: UiScale.fontFamily || "Roboto Flex"
                     letterSpacing: -parent.height * .005
                 }
                 color: "white"
@@ -208,8 +207,8 @@ Item {
                 property real centerY: parent.height / 2 - height / 2.04
 
                 font{
-                    pixelSize: parent.height * .12
-                    family: "Roboto Flex"
+                    pixelSize: UiScale.textPx(parent.height * .12)
+                    family: UiScale.fontFamily || "Roboto Flex"
                     styleName: "Medium"
                     letterSpacing: -parent.height * .006
                 }
@@ -248,8 +247,8 @@ Item {
                 horizontalCenterOffset: -parent.height * .0012
             }
             font {
-                pixelSize: parent.height * .18
-                family: "Roboto Flex"
+                pixelSize: UiScale.textPx(parent.height * .18)
+                family: UiScale.fontFamily || "Roboto Flex"
                 styleName: "Medium"
                 letterSpacing: -parent.height * .005
             }

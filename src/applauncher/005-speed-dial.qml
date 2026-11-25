@@ -20,6 +20,8 @@
 import QtQuick 2.12
 import QtGraphicalEffects 1.0
 import org.asteroid.controls 1.0
+import org.bolide.ui 1.0
+import "qrc:/qml/desktop.js" as Desktop
 
 
 Item {
@@ -73,8 +75,9 @@ Item {
         }
         delegate: MouseArea {
             id: launcherItem
-            width: PathView.view.width/3.5
-            height: width
+            width: Math.max(
+                PathView.view.width / 3.5, UiScale.controlPx(44))
+            height: Math.max(width, UiScale.controlPx(44))
             onPressed: {
                 forbidTop = true
                 grid.changeAllowedDirections()
@@ -83,11 +86,11 @@ Item {
                 launcherCenterColor = alb.centerColor(root.selectedLauncherItem.filePath);
                 launcherOuterColor = alb.outerColor(root.selectedLauncherItem.filePath);
             }
-            onClicked: model.object.launchApplication()
+            onClicked: Desktop.launchApplication(model.object)
 
             Item {
                 id: circleWrapper
-                width: parent.height * 0.8
+                width: Math.min(parent.height * 0.8, parent.width)
                 height: width
                 anchors.centerIn: parent
                 Rectangle {
@@ -213,7 +216,10 @@ Item {
             anchors.horizontalCenterOffset: width/2
             clip: true
             width: Math.ceil(root.width * 0.26)
-            height: root.width * 0.26
+            height: Math.max(
+                root.width * 0.26,
+                UiScale.controlPx(44),
+                currentAppLabel.height + Dims.h(4))
             Rectangle {
                 anchors.centerIn: parent
                 anchors.horizontalCenterOffset: -width/4
@@ -229,12 +235,15 @@ Item {
                 forbidTop = false
                 grid.changeAllowedDirections()
             }
-        }
-
-        WheelHandler {
-            property: "offset"
-            rotationScale: (1 / 15) * 0.01
-            onRotationChanged: snapTimer.restart()
+            onWheel: {
+                var delta = wheel.angleDelta.y !== 0
+                    ? wheel.angleDelta.y / 15 : wheel.pixelDelta.y / 8
+                if (delta !== 0) {
+                    pv.offset += delta * 0.01
+                    snapTimer.restart()
+                }
+                wheel.accepted = true
+            }
         }
 
         Timer {
@@ -267,12 +276,13 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         verticalAlignment: Text.AlignVCenter
         horizontalAlignment: Text.AlignHCenter
-        // This defines the width of the text, it will autoshrink.
         width: root.width * 0.66
-        font.pixelSize: Dims.l(12)
+        height: Math.max(implicitHeight, UiScale.controlPx(44))
+        font.pixelSize: UiScale.textPx(Dims.l(12))
+        font.family: UiScale.fontFamily || "Roboto Condensed"
         font.letterSpacing: Dims.l(0.2)
         font.styleName: "SemiCondensed Bold"
-        fontSizeMode: Text.Fit
+        wrapMode: Text.WrapAtWordBoundaryOrAnywhere
         style: Text.Normal
         text: root.selectedLauncherItem.title + localeManager.changesObserver
         opacity: currentAppMouseArea.pressed ? 0.5 : 1.0
@@ -283,7 +293,7 @@ Item {
                 forbidTop = false
                 grid.changeAllowedDirections()
             }
-            onClicked: root.selectedLauncherItem.launchApplication()
+            onClicked: Desktop.launchApplication(root.selectedLauncherItem)
         }
 
         layer.enabled: true

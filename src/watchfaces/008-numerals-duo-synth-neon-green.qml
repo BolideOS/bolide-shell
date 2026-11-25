@@ -27,7 +27,7 @@ import QtQuick.Shapes 1.0
 import QtGraphicalEffects 1.0
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
-import Nemo.Mce 1.0
+import org.bolide.ui 1.0
 
 Item {
     anchors.fill: parent
@@ -48,8 +48,8 @@ Item {
             z: 0
             visible: !displayAmbient
             font {
-                pixelSize: root.height * 0.054
-                family: "Sunflower"
+                pixelSize: UiScale.textPx(root.height * 0.054)
+                family: UiScale.fontFamily || "Sunflower"
                 styleName: "Light"
                 letterSpacing: root.height*0.003
             }
@@ -79,8 +79,8 @@ Item {
             z: 0
             visible: !displayAmbient
             font {
-                pixelSize: root.height * 0.056
-                family: "Sunflower"
+                pixelSize: UiScale.textPx(root.height * 0.056)
+                family: UiScale.fontFamily || "Sunflower"
                 styleName: "Light"
             }
             color: "white"

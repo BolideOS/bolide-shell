@@ -29,7 +29,7 @@ import QtQuick.Shapes 1.0
 import QtGraphicalEffects 1.0
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
-import Nemo.Mce 1.0
+import org.bolide.ui 1.0
 
 Item {
     anchors.fill: parent
@@ -70,7 +70,7 @@ Item {
             property int batteryPercentChanged: batteryChargePercentage.percent
 
             anchors.fill: parent
-            visible: nightstandMode.active
+            visible: nightstandMode.active && batteryChargePercentage.known
             layer {
                 enabled: true
                 samples: 4
@@ -121,19 +121,17 @@ Item {
                     verticalCenterOffset: -parent.width * .17
                 }
                 font {
-                    pixelSize: parent.width * .14
-                    family: "Fyodor"
+                    pixelSize: UiScale.textPx(parent.width * .14)
+                    family: UiScale.fontFamily || "Fyodor"
                 }
-                visible: nightstandMode.active
+                visible: nightstandMode.active && batteryChargePercentage.known
                 color: chargeArc.colorArray[chargeArc.chargecolor]
                 style: Text.Outline; styleColor: "#80000000"
-                text: batteryChargePercentage.percent
+                text: batteryChargePercentage.known ? batteryChargePercentage.displayText : "--"
             }
         }
 
-        MceBatteryLevel {
-            id: batteryChargePercentage
-        }
+        QtObject { id: batteryChargePercentage; property bool known: powerdDisplay.batteryKnown; property int percent: powerdDisplay.batteryLevel; property string displayText: known && powerdDisplay.batteryLevel >= 0 ? powerdDisplay.batteryLevel + "%" : "--" }
 
         Canvas {
             id: numberStrokes
@@ -157,15 +155,32 @@ Item {
                 ctx.translate(parent.width / 2, parent.height / 2)
                 for (var i = 1; i < 13; i++) {
                     ctx.beginPath()
-                    ctx.font = height * .14 + "px Fyodor"
+                    ctx.font = UiScale.textPx(height * .14) + "px " +
+                               (UiScale.fontFamily || "Fyodor")
+                    var numeralRadius = height *
+                        (UiScale.textSize === "extra-large" ? .39 : .375)
                     ctx.fillText(i,
-                                 Math.cos((i - 3) / 12 * 2 * Math.PI) * height * .375 - hoffset,
-                                 (Math.sin((i - 3) / 12 * 2 * Math.PI) * height * .375) - voffset)
+                                 Math.cos((i - 3) / 12 * 2 * Math.PI) *
+                                     numeralRadius - hoffset,
+                                 Math.sin((i - 3) / 12 * 2 * Math.PI) *
+                                     numeralRadius - voffset)
                     ctx.strokeText(i,
-                                 Math.cos((i - 3) / 12 * 2 * Math.PI) * height * .375 - hoffset,
-                                 (Math.sin((i - 3) / 12 * 2 * Math.PI) * height * .375) - voffset)
+                                 Math.cos((i - 3) / 12 * 2 * Math.PI) *
+                                     numeralRadius - hoffset,
+                                 Math.sin((i - 3) / 12 * 2 * Math.PI) *
+                                     numeralRadius - voffset)
                     ctx.closePath()
                 }
+            }
+        }
+
+        Connections {
+            target: UiScale
+            function onTextSizeChanged() {
+                numberStrokes.requestPaint()
+            }
+            function onFontFamilyChanged() {
+                numberStrokes.requestPaint()
             }
         }
 
@@ -225,8 +240,8 @@ Item {
                 verticalCenterOffset: parent.height*.195
             }
             font {
-                pixelSize: parent.height * .08
-                family: "Fyodor"
+                pixelSize: UiScale.textPx(parent.height * .08)
+                family: UiScale.fontFamily || "Fyodor"
             }
             renderType: Text.NativeRendering
             color: displayAmbient ? Qt.rgba(1, 1, 1, .7) : "black"

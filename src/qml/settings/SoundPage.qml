@@ -17,10 +17,10 @@
  */
 
 import QtQuick 2.9
-import QtMultimedia 5.8
 import org.asteroid.controls 1.0
 import org.bolide.settings 1.0
 import org.bolide.theme 1.0
+import org.bolide.ui 1.0
 import Nemo.Configuration 1.0
 
 
@@ -41,7 +41,7 @@ Item {
         color: "black"
         radius: width/2
         opacity: preMuteLevel.value > 0 ? 0.2 : 0.4
-        width: Dims.w(27)
+        width: Math.max(Dims.w(27), UiScale.controlPx(56))
         height: width
 
         MouseArea {
@@ -68,12 +68,12 @@ Item {
             topMargin: Dims.h(5)
         }
 
-        Label {
+        AdaptiveLabel {
             //% "Volume"
             text: qsTr("Sound Percentage")
             width: parent.width
-            height: Dims.l(12)
-            font.pixelSize: Dims.l(6)
+            height: Math.max(Dims.l(12), UiScale.textPx(Dims.l(6)) * 1.4)
+            font.pixelSize: UiScale.textPx(Dims.l(6))
             font.family: Theme.fontFamily
             verticalAlignment: Text.AlignBottom
             horizontalAlignment: Text.AlignHCenter
@@ -82,18 +82,13 @@ Item {
 
         ThemedSlider {
             width: parent.width
-            height: Dims.h(25)
+            height: Math.max(Dims.h(25), UiScale.controlPx(44))
             stepSize: 10
-            property bool initialized: false
             valueLabelVisible: preMuteLevel.value == 0
-            onValueChanged: {
-                if (initialized) {
-                    [ volumeControl.volume, preMuteLevel.value ] = [ value, 0 ]
-                } else {
-                    initialized = true
-                }
+            value: Math.max(volumeControl.volume, preMuteLevel.value)
+            onValueEdited: {
+                [ volumeControl.volume, preMuteLevel.value ] = [ value, 0 ]
             }
-            Component.onCompleted: value = Math.max(volumeControl.volume, preMuteLevel.value)
         }
     }
 }

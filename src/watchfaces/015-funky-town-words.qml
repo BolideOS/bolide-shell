@@ -37,7 +37,7 @@ import QtQuick.Shapes 1.0
 import QtGraphicalEffects 1.0
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
-import Nemo.Mce 1.0
+import org.bolide.ui 1.0
 
 Item {
     anchors.fill: parent
@@ -82,8 +82,8 @@ Item {
                 horizontalCenterOffset: parent.width*.2
             }
             font {
-                pixelSize: parent.height * .22
-                family: "Source Sans Pro"
+                pixelSize: UiScale.textPx(parent.height * .22)
+                family: UiScale.fontFamily || "Source Sans Pro"
                 styleName: "Light"
             }
             color: nightstandMode.active || displayAmbient ? "#000" : "#fff"
@@ -107,7 +107,7 @@ Item {
             property int batteryPercentChanged: batteryChargePercentage.percent
 
             anchors.fill: parent
-            visible: nightstandMode.active
+            visible: nightstandMode.active && batteryChargePercentage.known
             layer {
                 enabled: true
                 samples: 4
@@ -159,27 +159,17 @@ Item {
                 }
 
                 font {
-                    pixelSize: parent.width * .13
-                    family: "Source Sans Pro"
+                    pixelSize: UiScale.textPx(parent.width * .13)
+                    family: UiScale.fontFamily || "Source Sans Pro"
                     styleName: "Light"
                 }
-                visible: nightstandMode.active
+                visible: nightstandMode.active && batteryChargePercentage.known
                 color: chargeArc.colorArray[chargeArc.chargecolor]
-                text: batteryChargePercentage.percent
+                text: batteryChargePercentage.known ? batteryChargePercentage.displayText : "--"
             }
         }
 
-        MceBatteryLevel {
-            id: batteryChargePercentage
-        }
-
-        MceBatteryState {
-            id: batteryChargeState
-        }
-
-        MceCableState {
-            id: mceCableState
-        }
+        QtObject { id: batteryChargePercentage; property bool known: powerdDisplay.batteryKnown; property int percent: powerdDisplay.batteryLevel; property string displayText: known && powerdDisplay.batteryLevel >= 0 ? powerdDisplay.batteryLevel + "%" : "--" }
 
         Component.onCompleted: {
             burnInProtectionManager.leftOffset = Qt.binding(function() { return width * nightstandMode.active ? .05 : .4})

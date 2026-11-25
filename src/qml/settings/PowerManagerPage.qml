@@ -10,432 +10,56 @@
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
  * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
 import QtQuick 2.9
-import QtGraphicalEffects 1.0
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
 import org.bolide.theme 1.0
+import org.bolide.ui 1.0
 import Nemo.DBus 2.0
+import "BatteryUi.js" as BatteryUi
 
 Item {
     id: root
 
     property string activeProfileId: ""
-    property string activeProfileName: ""
-    property string activeProfileIcon: "ios-battery-full"
-    property real profilePowerScore: 0.0   // 0.0 (eco) → 1.0 (max drain)
-    property int batteryLevel: 0
-    property bool batteryCharging: false
-    property string drainRate: ""
-    property real drainRatePerHour: 0
+    property var activeProfile: ({})
+    property var healthSettings: ({})
+    property var currentState: ({})
     property var batteryHistory: []
-    property bool serviceAvailable: false
-    property bool isEmulator: false
-    property int menuFocus: 0
+    property var batteryPrediction: BatteryUi.emptyBatteryPrediction()
 
-    // Battery health properties
-    property int healthPercent: -1
-    property int learnedCapacityMah: -1
-    property int designCapacityMah: -1
-    property int cycleCount: 0
-    property string healthConfidence: "unavailable"
-    property int healthSampleCount: 0
+    property string profilesState: "loading"
+    property string activeProfileState: "loading"
+    property string healthSettingsState: "loading"
+    property string currentStateLoadState: "loading"
+    property string historyState: "loading"
+    property string predictionState: "loading"
 
-    // Estimate drain rate (%/hr) from profile power score when no observed data.
-    // score 0.0 (max_battery) → ~0.4%/hr (~10 days)
-    // score 0.5 (smartwatch)  → ~2.5%/hr (~40 hrs)
-    // score 1.0 (performance) → ~8%/hr   (~12 hrs)
-    // Uses exponential curve: rate = 0.4 * exp(3.0 * score)
-    function estimatedDrainRate() {
-        if (drainRatePerHour > 0) return drainRatePerHour
-        return 0.4 * Math.exp(3.0 * profilePowerScore)
-    }
+    property string profilesFault: ""
+    property string activeProfileFault: ""
+    property string healthSettingsFault: ""
+    property string currentStateFault: ""
+    property string historyFault: ""
+    property string predictionFault: ""
 
-    property bool usingEstimate: drainRatePerHour <= 0 && !batteryCharging
+    property int profileCount: 0
+    property int profilesRequest: 0
+    property int activeProfileRequest: 0
+    property int healthSettingsRequest: 0
+    property int currentStateRequest: 0
+    property int historyRequest: 0
+    property int predictionRequest: 0
 
-    // Compute 0–1 power score from profile sensors + radios + system flags.
-    // Higher values = more power consumption = warmer card color.
-    //
-    // Color zones by design intent:
-    //   GREEN  (0.0–0.3) — sensors only, all radios off
-    //   YELLOW (0.3–0.6) — BLE on (any mode)
-    //   RED    (0.6–1.0) — GPS or WiFi on
-    function computePowerScore(profile) {
-        var score = 0
-
-        // --- Big-ticket radios: these define the color zone ---
-        if (profile.radios) {
-            var r = profile.radios
-            // GPS sensor on → instant red territory
-            if (profile.sensors && profile.sensors.gps && profile.sensors.gps !== "off")
-                score += 0.35   // pushes into 0.6+ red zone
-            // WiFi on → red territory
-            if (r.wifi && r.wifi.state === "on")
-                score += 0.30   // pushes into 0.6+ red zone
-            // BLE on → yellow territory
-            if (r.ble && r.ble.state === "on")
-                score += 0.20   // pushes into 0.3+ yellow zone
-            // LTE on → heavy
-            if (r.lte && r.lte.state === "always")
-                score += 0.25
-            else if (r.lte && r.lte.state === "calls_only")
-                score += 0.10
-            // NFC on → minor
-            if (r.nfc && r.nfc.state === "on")
-                score += 0.03
-        }
-
-        // --- Sensors (contribute up to ~0.30 total) ---
-        if (profile.sensors) {
-            var sensors = profile.sensors
-            var sensorWeights = {
-                "heart_rate":    0.06,
-                "spo2":          0.05,
-                "gyroscope":     0.04,
-                "accelerometer": 0.03,
-                "compass":       0.03,
-                "barometer":     0.02,
-                "ambient_light": 0.02,
-                "hrv":           0.03
-            }
-            // GPS already counted above in radios section
-            var modeFrac = {
-                "off": 0.0,
-                "low": 0.25, "sleep_only": 0.25, "periodic": 0.35, "on_demand": 0.25,
-                "medium": 0.50,
-                "high": 0.75, "always": 0.75, "continuous": 1.0,
-                "workout": 1.0
-            }
-            for (var sName in sensorWeights) {
-                if (sensors[sName] !== undefined) {
-                    var frac = modeFrac[sensors[sName]]
-                    score += sensorWeights[sName] * (frac !== undefined ? frac : 0)
-                }
-            }
-        }
-
-        // --- System flags (contribute up to ~0.10) ---
-        if (profile.system) {
-            if (profile.system.always_on_display) score += 0.06
-            if (profile.system.tilt_to_wake) score += 0.02
-        }
-
-        // --- CPU (contribute up to ~0.10) ---
-        if (profile.cpu) {
-            var govScores = { "powersave": 0.0, "auto": 0.03, "schedutil": 0.03,
-                              "ondemand": 0.05, "performance": 0.08 }
-            if (govScores[profile.cpu.governor] !== undefined)
-                score += govScores[profile.cpu.governor]
-            // More cores = more power
-            if (profile.cpu.max_cores <= 0) score += 0.02 // all cores
-        }
-
-        // --- Processes (contribute up to ~0.05) ---
-        if (profile.processes) {
-            if (profile.processes.audio_enabled) score += 0.02
-            if (profile.processes.pulseaudio !== "stopped") score += 0.02
-        }
-
-        return Math.min(score, 1.0)
-    }
-
-    // Map power score (0→1) to a Theme graded color: green → yellow → red
-    function powerScoreColor(t) {
-        var lo  = Theme.gradeLow
-        var mid = Theme.gradeMid
-        var hi  = Theme.gradeHigh
-        var r, g, b
-        if (t <= 0.5) {
-            var f = t / 0.5
-            r = lo.r + f * (mid.r - lo.r)
-            g = lo.g + f * (mid.g - lo.g)
-            b = lo.b + f * (mid.b - lo.b)
-        } else {
-            var f2 = (t - 0.5) / 0.5
-            r = mid.r + f2 * (hi.r - mid.r)
-            g = mid.g + f2 * (hi.g - mid.g)
-            b = mid.b + f2 * (hi.b - mid.b)
-        }
-        return Qt.rgba(r, g, b, 1.0)
-    }
-
-    ListModel {
-        id: profilesModel
-    }
-
-    DBusInterface {
-        id: powerd
-        bus: DBus.SystemBus
-        service: "org.bolideos.powerd"
-        path: "/org/bolideos/powerd"
-        iface: "org.bolideos.powerd.ProfileManager"
-
-        signalsEnabled: true
-
-        function handleError(error) {
-            console.log("Power Manager D-Bus error:", error)
-            serviceAvailable = false
-        }
-
-        function loadProfiles() {
-            typedCall("GetProfiles", [], function(result) {
-                serviceAvailable = true
-                var profiles = JSON.parse(result)
-                profilesModel.clear()
-                for (var i = 0; i < profiles.length; i++) {
-                    profilesModel.append(profiles[i])
-                }
-            }, handleError)
-        }
-
-        function loadActiveProfile() {
-            typedCall("GetActiveProfile", [], function(result) {
-                serviceAvailable = true
-                activeProfileId = result
-                console.log("PowerManager: activeProfileId = " + activeProfileId)
-
-                typedCall("GetProfile", [{"type": "s", "value": activeProfileId}], function(profileJson) {
-                    var profile = JSON.parse(profileJson)
-                    activeProfileName = profile.name
-                    activeProfileIcon = profile.icon || "ios-battery-full"
-                    profilePowerScore = computePowerScore(profile)
-                    console.log("PowerScore: " + profilePowerScore.toFixed(3) +
-                                " color: " + powerScoreColor(profilePowerScore) +
-                                " opacity: " + Theme.cardGradientOpacity)
-                }, function(err) {
-                    console.log("PowerManager: GetProfile failed: " + err)
-                })
-            }, function(err) {
-                console.log("PowerManager: GetActiveProfile failed: " + err)
-            })
-        }
-
-        function loadBatteryState() {
-            typedCall("GetCurrentState", [], function(result) {
-                var state = JSON.parse(result)
-                if (state.battery) {
-                    batteryLevel = state.battery.level || 0
-                    batteryCharging = state.battery.charging || false
-                    // Health data included in current state
-                    if (state.battery.health_percent !== undefined) {
-                        healthPercent = state.battery.health_percent
-                    }
-                    if (state.battery.learned_capacity_mah !== undefined) {
-                        learnedCapacityMah = state.battery.learned_capacity_mah
-                    }
-                    if (state.battery.design_capacity_mah !== undefined) {
-                        designCapacityMah = state.battery.design_capacity_mah
-                    }
-                    if (state.battery.cycle_count !== undefined) {
-                        cycleCount = state.battery.cycle_count
-                    }
-                    if (state.battery.health_confidence !== undefined) {
-                        healthConfidence = state.battery.health_confidence
-                    }
-                }
-            }, handleError)
-            
-            typedCall("GetBatteryPrediction", [], function(result) {
-                var prediction = JSON.parse(result)
-                if (prediction.drain_rate_percent_per_hour) {
-                    drainRatePerHour = prediction.drain_rate_percent_per_hour
-                    drainRate = drainRatePerHour.toFixed(1) + "%/h"
-                } else {
-                    drainRatePerHour = 0
-                    drainRate = ""
-                }
-            }, handleError)
-        }
-
-        function loadBatteryHealth() {
-            typedCall("GetBatteryHealth", [], function(result) {
-                var health = JSON.parse(result)
-                if (health.health_percent !== undefined)
-                    healthPercent = health.health_percent
-                if (health.learned_capacity_mah !== undefined)
-                    learnedCapacityMah = health.learned_capacity_mah
-                if (health.design_capacity_mah !== undefined)
-                    designCapacityMah = health.design_capacity_mah
-                if (health.cycle_count !== undefined)
-                    cycleCount = health.cycle_count
-                if (health.confidence !== undefined)
-                    healthConfidence = health.confidence
-                if (health.sample_count !== undefined)
-                    healthSampleCount = health.sample_count
-
-                // On emulator with no real fuel gauge, generate demo data
-                if (isEmulator && healthPercent <= 0) {
-                    healthPercent = 87
-                    learnedCapacityMah = 361
-                    designCapacityMah = 415
-                    cycleCount = 142
-                    healthConfidence = "high"
-                    healthSampleCount = 45
-                }
-            }, function() {
-                if (isEmulator) {
-                    healthPercent = 87
-                    learnedCapacityMah = 361
-                    designCapacityMah = 415
-                    cycleCount = 142
-                    healthConfidence = "high"
-                    healthSampleCount = 45
-                }
-            })
-        }
-
-        function loadBatteryHistory() {
-            typedCall("GetBatteryHistory",
-                [{"type": "i", "value": 168}],
-                function(result) {
-                    var data = JSON.parse(result)
-                    if (data.length > 0) {
-                        batteryHistory = data
-                    } else if (isEmulator) {
-                        batteryHistory = generateSimulatedHistory()
-                    }
-                }, function() {
-                    if (isEmulator) {
-                        batteryHistory = generateSimulatedHistory()
-                    }
-                })
-        }
-
-        function activeProfileChanged(newId) {
-            activeProfileId = newId
-            loadActiveProfile()
-        }
-
-        function profilesChanged() {
-            loadProfiles()
-        }
-
-        function batteryLevelChanged(newLevel, isCharging) {
-            batteryLevel = newLevel
-            batteryCharging = isCharging
-            loadBatteryState()
-            loadBatteryHistory()
-        }
-
-        function batteryHealthChanged(newHealth, newLearned, newDesign) {
-            healthPercent = newHealth
-            learnedCapacityMah = newLearned
-            designCapacityMah = newDesign
-            loadBatteryHealth()
-        }
-
-        Component.onCompleted: {
-            detectEmulator()
-            loadProfiles()
-            loadActiveProfile()
-            loadBatteryState()
-            loadBatteryHistory()
-            loadBatteryHealth()
-        }
-    }
-
-    // Detect emulator by reading /etc/hostname (set to "emulator" in QEMU builds,
-    // real watches have device codenames like "catfish", "beluga", "sturgeon", etc.)
-    function detectEmulator() {
-        var xhr = new XMLHttpRequest()
-        xhr.onreadystatechange = function() {
-            if (xhr.readyState === XMLHttpRequest.DONE) {
-                var hostname = (xhr.responseText || "").trim()
-                isEmulator = (hostname === "emulator")
-                if (isEmulator) {
-                    console.log("PowerManager: Running on emulator — simulation data available")
-                    // Re-try history now that we know we're on emulator
-                    if (batteryHistory.length === 0) {
-                        powerd.loadBatteryHistory()
-                    }
-                    // Load demo health data on emulator
-                    if (healthPercent <= 0) {
-                        powerd.loadBatteryHealth()
-                    }
-                }
-            }
-        }
-        xhr.open("GET", "file:///etc/hostname")
-        xhr.send()
-    }
-
-    // Generate realistic 7-day simulated battery data for graph preview.
-    // ONLY called when isEmulator is true (QEMU build) — never on real hardware.
-    // Points every 2 hours matching daemon heartbeat interval.
-    // Pattern: ~2 days drain → 2h charge → ~3 days drain → 2h charge → drain to now
-    function generateSimulatedHistory() {
-        if (!isEmulator) return []
-
-        var now = Math.floor(Date.now() / 1000)
-        var data = []
-        var t = now - 7 * 24 * 3600
-        var level = 100
-        var STEP = 7200          // 2 hours
-        var HOUR = 3600
-
-        // Helper: drain rate per 2h step (base %/h * 2 + tiny noise)
-        function drainStep(basePerHour) {
-            return (basePerHour + (Math.random() - 0.5) * 0.3) * 2
-        }
-        // Helper: charge rate per 2h step
-        function chargeStep(basePerHour) {
-            return (basePerHour + (Math.random() - 0.5) * 2) * 2
-        }
-
-        // Phase 1: Drain ~2 days (48h) at ~2%/h
-        var phase1End = t + 48 * HOUR
-        while (t < phase1End && t < now) {
-            data.push({timestamp: t, level: Math.round(level * 10) / 10, charging: false, profile: "balanced"})
-            level -= drainStep(2.0)
-            level = Math.max(0, level)
-            t += STEP
-        }
-
-        // Phase 2: Charge ~2h at ~40%/h (fast charge)
-        var phase2End = t + 2 * HOUR
-        while (t < phase2End && t < now) {
-            data.push({timestamp: t, level: Math.round(level * 10) / 10, charging: true, profile: "balanced"})
-            level += chargeStep(40)
-            level = Math.min(100, level)
-            t += STEP
-        }
-
-        // Phase 3: Drain ~3 days (72h) at ~1.4%/h (power saver)
-        var phase3End = t + 72 * HOUR
-        while (t < phase3End && t < now) {
-            data.push({timestamp: t, level: Math.round(level * 10) / 10, charging: false, profile: "power_saver"})
-            level -= drainStep(1.4)
-            level = Math.max(0, level)
-            t += STEP
-        }
-
-        // Phase 4: If battery low, charge 2h then drain remaining time
-        if (t < now && level < 25) {
-            var phase4End = t + 2 * HOUR
-            while (t < phase4End && t < now) {
-                data.push({timestamp: t, level: Math.round(level * 10) / 10, charging: true, profile: "balanced"})
-                level += chargeStep(38)
-                level = Math.min(100, level)
-                t += STEP
-            }
-        }
-        while (t < now) {
-            data.push({timestamp: t, level: Math.round(level * 10) / 10, charging: false, profile: "balanced"})
-            level -= drainStep(1.8)
-            level = Math.max(0, level)
-            t += STEP
-        }
-
-        // Final point at now
-        var finalLevel = batteryLevel > 0 ? batteryLevel : 61
-        data.push({timestamp: now, level: finalLevel, charging: false, profile: "balanced"})
-        return data
-    }
+    readonly property var batteryTelemetry:
+        BatteryUi.batteryTelemetry(currentState)
+    readonly property bool refreshing:
+        profilesState === "loading"
+        || activeProfileState === "loading"
+        || currentStateLoadState === "loading"
+        || historyState === "loading"
+        || predictionState === "loading"
 
     Component {
         id: profileSelectorLayer
@@ -447,177 +71,587 @@ Item {
         ProfileListPage {}
     }
 
+    function operationFault(operation, error) {
+        return qsTr("%1 failed: %2").arg(operation).arg(error)
+    }
+
+    function durationLabel(hours) {
+        if (!(hours > 0) || !isFinite(hours))
+            return ""
+
+        var totalMinutes = Math.max(1, Math.round(hours * 60))
+        if (hours >= 48)
+            return qsTr("%1 days").arg((hours / 24).toFixed(1))
+        var wholeHours = Math.floor(totalMinutes / 60)
+        var minutes = totalMinutes % 60
+        if (wholeHours === 0)
+            return qsTr("%1 min").arg(minutes)
+        if (minutes === 0)
+            return qsTr("%1 h").arg(wholeHours)
+        return qsTr("%1 h %2 min").arg(wholeHours).arg(minutes)
+    }
+
+    function predictionLabel() {
+        if (predictionState === "loading")
+            return qsTr("Loading battery prediction")
+        if (predictionState === "error")
+            return qsTr("Battery prediction unavailable")
+
+        var charging = batteryPrediction.charging === true
+            || (batteryPrediction.charging === null
+                && batteryTelemetry.chargingKnown
+                && batteryTelemetry.charging)
+        if (charging) {
+            if (batteryPrediction.hoursToFull > 0)
+                return qsTr("About %1 until full")
+                    .arg(durationLabel(batteryPrediction.hoursToFull))
+            return qsTr("Charging; time to full unavailable")
+        }
+
+        if (batteryPrediction.hoursRemaining > 0) {
+            var result = qsTr("About %1 remaining")
+                .arg(durationLabel(batteryPrediction.hoursRemaining))
+            if (batteryPrediction.drainRatePerHour > 0) {
+                result += qsTr(" at %1%/h")
+                    .arg(batteryPrediction.drainRatePerHour.toFixed(1))
+            }
+            if (batteryPrediction.confidence
+                    && batteryPrediction.confidence !== "unavailable") {
+                result += qsTr(" (%1 confidence)")
+                    .arg(batteryPrediction.confidence)
+            }
+            return result
+        }
+        return qsTr("Battery prediction unavailable from bolide-powerd")
+    }
+
+    function batteryStatusLabel() {
+        if (currentStateLoadState === "loading")
+            return qsTr("Loading current battery state")
+        if (currentStateLoadState === "error"
+                || !batteryTelemetry.levelKnown) {
+            return qsTr("Battery level unavailable")
+        }
+
+        var result = batteryTelemetry.level + "%"
+        if (batteryTelemetry.chargingKnown && batteryTelemetry.charging)
+            result += qsTr(" charging")
+        if (batteryTelemetry.chargerConnectedKnown) {
+            result += batteryTelemetry.chargerConnected
+                ? qsTr(" | charger connected")
+                : qsTr(" | charger disconnected")
+        } else {
+            result += qsTr(" | charger state unavailable")
+        }
+        return result
+    }
+
+    function profilesLabel() {
+        if (profilesState === "loading")
+            return qsTr("Loading profiles")
+        if (profilesState === "error")
+            return qsTr("Profiles unavailable")
+        if (profilesState === "empty")
+            return qsTr("No installed profiles")
+        return qsTr("%1 installed profiles").arg(profileCount)
+    }
+
+    function historyStatusLabel() {
+        if (historyState === "loading")
+            return qsTr("Loading battery history")
+        if (historyState === "error")
+            return qsTr("Battery history unavailable: %1").arg(historyFault)
+        if (historyState === "empty")
+            return qsTr("No recorded battery history")
+        return qsTr("%1 persisted observations").arg(batteryHistory.length)
+    }
+
+    DBusInterface {
+        id: powerd
+        bus: DBus.SystemBus
+        service: "org.bolideos.powerd"
+        path: "/org/bolideos/powerd"
+        iface: "org.bolideos.powerd.ProfileManager"
+        signalsEnabled: true
+
+        function loadProfiles() {
+            var request = ++profilesRequest
+            profilesState = "loading"
+            profilesFault = ""
+            profileCount = 0
+            typedCall("GetProfiles", [], function(result) {
+                if (request !== profilesRequest)
+                    return
+                try {
+                    var profiles = BatteryUi.profilesFromJson(result)
+                    profileCount = profiles.length
+                    profilesState = profiles.length > 0
+                        ? "ready" : "empty"
+                } catch (error) {
+                    profilesState = "error"
+                    profilesFault = qsTr("Invalid profile list: %1").arg(error)
+                }
+            }, function(error) {
+                if (request !== profilesRequest)
+                    return
+                profilesState = "error"
+                profilesFault = operationFault(qsTr("GetProfiles"), error)
+            })
+        }
+
+        function loadActiveProfile() {
+            var request = ++activeProfileRequest
+            activeProfileState = "loading"
+            activeProfileFault = ""
+            activeProfileId = ""
+            activeProfile = ({})
+            typedCall("GetActiveProfile", [], function(profileId) {
+                if (request !== activeProfileRequest)
+                    return
+                activeProfileId = String(profileId || "")
+                if (!activeProfileId) {
+                    activeProfileState = "empty"
+                    activeProfileFault = qsTr(
+                        "bolide-powerd returned no active profile")
+                    return
+                }
+
+                typedCall("GetProfile",
+                    [{"type": "s", "value": activeProfileId}],
+                    function(result) {
+                        if (request !== activeProfileRequest)
+                            return
+                        try {
+                            activeProfile = BatteryUi.profileFromJson(result)
+                            activeProfileState = "ready"
+                        } catch (error) {
+                            activeProfile = ({})
+                            activeProfileState = "error"
+                            activeProfileFault =
+                                qsTr("Invalid active profile: %1").arg(error)
+                        }
+                    }, function(error) {
+                        if (request !== activeProfileRequest)
+                            return
+                        activeProfileState = "error"
+                        activeProfileFault =
+                            operationFault(qsTr("GetProfile"), error)
+                    })
+            }, function(error) {
+                if (request !== activeProfileRequest)
+                    return
+                activeProfileState = "error"
+                activeProfileFault =
+                    operationFault(qsTr("GetActiveProfile"), error)
+            })
+        }
+
+        function loadHealthSettings() {
+            var request = ++healthSettingsRequest
+            healthSettingsState = "loading"
+            healthSettingsFault = ""
+            typedCall("GetHealthSettings", [], function(result) {
+                if (request !== healthSettingsRequest)
+                    return
+                try {
+                    healthSettings = BatteryUi.settingsFromJson(result)
+                    healthSettingsState = "ready"
+                } catch (error) {
+                    healthSettingsState = "error"
+                    healthSettingsFault =
+                        qsTr("Invalid health settings: %1").arg(error)
+                }
+            }, function(error) {
+                if (request !== healthSettingsRequest)
+                    return
+                healthSettingsState = "error"
+                healthSettingsFault =
+                    operationFault(qsTr("GetHealthSettings"), error)
+            })
+        }
+
+        function loadCurrentState() {
+            var request = ++currentStateRequest
+            currentStateLoadState = "loading"
+            currentStateFault = ""
+            currentState = ({})
+            typedCall("GetCurrentState", [], function(result) {
+                if (request !== currentStateRequest)
+                    return
+                try {
+                    currentState = BatteryUi.currentStateFromJson(result)
+                    currentStateLoadState = "ready"
+                } catch (error) {
+                    currentState = ({})
+                    currentStateLoadState = "error"
+                    currentStateFault =
+                        qsTr("Invalid current state: %1").arg(error)
+                }
+            }, function(error) {
+                if (request !== currentStateRequest)
+                    return
+                currentStateLoadState = "error"
+                currentStateFault =
+                    operationFault(qsTr("GetCurrentState"), error)
+            })
+        }
+
+        function loadBatteryHistory() {
+            var request = ++historyRequest
+            historyState = "loading"
+            historyFault = ""
+            batteryHistory = []
+            typedCall("GetBatteryHistory",
+                [{"type": "i", "value": 168}],
+                function(result) {
+                    if (request !== historyRequest)
+                        return
+                    try {
+                        batteryHistory =
+                            BatteryUi.batteryHistoryFromJson(result)
+                        historyState = batteryHistory.length > 0
+                            ? "ready" : "empty"
+                    } catch (error) {
+                        batteryHistory = []
+                        historyState = "error"
+                        historyFault =
+                            qsTr("Invalid daemon reply: %1").arg(error)
+                    }
+                }, function(error) {
+                    if (request !== historyRequest)
+                        return
+                    batteryHistory = []
+                    historyState = "error"
+                    historyFault =
+                        operationFault(qsTr("GetBatteryHistory"), error)
+                })
+        }
+
+        function loadBatteryPrediction() {
+            var request = ++predictionRequest
+            predictionState = "loading"
+            predictionFault = ""
+            batteryPrediction = BatteryUi.emptyBatteryPrediction()
+            typedCall("GetBatteryPrediction", [], function(result) {
+                if (request !== predictionRequest)
+                    return
+                try {
+                    batteryPrediction =
+                        BatteryUi.batteryPredictionFromJson(result)
+                    predictionState = "ready"
+                } catch (error) {
+                    batteryPrediction = BatteryUi.emptyBatteryPrediction()
+                    predictionState = "error"
+                    predictionFault =
+                        qsTr("Invalid daemon reply: %1").arg(error)
+                }
+            }, function(error) {
+                if (request !== predictionRequest)
+                    return
+                batteryPrediction = BatteryUi.emptyBatteryPrediction()
+                predictionState = "error"
+                predictionFault =
+                    operationFault(qsTr("GetBatteryPrediction"), error)
+            })
+        }
+
+        function refreshBattery() {
+            loadCurrentState()
+            loadBatteryHistory()
+            loadBatteryPrediction()
+        }
+
+        function refresh() {
+            loadProfiles()
+            loadActiveProfile()
+            loadHealthSettings()
+            refreshBattery()
+        }
+
+        function activeProfileChanged(newId) {
+            activeProfileId = String(newId || "")
+            loadActiveProfile()
+            loadCurrentState()
+        }
+
+        function profilesChanged() {
+            loadProfiles()
+            loadActiveProfile()
+        }
+
+        function batteryLevelChanged() {
+            refreshBattery()
+        }
+
+        function batteryHealthChanged() {
+            loadCurrentState()
+            loadBatteryPrediction()
+        }
+
+        function healthSettingsChanged() {
+            loadHealthSettings()
+        }
+
+        function workoutStarted() {
+            loadCurrentState()
+        }
+
+        function workoutStopped() {
+            loadCurrentState()
+        }
+
+        Component.onCompleted: refresh()
+    }
+
     Flickable {
-        id: contentFlickable
-        anchors.fill: parent
-        anchors.bottomMargin: Dims.h(3)
+        objectName: "batteryManagerScroll"
+        anchors {
+            top: batteryTitle.bottom
+            left: parent.left
+            right: parent.right
+            bottom: parent.bottom
+            leftMargin: DeviceSpecs.hasRoundScreen ? Dims.w(7) : Dims.w(2)
+            rightMargin: DeviceSpecs.hasRoundScreen ? Dims.w(7) : Dims.w(2)
+            bottomMargin: Dims.h(3)
+        }
         contentHeight: contentColumn.implicitHeight
+        contentWidth: width
+        flickableDirection: Flickable.VerticalFlick
         clip: true
 
         Column {
             id: contentColumn
-            anchors.left: parent.left
-            anchors.right: parent.right
-            spacing: Dims.h(2)
-
-            Item {
-                width: parent.width
-                height: Dims.h(23)
-            }
+            width: parent.width
+            bottomPadding: DeviceSpecs.hasRoundScreen ? Dims.h(14) : Dims.h(8)
+            spacing: Dims.h(1.5)
 
             MouseArea {
+                id: profileSelector
                 width: parent.width
-                height: profileCard.height
-
+                height: Math.max(
+                    UiScale.controlPx(Dims.h(15)), profileCard.height)
+                enabled: activeProfileState === "ready"
                 onClicked: layerStack.push(profileSelectorLayer)
 
                 Rectangle {
                     id: profileCard
                     width: parent.width - Dims.w(4)
-                    height: profileCardColumn.height + Dims.h(3)
+                    height: profileCardColumn.implicitHeight + Dims.h(4)
                     anchors.horizontalCenter: parent.horizontalCenter
                     radius: 4
                     color: "transparent"
                     border.color: Theme.graphBorderColor
                     border.width: 1
 
-                    // Dynamic gradient: green (eco) → yellow → red (power-hungry)
-                    LinearGradient {
-                        id: powerGradientBg
-                        anchors.fill: parent
-                        anchors.margins: 1
-                        start: Qt.point(0, 0)
-                        end: Qt.point(0, height)
-                        gradient: Gradient {
-                            GradientStop { position: 0.0; color: Qt.rgba(
-                                powerScoreColor(profilePowerScore).r,
-                                powerScoreColor(profilePowerScore).g,
-                                powerScoreColor(profilePowerScore).b,
-                                Theme.cardGradientOpacity) }
-                            GradientStop { position: 1.0; color: "transparent" }
-                        }
-                    }
-
                     Column {
                         id: profileCardColumn
-                        width: parent.width
+                        width: parent.width - Dims.w(4)
                         anchors.centerIn: parent
                         spacing: Dims.h(1)
 
-                    Label {
-                        width: parent.width
-                        horizontalAlignment: Text.AlignHCenter
-                        //% "Active Profile"
-                        text: qsTr("Active Profile")
-                        font.pixelSize: Dims.l(6)
-                        font.family: Theme.fontFamily
-                        opacity: 0.6
-                    }
-
-                    Row {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        spacing: Dims.w(3)
-
-                        Icon {
-                            name: activeProfileIcon
-                            width: Dims.l(8)
-                            height: width
-                            anchors.verticalCenter: parent.verticalCenter
-                            opacity: serviceAvailable ? 1.0 : 0.3
-                        }
-
-                        Label {
-                            text: serviceAvailable ? activeProfileName :
-                                  //% "Service unavailable"
-                                  qsTr("Service Unavailable")
-                            font.pixelSize: Dims.l(5)
-                            font.family: Theme.fontFamily
+                        AdaptiveLabel {
+                            width: parent.width
+                            horizontalAlignment: Text.AlignHCenter
                             wrapMode: Text.WordWrap
-                            anchors.verticalCenter: parent.verticalCenter
-                            opacity: serviceAvailable ? 1.0 : 0.6
+                            text: qsTr("Active battery profile")
+                            font.pixelSize: UiScale.textPx(Dims.l(5))
+                            font.family: UiScale.fontFamily || Theme.fontFamily
+                            opacity: 0.6
+                        }
+
+                        Flow {
+                            id: profileIdentity
+                            width: parent.width
+                            spacing: Dims.w(3)
+                            layoutDirection: root.LayoutMirroring.enabled
+                                ? Qt.RightToLeft : Qt.LeftToRight
+                            property bool stackIdentity:
+                                width < profileIcon.width + spacing
+                                    + UiScale.textPx(Dims.l(40))
+
+                            Icon {
+                                id: profileIcon
+                                name: activeProfile.icon || "ios-battery-full"
+                                width: UiScale.textPx(Dims.l(8))
+                                height: width
+                                visible: activeProfileState === "ready"
+                            }
+
+                            AdaptiveLabel {
+                                width: profileIdentity.stackIdentity
+                                    ? profileIdentity.width
+                                    : profileIdentity.width
+                                        - profileIcon.width
+                                        - profileIdentity.spacing
+                                text: activeProfileState === "ready"
+                                    ? activeProfile.name
+                                    : activeProfileState === "loading"
+                                    ? qsTr("Loading active profile")
+                                    : qsTr("Active profile unavailable")
+                                font.pixelSize: UiScale.textPx(Dims.l(5))
+                                font.family: UiScale.fontFamily || Theme.fontFamily
+                                wrapMode: Text.WordWrap
+                                horizontalAlignment:
+                                    root.LayoutMirroring.enabled
+                                        ? Text.AlignRight : Text.AlignLeft
+                            }
+                        }
+
+                        AdaptiveLabel {
+                            width: parent.width
+                            horizontalAlignment: Text.AlignHCenter
+                            wrapMode: Text.WordWrap
+                            visible: activeProfileState === "ready"
+                            text: BatteryUi.profilePolicySummary(
+                                activeProfile,
+                                healthSettingsState === "ready"
+                                    ? healthSettings : null)
+                            font.pixelSize: UiScale.textPx(Dims.l(4))
+                            font.family: UiScale.fontFamily || Theme.fontFamily
+                            opacity: 0.8
                         }
                     }
-                    }
                 }
             }
 
-            Item {
-                width: parent.width
-                height: Dims.h(3)
+            AdaptiveLabel {
+                width: parent.width * 0.88
+                anchors.horizontalCenter: parent.horizontalCenter
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.WordWrap
+                visible: activeProfileFault !== ""
+                text: activeProfileFault
+                color: Theme.healthBad
+                font.pixelSize: UiScale.textPx(Dims.l(4))
+                font.family: UiScale.fontFamily || Theme.fontFamily
+            }
+
+            AdaptiveLabel {
+                width: parent.width * 0.88
+                anchors.horizontalCenter: parent.horizontalCenter
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.WordWrap
+                visible: healthSettingsState === "error"
+                text: healthSettingsFault
+                color: Theme.healthWarn
+                font.pixelSize: UiScale.textPx(Dims.l(3.8))
+                font.family: UiScale.fontFamily || Theme.fontFamily
             }
 
             CompactListItem {
-                //% "Edit Profiles"
-                title: qsTr("Edit Profiles")
+                width: parent.width
+                height: Math.max(
+                    UiScale.controlPx(Dims.h(17)), implicitHeight)
+                labelFontSize: UiScale.textPx(Dims.l(9))
+                title: qsTr("Edit profiles")
                 iconName: "ios-settings-outline"
-                highlight: menuFocus === 0
-                onClicked: {
-                    menuFocus = 0
-                    layerStack.push(profileListLayer)
-                }
+                highlight: false
+                onClicked: layerStack.push(profileListLayer)
             }
 
             CompactListItem {
-                //% "Automation"
-                title: qsTr("Automation")
-                iconName: "ios-timer-outline"
-                highlight: menuFocus === 1
-                enabled: false
-                opacity: 0.5
+                width: parent.width
+                height: Math.max(
+                    UiScale.controlPx(Dims.h(17)), implicitHeight)
+                labelFontSize: UiScale.textPx(Dims.l(9))
+                title: profilesLabel()
+                iconName: "ios-battery-full"
+                highlight: false
+                enabled: profilesState === "ready"
+                onClicked: layerStack.push(profileListLayer)
             }
 
-            // --- Battery Estimate ---
-            Label {
+            AdaptiveLabel {
+                width: parent.width * 0.88
+                anchors.horizontalCenter: parent.horizontalCenter
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.WordWrap
+                visible: profilesFault !== ""
+                text: profilesFault
+                color: Theme.healthBad
+                font.pixelSize: UiScale.textPx(Dims.l(4))
+                font.family: UiScale.fontFamily || Theme.fontFamily
+            }
+
+            RowSeparator {}
+
+            AdaptiveLabel {
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
-                text: {
-                    if (batteryCharging)
-                        //% "Charging"
-                        return "⚡ " + qsTr("Charging")
-                    var rate = estimatedDrainRate()
-                    if (rate <= 0 || batteryLevel <= 0)
-                        //% "Estimating…"
-                        return qsTr("Estimating")
-                    var hoursLeft = batteryLevel / rate
-                    var prefix = usingEstimate ? "~" : "~"
-                    if (hoursLeft >= 48) {
-                        var days = Math.round(hoursLeft / 24 * 10) / 10
-                        //% "~%1 days remaining"
-                        return qsTr("Days Remaining").arg(days)
-                    }
-                    var hrs = Math.floor(hoursLeft)
-                    var mins = Math.round((hoursLeft - hrs) * 60)
-                    //% "~%1h %2m remaining"
-                    return qsTr("Hours Remaining").arg(hrs).arg(mins)
-                }
-                font.pixelSize: Dims.l(7)
-                font.family: Theme.fontFamily
+                wrapMode: Text.WordWrap
+                text: qsTr("Current state")
+                font.pixelSize: UiScale.textPx(Dims.l(7))
+                font.family: UiScale.fontFamily || Theme.fontFamily
                 font.weight: Font.DemiBold
-                color: {
-                    if (batteryCharging) return Theme.healthGood
-                    var rate = estimatedDrainRate()
-                    if (rate <= 0) return Theme.textSecondary
-                    var hoursLeft = batteryLevel / rate
-                    if (hoursLeft >= 48) return Theme.healthGood
-                    if (hoursLeft >= 24) return Theme.healthOk
-                    return Theme.healthWarn
-                }
-                visible: serviceAvailable
             }
 
-            // Show basis of estimate
-            Label {
+            AdaptiveLabel {
+                width: parent.width * 0.9
+                anchors.horizontalCenter: parent.horizontalCenter
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.WordWrap
+                text: batteryStatusLabel()
+                font.pixelSize: UiScale.textPx(Dims.l(7))
+                font.family: UiScale.fontFamily || Theme.fontFamily
+            }
+
+            AdaptiveLabel {
+                width: parent.width * 0.88
+                anchors.horizontalCenter: parent.horizontalCenter
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.WordWrap
+                visible: currentStateFault !== ""
+                text: currentStateFault
+                color: Theme.healthBad
+                font.pixelSize: UiScale.textPx(Dims.l(4))
+                font.family: UiScale.fontFamily || Theme.fontFamily
+            }
+
+            AdaptiveLabel {
+                width: parent.width * 0.88
+                anchors.horizontalCenter: parent.horizontalCenter
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.WordWrap
+                visible: currentStateLoadState === "ready"
+                text: BatteryUi.workoutSummary(currentState)
+                color: currentState.workout_active === true
+                    ? Theme.healthGood : Theme.textSecondary
+                font.pixelSize: UiScale.textPx(Dims.l(4.5))
+                font.family: UiScale.fontFamily || Theme.fontFamily
+            }
+
+            AdaptiveLabel {
+                width: parent.width * 0.88
+                anchors.horizontalCenter: parent.horizontalCenter
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.WordWrap
+                visible: currentStateLoadState === "ready"
+                text: BatteryUi.batteryProvenance(currentState)
+                font.pixelSize: UiScale.textPx(Dims.l(4.5))
+                font.family: UiScale.fontFamily || Theme.fontFamily
+            }
+
+            RowSeparator {}
+
+            AdaptiveLabel {
+                objectName: "batteryHistoryHeading"
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
-                text: usingEstimate
-                      //% "Based on %1 profile"
-                      ? qsTr("Estimate Based Profile").arg(activeProfileName)
-                      //% "Based on observed usage"
-                      : qsTr("Estimate Based Observed")
-                font.pixelSize: Dims.l(5)
-                font.family: Theme.fontFamily
-                opacity: 0.7
-                visible: serviceAvailable && !batteryCharging
+                wrapMode: Text.WordWrap
+                text: qsTr("Battery history")
+                font.pixelSize: UiScale.textPx(Dims.l(7))
+                font.family: UiScale.fontFamily || Theme.fontFamily
+                font.weight: Font.DemiBold
+            }
+
+            AdaptiveLabel {
+                width: parent.width
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.WordWrap
+                text: qsTr("Last 7 days from bolide-powerd")
+                font.pixelSize: UiScale.textPx(Dims.l(4))
+                font.family: UiScale.fontFamily || Theme.fontFamily
+                opacity: 0.65
             }
 
             Item {
@@ -633,231 +667,160 @@ Item {
                     border.color: Theme.graphBorderColor
                     border.width: 1
 
-                    Column {
+                    BatteryHistoryGraph {
+                        objectName: "batteryManagerHistoryGraph"
                         anchors.fill: parent
                         anchors.margins: 1
-
-                        Label {
-                            width: parent.width
-                            horizontalAlignment: Text.AlignHCenter
-                            //% "Battery Charge"
-                            text: qsTr("Battery Charge")
-                            font.pixelSize: Dims.l(6)
-                            font.family: Theme.fontFamily
-                            font.weight: Font.DemiBold
-                            color: Theme.textAccent
-                            topPadding: Dims.h(0.5)
-                            bottomPadding: Dims.h(0.5)
-                        }
-
-                        BatteryHistoryGraph {
-                            width: parent.width
-                            height: parent.height - y
-                            historyData: batteryHistory
-                            currentLevel: batteryLevel
-                            drainRatePerHour: root.drainRatePerHour
-                            isCharging: batteryCharging
-                        }
+                        historyData: batteryHistory
+                        currentLevel: batteryTelemetry.levelKnown
+                            ? batteryTelemetry.level : -1
+                        isCharging: batteryTelemetry.chargingKnown
+                            && batteryTelemetry.charging
+                        predictionData: batteryPrediction
                     }
-                }
-            }
 
-            Row {
-                anchors.horizontalCenter: parent.horizontalCenter
-                spacing: Dims.w(3)
-
-                Label {
-                    text: batteryLevel + "%"
-                    font.pixelSize: Dims.l(9)
-                    font.family: Theme.fontFamily
-                    font.weight: Font.Normal
-                    anchors.verticalCenter: parent.verticalCenter
-                }
-
-                Label {
-                    text: drainRate
-                    font.pixelSize: Dims.l(6)
-                    font.family: Theme.fontFamily
-                    opacity: 0.6
-                    anchors.verticalCenter: parent.verticalCenter
-                    visible: drainRate !== "" && !batteryCharging
-                }
-
-                Label {
-                    text: batteryCharging ? "⚡" : ""
-                    font.pixelSize: Dims.l(5)
-                    font.family: Theme.fontFamily
-                    anchors.verticalCenter: parent.verticalCenter
-                    visible: batteryCharging
-                }
-            }
-
-            // --- Battery Health Section ---
-            Item {
-                width: parent.width
-                height: Dims.h(3)
-                visible: healthPercent > 0 || isEmulator
-            }
-
-            RowSeparator {
-                visible: healthPercent > 0 || isEmulator
-            }
-
-            Column {
-                id: healthSection
-                width: parent.width
-                spacing: Dims.h(1)
-                visible: healthPercent > 0 || isEmulator
-
-                Item { width: 1; height: Dims.h(1) }
-
-                Label {
-                    width: parent.width
-                    horizontalAlignment: Text.AlignHCenter
-                    //% "Battery Health"
-                    text: qsTr("Battery Health")
-                    font.pixelSize: Dims.l(8)
-                    font.family: Theme.fontFamily
-                }
-
-                // Health bar
-                Item {
-                    width: parent.width
-                    height: Dims.h(5)
-
-                    Rectangle {
-                        id: healthBarTrack
+                    AdaptiveLabel {
                         anchors.centerIn: parent
-                        width: parent.width * 0.70
-                        height: Dims.h(1.5)
-                        radius: height / 2
-                        color: Theme.surfaceColor
-
-                        Rectangle {
-                            id: healthBarFill
-                            anchors.left: parent.left
-                            anchors.top: parent.top
-                            anchors.bottom: parent.bottom
-                            width: parent.width * Math.max(0, Math.min(1, healthPercent / 100.0))
-                            radius: parent.radius
-                            color: healthPercent >= 80 ? Theme.healthGood :
-                                   healthPercent >= 60 ? Theme.healthOk :
-                                   healthPercent >= 40 ? Theme.healthWarn : Theme.healthBad
-
-                            Behavior on width {
-                                NumberAnimation { duration: 400; easing.type: Easing.OutQuad }
-                            }
-                            Behavior on color {
-                                ColorAnimation { duration: 300 }
-                            }
-                        }
+                        visible: historyState !== "ready"
+                        width: parent.width * 0.82
+                        horizontalAlignment: Text.AlignHCenter
+                        wrapMode: Text.WordWrap
+                        text: historyStatusLabel()
+                        color: historyState === "error"
+                            ? Theme.healthBad : Theme.textSecondary
+                        font.pixelSize: UiScale.textPx(Dims.l(4.8))
+                        font.family: UiScale.fontFamily || Theme.fontFamily
                     }
                 }
-
-                // Health percentage + capacity
-                Row {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    spacing: Dims.w(2)
-
-                    Label {
-                        text: healthPercent > 0 ? healthPercent + "%" : "--"
-                        font.pixelSize: Dims.l(12)
-                        font.family: Theme.fontFamily
-                        font.weight: Font.Normal
-                        color: healthPercent >= 80 ? Theme.healthGood :
-                               healthPercent >= 60 ? Theme.healthOk :
-                               healthPercent >= 40 ? Theme.healthWarn : Theme.healthBad
-                        anchors.verticalCenter: parent.verticalCenter
-                    }
-
-                    Column {
-                        anchors.verticalCenter: parent.verticalCenter
-                        Label {
-                            text: {
-                                if (learnedCapacityMah > 0 && designCapacityMah > 0)
-                                    return learnedCapacityMah + " / " + designCapacityMah + " mAh"
-                                return ""
-                            }
-                            font.pixelSize: Dims.l(6)
-                            font.family: Theme.fontFamily
-                            opacity: 0.9
-                            visible: text !== ""
-                        }
-                        Label {
-                            text: {
-                                if (cycleCount > 0)
-                                    //% "%1 charge cycles"
-                                    return qsTr("Charge Cycles").arg(cycleCount)
-                                return ""
-                            }
-                            font.pixelSize: Dims.l(6)
-                            font.family: Theme.fontFamily
-                            opacity: 0.8
-                            visible: text !== ""
-                        }
-                    }
-                }
-
-                // Confidence indicator
-                Label {
-                    width: parent.width
-                    horizontalAlignment: Text.AlignHCenter
-                    text: {
-                        if (healthConfidence === "high")
-                            //% "Accuracy: High (%1 samples)"
-                            return qsTr("Health Accuracy High").arg(healthSampleCount)
-                        if (healthConfidence === "medium")
-                            //% "Accuracy: Medium (%1 samples)"
-                            return qsTr("Health Accuracy Medium").arg(healthSampleCount)
-                        if (healthConfidence === "low")
-                            //% "Accuracy: Improving..."
-                            return qsTr("Health Accuracy Low")
-                        return ""
-                    }
-                    font.pixelSize: Dims.l(6)
-                    font.family: Theme.fontFamily
-                    opacity: 0.8
-                    visible: text !== "" && healthPercent > 0
-                }
-
-                // Health status text
-                Label {
-                    width: parent.width * 0.85
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    horizontalAlignment: Text.AlignHCenter
-                    wrapMode: Text.WordWrap
-                    text: {
-                        if (healthPercent <= 0) return ""
-                        if (healthPercent >= 90)
-                            //% "Battery is in excellent condition"
-                            return qsTr("Health Excellent")
-                        if (healthPercent >= 80)
-                            //% "Battery is in good condition"
-                            return qsTr("Health Good")
-                        if (healthPercent >= 60)
-                            //% "Battery is showing wear — consider replacement"
-                            return qsTr("Health Worn")
-                        //% "Battery is significantly degraded"
-                        return qsTr("Health Degraded")
-                    }
-                    font.pixelSize: Dims.l(6)
-                    font.family: Theme.fontFamily
-                    opacity: 0.85
-                    visible: text !== ""
-                }
-
-                Item { width: 1; height: Dims.h(1) }
             }
 
-            Item {
+            AdaptiveLabel {
+                width: parent.width * 0.88
+                anchors.horizontalCenter: parent.horizontalCenter
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.WordWrap
+                visible: historyState === "ready"
+                text: historyStatusLabel()
+                font.pixelSize: UiScale.textPx(Dims.l(4))
+                font.family: UiScale.fontFamily || Theme.fontFamily
+                opacity: 0.65
+            }
+
+            AdaptiveLabel {
+                width: parent.width * 0.88
+                anchors.horizontalCenter: parent.horizontalCenter
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.WordWrap
+                text: predictionLabel()
+                color: predictionState === "error"
+                    ? Theme.healthBad : Theme.textPrimary
+                font.pixelSize: UiScale.textPx(Dims.l(6))
+                font.family: UiScale.fontFamily || Theme.fontFamily
+                font.weight: Font.DemiBold
+            }
+
+            AdaptiveLabel {
+                width: parent.width * 0.88
+                anchors.horizontalCenter: parent.horizontalCenter
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.WordWrap
+                visible: predictionFault !== ""
+                text: predictionFault
+                color: Theme.healthBad
+                font.pixelSize: UiScale.textPx(Dims.l(4))
+                font.family: UiScale.fontFamily || Theme.fontFamily
+            }
+
+            RowSeparator {}
+
+            AdaptiveLabel {
                 width: parent.width
-                height: Dims.h(5)
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.WordWrap
+                text: qsTr("Battery health")
+                font.pixelSize: UiScale.textPx(Dims.l(7))
+                font.family: UiScale.fontFamily || Theme.fontFamily
+                font.weight: Font.DemiBold
+            }
+
+            AdaptiveLabel {
+                width: parent.width
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.WordWrap
+                text: batteryTelemetry.healthPercentKnown
+                    ? batteryTelemetry.healthPercent + "%"
+                    : "--"
+                font.pixelSize: UiScale.textPx(Dims.l(10))
+                font.family: UiScale.fontFamily || Theme.fontFamily
+            }
+
+            AdaptiveLabel {
+                width: parent.width * 0.88
+                anchors.horizontalCenter: parent.horizontalCenter
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.WordWrap
+                text: {
+                    if (currentStateLoadState === "loading")
+                        return qsTr("Loading battery health")
+                    if (currentStateLoadState === "error")
+                        return qsTr("Battery health unavailable")
+                    if (!batteryTelemetry.learnedCapacityKnown
+                            || !batteryTelemetry.designCapacityKnown) {
+                        return qsTr("Capacity estimate unavailable")
+                    }
+                    return batteryTelemetry.learnedCapacityMah
+                        + " / " + batteryTelemetry.designCapacityMah
+                        + " mAh | " + qsTr("confidence: %1")
+                            .arg(batteryTelemetry.healthConfidence)
+                }
+                font.pixelSize: UiScale.textPx(Dims.l(4.5))
+                font.family: UiScale.fontFamily || Theme.fontFamily
+                opacity: 0.8
+            }
+
+            AdaptiveLabel {
+                width: parent.width * 0.88
+                anchors.horizontalCenter: parent.horizontalCenter
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.WordWrap
+                text: currentStateLoadState === "loading"
+                    ? qsTr("Loading cycle count")
+                    : currentStateLoadState === "error"
+                    ? qsTr("Cycle count unavailable")
+                    : batteryTelemetry.cycleCountKnown
+                    ? qsTr("%1 charge cycles reported")
+                        .arg(batteryTelemetry.cycleCount)
+                    : qsTr("Cycle count unavailable")
+                font.pixelSize: UiScale.textPx(Dims.l(4.5))
+                font.family: UiScale.fontFamily || Theme.fontFamily
+                opacity: 0.7
+            }
+
+            AdaptiveLabel {
+                width: parent.width * 0.88
+                anchors.horizontalCenter: parent.horizontalCenter
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.WordWrap
+                text: qsTr(
+                    "Values are reported by bolide-powerd; no battery-life qualification is claimed")
+                font.pixelSize: UiScale.textPx(Dims.l(4))
+                font.family: UiScale.fontFamily || Theme.fontFamily
+                opacity: 0.6
+            }
+
+            AdaptiveActionButton {
+                width: parent.width
+                height: Math.max(
+                    UiScale.controlPx(Dims.h(14)), implicitHeight)
+                text: refreshing ? qsTr("Refreshing") : qsTr("Refresh")
+                icon: "ios-refresh"
+                onClicked: powerd.refresh()
             }
         }
     }
 
     PageTitle {
-        //% "Power Manager"
-        text: qsTr("Power Manager Page")
+        id: batteryTitle
+        text: qsTr("Battery Profile Manager")
     }
 }

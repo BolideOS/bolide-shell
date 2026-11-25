@@ -9,8 +9,6 @@ find_program(QDBUSXML2CPP NAMES qdbusxml2cpp-qt5 qdbusxml2cpp)
 if(NOT QDBUSXML2CPP)
 	message(FATAL_ERROR "qdbusxml2cpp not found")
 endif()
-add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/mceiface.h ${CMAKE_CURRENT_BINARY_DIR}/mceiface.cpp
-	COMMAND ${QDBUSXML2CPP} -p mceiface.h:mceiface.cpp ${SETTINGS_SRC_DIR}/mce.xml)
 add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/VolumeControl2.h ${CMAKE_CURRENT_BINARY_DIR}/VolumeControl2.cpp
 	COMMAND ${QDBUSXML2CPP} -p VolumeControl2.h:VolumeControl2.cpp ${SETTINGS_SRC_DIR}/VolumeControl2.xml)
 
@@ -21,6 +19,7 @@ set(LAUNCHER_SRC
 	${LAUNCHER_SRC_DIR}/gesturefilterarea.cpp
 	${LAUNCHER_SRC_DIR}/launcherlocalemanager.cpp
 	${LAUNCHER_SRC_DIR}/applauncher.cpp
+	${LAUNCHER_SRC_DIR}/glanceregistry.cpp
 	${LAUNCHER_SRC_DIR}/notificationsnoozer.cpp)
 set(LAUNCHER_HEADERS
 	${LAUNCHER_SRC_DIR}/applauncherbackground.h
@@ -28,22 +27,33 @@ set(LAUNCHER_HEADERS
 	${LAUNCHER_SRC_DIR}/gesturefilterarea.h
 	${LAUNCHER_SRC_DIR}/launcherlocalemanager.h
 	${LAUNCHER_SRC_DIR}/applauncher.h
+	${LAUNCHER_SRC_DIR}/glanceregistry.h
 ${LAUNCHER_SRC_DIR}/notificationsnoozer.h)
 
 # Settings C++ sources
 set(SETTINGS_SRC
 	${SETTINGS_SRC_DIR}/sysinfo.cpp
-	${SETTINGS_SRC_DIR}/taptowake.cpp
-	${SETTINGS_SRC_DIR}/tilttowake.cpp
+	${SETTINGS_SRC_DIR}/powerddisplaytransport.cpp
+	${SETTINGS_SRC_DIR}/powerdqnameddisplaytransport.cpp
+	${SETTINGS_SRC_DIR}/powerddisplayadapter.cpp
+	${SETTINGS_SRC_DIR}/fontcatalog.cpp
 	${SETTINGS_SRC_DIR}/volumecontrol.cpp)
 set(SETTINGS_HEADERS
 	${SETTINGS_SRC_DIR}/sysinfo.h
-	${SETTINGS_SRC_DIR}/taptowake.h
-	${SETTINGS_SRC_DIR}/tilttowake.h
+	${SETTINGS_SRC_DIR}/powerddisplaytransport.h
+	${SETTINGS_SRC_DIR}/powerdqnameddisplaytransport.h
+	${SETTINGS_SRC_DIR}/powerddisplayadapter.h
+	${SETTINGS_SRC_DIR}/fontcatalog.h
 	${SETTINGS_SRC_DIR}/volumecontrol.h)
 
 # Our own main.cpp
-set(SHELL_SRC main.cpp)
+set(SHELL_SRC
+	main.cpp
+	fitnessruntimebackend.cpp
+	fitnessruntimeadapter.cpp
+	fitnessshellhost.cpp)
+
+find_package(BolideFitness 1 CONFIG REQUIRED)
 
 # Combined QRC (launcher QML + settings QML + our overrides)
 find_package(Qt5QuickCompiler)
@@ -58,8 +68,6 @@ add_executable(bolide-shell
 	${LAUNCHER_SRC} ${LAUNCHER_HEADERS}
 	${SETTINGS_SRC} ${SETTINGS_HEADERS}
 	${RESOURCES}
-	${CMAKE_CURRENT_BINARY_DIR}/mceiface.h
-	${CMAKE_CURRENT_BINARY_DIR}/mceiface.cpp
 	${CMAKE_CURRENT_BINARY_DIR}/VolumeControl2.h
 	${CMAKE_CURRENT_BINARY_DIR}/VolumeControl2.cpp)
 
@@ -76,6 +84,7 @@ target_link_libraries(bolide-shell PRIVATE
 	Mlite5::Mlite5
 	Lipstick::Lipstick
 	Timed::Timed
+	BolideFitness::FitnessRuntime
 	AsteroidApp)
 
 install(TARGETS bolide-shell

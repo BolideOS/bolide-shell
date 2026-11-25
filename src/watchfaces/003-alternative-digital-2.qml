@@ -35,7 +35,7 @@ import QtQuick.Shapes 1.0
 import QtGraphicalEffects 1.0
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
-import Nemo.Mce 1.0
+import org.bolide.ui 1.0
 
 Item {
     anchors.fill: parent
@@ -84,10 +84,14 @@ Item {
                     var ctx = getContext("2d")
                     prepareContext(ctx)
 
-                    ctx.font = "60 " + parent.height*.39 + "px Roboto"
+                    var fontSize = UiScale.textPx(parent.height * .39)
+                    var centerY = fontSize > parent.height * .48
+                        ? parent.height * .25 : parent.height * .34
+                    ctx.font = "60 " + fontSize + "px " +
+                               (UiScale.fontFamily || "Roboto")
                     ctx.fillText(twoDigits(hour),
                                  parent.width * .5,
-                                 parent.height * .34);
+                                 centerY);
                 }
             }
 
@@ -105,10 +109,14 @@ Item {
                     var ctx = getContext("2d")
                     prepareContext(ctx)
 
-                    ctx.font = "26 " + parent.height * .38 + "px Roboto"
+                    var fontSize = UiScale.textPx(parent.height * .38)
+                    var centerY = fontSize > parent.height * .46
+                        ? parent.height * .75 : parent.height * .74
+                    ctx.font = "26 " + fontSize + "px " +
+                               (UiScale.fontFamily || "Roboto")
                     ctx.fillText(twoDigits(minute),
                                  parent.width * .5,
-                                 parent.height * .74);
+                                 centerY);
                 }
             }
 
@@ -130,7 +138,8 @@ Item {
                     ctx.shadowBlur = parent.height * .00625 //2 px on 320x320
                     ctx.textAlign = "left"
                     ctx.textBaseline = "left"
-                    ctx.font = "60 " + parent.height * .09 + "px Raleway"
+                    ctx.font = "60 " + UiScale.textPx(parent.height * .09) +
+                               "px " + (UiScale.fontFamily || "Raleway")
                     ctx.fillText(wallClock.time.toLocaleString(Qt.locale(), "dd"),
                                  parent.width / 10 * 1.75,
                                  parent.height * .505);
@@ -153,7 +162,8 @@ Item {
                     prepareContext(ctx)
                     ctx.shadowBlur = parent.height * .00625 //2 px on 320x320
                     ctx.textAlign = "center"
-                    ctx.font = "40 " +parent.height * .07 + "px Raleway"
+                    ctx.font = "40 " + UiScale.textPx(parent.height * .07) +
+                               "px " + (UiScale.fontFamily || "Raleway")
                     ctx.fillText(wallClock.time.toLocaleString(Qt.locale(), "MMMM").toUpperCase(),
                                  parent.width / 2,
                                  parent.height * .509);
@@ -177,7 +187,8 @@ Item {
                     ctx.shadowBlur = parent.height * .00625
                     ctx.textAlign = "right"
                     ctx.textBaseline = "right"
-                    ctx.font = "72 " +parent.height * .072 + "px Raleway"
+                    ctx.font = "72 " + UiScale.textPx(parent.height * .072) +
+                               "px " + (UiScale.fontFamily || "Raleway")
                     ctx.fillText(wallClock.time.toLocaleString(Qt.locale("en_EN"), "AP").slice(0, 2),
                                  parent.width / 10 * 8.3,
                                  parent.height * .509);
@@ -201,10 +212,31 @@ Item {
                     ctx.shadowBlur = parent.height * .00625
                     ctx.textAlign = "right"
                     ctx.textBaseline = "right"
-                    ctx.font = "60 " +parent.height * .08 + "px Roboto"
+                    ctx.font = "60 " + UiScale.textPx(parent.height * .08) +
+                               "px " + (UiScale.fontFamily || "Roboto")
                     ctx.fillText(twoDigits(second),
                                  parent.width / 10 * 8.1,
                                  parent.height * .506);
+                }
+            }
+
+            Connections {
+                target: UiScale
+                function onTextSizeChanged() {
+                    hourCanvas.requestPaint()
+                    minuteCanvas.requestPaint()
+                    dateCanvas.requestPaint()
+                    monthCanvas.requestPaint()
+                    amPmCanvas.requestPaint()
+                    secondCanvas.requestPaint()
+                }
+                function onFontFamilyChanged() {
+                    hourCanvas.requestPaint()
+                    minuteCanvas.requestPaint()
+                    dateCanvas.requestPaint()
+                    monthCanvas.requestPaint()
+                    amPmCanvas.requestPaint()
+                    secondCanvas.requestPaint()
                 }
             }
         }
@@ -216,7 +248,7 @@ Item {
             property int batteryPercentChanged: batteryChargePercentage.percent
 
             anchors.fill: parent
-            visible: nightstandMode.active
+            visible: nightstandMode.active && batteryChargePercentage.known
             layer {
                 enabled: true
                 samples: 4
@@ -269,9 +301,7 @@ Item {
             }
         }
 
-        MceBatteryLevel {
-            id: batteryChargePercentage
-        }
+        QtObject { id: batteryChargePercentage; property bool known: powerdDisplay.batteryKnown; property int percent: powerdDisplay.batteryLevel; property string displayText: known && powerdDisplay.batteryLevel >= 0 ? powerdDisplay.batteryLevel + "%" : "--" }
 
         Component.onCompleted: {
             var hour = wallClock.time.getHours()

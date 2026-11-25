@@ -34,7 +34,7 @@ import QtQuick.Shapes 1.0
 import QtGraphicalEffects 1.0
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
-import Nemo.Mce 1.0
+import org.bolide.ui 1.0
 
 Item {
     anchors.fill: parent
@@ -140,8 +140,8 @@ Item {
                 verticalCenterOffset: parent.height * .0281
             }
             font {
-                pixelSize: parent.height * .375
-                family: "Titillium"
+                pixelSize: UiScale.textPx(parent.height * .375)
+                family: UiScale.fontFamily || "Titillium"
                 styleName: 'Bold'
                 letterSpacing: -3
             }
@@ -166,7 +166,8 @@ Item {
                 left: hourDisplay.right;
             }
             font {
-                pixelSize: parent.height * .1375
+                pixelSize: UiScale.textPx(parent.height * .1375)
+                family: UiScale.fontFamily || "Titillium"
                 styleName: 'Semibold'
                 letterSpacing: -1
             }
@@ -186,8 +187,8 @@ Item {
                 left: hourDisplay.right;
             }
             font {
-                pixelSize: parent.height * .1375
-                family: "Titillium"
+                pixelSize: UiScale.textPx(parent.height * .1375)
+                family: UiScale.fontFamily || "Titillium"
                 styleName: 'Thin'
                 letterSpacing: -1
             }
@@ -208,8 +209,8 @@ Item {
                 right: parent.right
             }
             font {
-                pixelSize: parent.height * .084375
-                family: "Titillium"
+                pixelSize: UiScale.textPx(parent.height * .084375)
+                family: UiScale.fontFamily || "Titillium"
                 styleName: 'Thin'
             }
             color: Qt.rgba(1, 1, 1, 1)
@@ -229,8 +230,8 @@ Item {
                 right: parent.right
             }
             font {
-                pixelSize: parent.height*.084375
-                family: "Titillium"
+                pixelSize: UiScale.textPx(parent.height * .084375)
+                family: UiScale.fontFamily || "Titillium"
                 styleName:'Thin'
             }
             color: Qt.rgba(1, 1, 1, 1)
@@ -250,8 +251,8 @@ Item {
                 right: parent.right
             }
             font {
-                pixelSize: parent.height * .05
-                family: "Titillium"
+                pixelSize: UiScale.textPx(parent.height * .05)
+                family: UiScale.fontFamily || "Titillium"
                 styleName: 'Semibold'
             }
             color: Qt.rgba(1, 1, 1, 1)
@@ -270,6 +271,7 @@ Item {
 
             anchors.fill: parent
             visible: nightstandMode.active
+                && batteryChargePercentage.known
             layer {
                 enabled: true
                 samples: 4
@@ -321,11 +323,13 @@ Item {
                     verticalCenterOffset: -parent.width * .316
                 }
                 visible: nightstandMode.active
+                    && powerdDisplay.chargingVisualActive
                 width: parent.width * .14
                 height: parent.height * .14
             }
 
             ColorOverlay {
+                visible: batteryIcon.visible
                 anchors.fill: batteryIcon
                 source: batteryIcon
                 color: chargeArc.colorArray[chargeArc.chargecolor]
@@ -340,20 +344,18 @@ Item {
                 }
 
                 font {
-                    pixelSize: parent.width * .09
-                    family: "Titillium"
+                    pixelSize: UiScale.textPx(parent.width * .09)
+                    family: UiScale.fontFamily || "Titillium"
                     styleName: "ExtraCondensed"
                 }
-                visible: nightstandMode.active
+                visible: nightstandMode.active && batteryChargePercentage.known
                 color: chargeArc.colorArray[chargeArc.chargecolor]
                 style: Text.Outline; styleColor: "#80000000"
-                text: batteryChargePercentage.percent + "%"
+                text: batteryChargePercentage.displayText
             }
         }
 
-        MceBatteryLevel {
-            id: batteryChargePercentage
-        }
+        QtObject { id: batteryChargePercentage; property bool known: powerdDisplay.batteryKnown; property int percent: powerdDisplay.batteryLevel; property string displayText: known && powerdDisplay.batteryLevel >= 0 ? powerdDisplay.batteryLevel + "%" : "--" }
 
         Connections {
             target: wallClock

@@ -20,9 +20,13 @@ import QtQuick 2.9
 import org.asteroid.utils 1.0
 import org.asteroid.controls 1.0
 import org.bolide.settings 1.0
+import org.bolide.ui 1.0
+import org.bolide.theme 1.0
 import org.nemomobile.systemsettings 1.0
 
 Flickable {
+    contentHeight: contentcolumn.implicitHeight + Dims.h(5)
+
     AboutSettings {
         id: about
     }
@@ -55,7 +59,6 @@ Flickable {
         }
     }
 
-    contentHeight: contentcolumn.implicitHeight
     Column {
         id: contentcolumn
         anchors.fill: parent
@@ -69,25 +72,35 @@ Flickable {
             width: parent.width*0.4
             height: width
         }
-        Label {
+        AdaptiveLabel {
             id: osLabel
-            text: about.operatingSystemName
+            width: parent.width * 0.88
+            text: about.operatingSystemName || qsTr("BolideOS")
             anchors.horizontalCenter: parent.horizontalCenter
+            horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.WordWrap
+            font.pixelSize: UiScale.textPx(Dims.l(6))
+            font.family: Theme.fontFamily
         }
-        Label {
+        AdaptiveLabel {
             id: releaseLabel
-            text: about.softwareVersion
+            width: parent.width * 0.88
+            text: about.softwareVersion || ""
             opacity: 0.8
             anchors.horizontalCenter: parent.horizontalCenter
+            horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.WordWrap
+            font.pixelSize: UiScale.textPx(Dims.l(4.5))
+            font.family: Theme.fontFamily
         }
         Repeater {
             model: [
-                { label: qsTr("Build ID"), text: DeviceSpecs.buildID },
-                { label: qsTr("Codename"), text: DeviceSpecs.machineName },
-                { label: qsTr("Host name"), text: DeviceSpecs.hostname },
-                { label: qsTr("WLAN MAC"), text: about.wlanMacAddress },
-                { label: qsTr("IMEI"), text: about.imei },
-                { label: qsTr("Serial number"), text: about.serial },
+                { label: qsTr("Build ID"), text: DeviceSpecs.buildID || "" },
+                { label: qsTr("Codename"), text: DeviceSpecs.machineName || "" },
+                { label: qsTr("Host name"), text: DeviceSpecs.hostname || "" },
+                { label: qsTr("WLAN MAC"), text: about.wlanMacAddress || "" },
+                { label: qsTr("IMEI"), text: about.imei || "" },
+                { label: qsTr("Serial number"), text: about.serial || "" },
                 { label: qsTr("Total disk space"), text: qsTr("%L1 GB").arg(Math.round(about.totalDiskSpace() / 1e7)/100) },
                 { label: qsTr("Available disk space"), text: qsTr("%L1 GB (%L2 %)").
                     arg(Math.round(about.availableDiskSpace() / 1e7)/100).
@@ -106,9 +119,9 @@ Flickable {
                     arg(info.loads[2].toFixed(2))
                 },
                 { label: qsTr("Total memory"), text: qsTr("%L1 MB").arg(Math.round(info.totalRam * info.memUnit / 1e6)) },
-                { label: qsTr("Free memory"), text: qsTr("%L1 MB (%L2 %)").
+                { label: qsTr("Free memory"), text: info.totalRam > 0 ? qsTr("%L1 MB (%L2 %)").
                     arg(Math.round(info.freeRam * info.memUnit / 1e6)).
-                    arg((100.0 * info.freeRam / info.totalRam).toFixed(0))
+                    arg((100.0 * info.freeRam / info.totalRam).toFixed(0)) : ""
                 }
             ]
             delegate: Column {
@@ -119,14 +132,24 @@ Flickable {
                     height: parent.width*0.05
                     width: height
                 }
-                Label {
+                AdaptiveLabel {
+                    width: parent.width * 0.86
                     text: modelData.label
                     font.bold: true
                     anchors.horizontalCenter: parent.horizontalCenter
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                    font.pixelSize: UiScale.textPx(Dims.l(4.2))
+                    font.family: Theme.fontFamily
                 }
-                Label {
+                AdaptiveLabel {
+                    width: parent.width * 0.86
                     text: modelData.text
                     anchors.horizontalCenter: parent.horizontalCenter
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                    font.pixelSize: UiScale.textPx(Dims.l(4))
+                    font.family: Theme.fontFamily
                 }
             }
         }

@@ -34,6 +34,8 @@
 import QtQuick 2.9
 import QtGraphicalEffects 1.0
 import org.asteroid.controls 1.0
+import org.bolide.ui 1.0
+import "qrc:/qml/desktop.js" as Desktop
 
 Item {
     property alias currentIndex: appsListView.currentIndex
@@ -77,11 +79,14 @@ Item {
         delegate: MouseArea {
             id: launcherItem
 
-            width: appsListView.width > appsListView.height ? appsListView.height : appsListView.width
-            height: width
+            width: Math.max(
+                appsListView.width > appsListView.height
+                    ? appsListView.height : appsListView.width,
+                UiScale.controlPx(44))
+            height: Math.max(width, UiScale.controlPx(44))
             enabled: !appsListView.dragging
 
-            onClicked: model.object.launchApplication()
+            onClicked: Desktop.launchApplication(model.object)
 
             DropShadow {
                 anchors.fill: circleWrapper
@@ -135,13 +140,16 @@ Item {
                     topMargin: parent.height * 0.024
                     horizontalCenter: parent.horizontalCenter
                 }
-                width: parent.width * 0.5
+                width: parent.width * 0.62
                 horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.WrapAtWordBoundaryOrAnywhere
                 color: launcherItem.pressed | fakePressed ? "#333" : "#666"
                 font {
-                    pixelSize: ((appsListView.width > appsListView.height ?
-                                    appsListView.height :
-                                    appsListView.width) / Dims.l(100)) * Dims.l(5)
+                    pixelSize: UiScale.textPx(
+                        ((appsListView.width > appsListView.height ?
+                              appsListView.height :
+                              appsListView.width) / Dims.l(100)) * Dims.l(5))
+                    family: UiScale.fontFamily || "Roboto Condensed"
                     styleName: "SemiBold"
                 }
             }

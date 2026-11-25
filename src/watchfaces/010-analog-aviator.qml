@@ -22,7 +22,7 @@ import QtQuick.Shapes 1.0
 import QtGraphicalEffects 1.0
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
-import Nemo.Mce 1.0
+import org.bolide.ui 1.0
 
 Item {
     anchors.fill: parent
@@ -31,9 +31,7 @@ Item {
     property string userColor: ""
     property string imgPath: "../watchfaces-img/analog-aviator-"
 
-    MceBatteryLevel {
-        id: batteryChargePercentage
-    }
+    QtObject { id: batteryChargePercentage; property bool known: powerdDisplay.batteryKnown; property int percent: powerdDisplay.batteryLevel; property string displayText: known && powerdDisplay.batteryLevel >= 0 ? powerdDisplay.batteryLevel + "%" : "--" }
 
     Item {
         id: root
@@ -56,7 +54,7 @@ Item {
                 smooth: true
                 textureSize: Qt.size(nightstandMode.width * 2, nightstandMode.height * 2)
             }
-            visible: nightstandMode.active
+            visible: nightstandMode.active && batteryChargePercentage.known
 
             Repeater {
                 id: segmentedArc
@@ -149,8 +147,8 @@ Item {
                 }
                 visible: !displayAmbient
                 font {
-                    pixelSize: parent.height * 0.048
-                    family: "Raleway"
+                    pixelSize: UiScale.textPx(parent.height * 0.048)
+                    family: UiScale.fontFamily || "Raleway"
                 }
                 color: "#bbffffff"
                 horizontalAlignment: Text.AlignHCenter
@@ -174,8 +172,8 @@ Item {
                 }
                 visible: !displayAmbient
                 font {
-                    pixelSize: parent.height * 0.052
-                    family: "Raleway"
+                    pixelSize: UiScale.textPx(parent.height * 0.052)
+                    family: UiScale.fontFamily || "Raleway"
                 }
                 color: "#bbffffff"
                 horizontalAlignment: Text.AlignHCenter
@@ -202,8 +200,8 @@ Item {
                     horizontalCenterOffset: parent.width/3.8
                 }
                 font {
-                    pixelSize: parent.height * 0.065
-                    family: "PTSans"
+                    pixelSize: UiScale.textPx(parent.height * 0.065)
+                    family: UiScale.fontFamily || "PTSans"
                     styleName: "Regular"
                 }
                 color: "white"
@@ -228,8 +226,8 @@ Item {
                     horizontalCenterOffset: -parent.width / 3.8
                 }
                 font {
-                    pixelSize: parent.height*0.065
-                    family: "PTSans"
+                    pixelSize: UiScale.textPx(parent.height * 0.065)
+                    family: UiScale.fontFamily || "PTSans"
                     styleName: "Regular"
                 }
                 color: "white"
@@ -285,8 +283,8 @@ Item {
                     property real centerY: parent.height / 2 - height / 2.0
 
                     font {
-                        pixelSize: parent.height * 0.21
-                        family: "Signika"
+                        pixelSize: UiScale.textPx(parent.height * 0.21)
+                        family: UiScale.fontFamily || "Signika"
                     }
                     x: centerX+Math.cos(rotM * 2 * Math.PI) * parent.width * 0.35
                     y: centerY+Math.sin(rotM * 2 * Math.PI) * parent.width * 0.35

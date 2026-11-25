@@ -12,6 +12,7 @@
 pragma Singleton
 
 import QtQuick 2.12
+import org.bolide.ui 1.0
 
 QtObject {
     id: theme
@@ -28,7 +29,8 @@ QtObject {
     // ================================================================
     // STATIC: FONTS (same across all themes)
     // ================================================================
-    readonly property string fontFamily: "Roboto Condensed"
+    readonly property string fontFamily:
+        UiScale.fontFamily || "Roboto Condensed"
     readonly property real letterSpacing: -0.5
 
     // H1: Large display numbers (battery %, big stats)
@@ -132,7 +134,6 @@ QtObject {
     property string graphNowLine: "rgba(0,220,255,0.70)"
     property string graphNowText: "rgba(0,220,255,0.90)"
     property string graphDayLabel: "rgba(255,255,255,0.75)"
-    property string graphPrediction: "#F44336"
 
     // --- Graded intensity colors ---
     // Use these when a value maps to a low→medium→high scale,
@@ -199,7 +200,6 @@ QtObject {
             "graphNowLine": "rgba(255,255,255,0.70)",
             "graphNowText": "rgba(255,255,255,0.90)",
             "graphDayLabel": "rgba(255,255,255,0.75)",
-            "graphPrediction": "#FF4444",
             "gradeLow": "#00E676",
             "gradeMid": "#FFEA00",
             "gradeHigh": "#FF1744",
@@ -255,7 +255,6 @@ QtObject {
             "graphNowLine": "rgba(0,220,255,0.70)",
             "graphNowText": "rgba(0,220,255,0.90)",
             "graphDayLabel": "rgba(255,255,255,0.75)",
-            "graphPrediction": "#F44336",
             "gradeLow": "#00E676",
             "gradeMid": "#FFEA00",
             "gradeHigh": "#FF1744",
@@ -311,7 +310,6 @@ QtObject {
             "graphNowLine": "rgba(255,180,60,0.70)",
             "graphNowText": "rgba(255,180,60,0.90)",
             "graphDayLabel": "rgba(255,243,224,0.75)",
-            "graphPrediction": "#FF5722",
             "gradeLow": "#00E676",
             "gradeMid": "#FFEA00",
             "gradeHigh": "#FF1744",
@@ -367,7 +365,6 @@ QtObject {
             "graphNowLine": "rgba(255,255,255,0.70)",
             "graphNowText": "rgba(255,255,255,0.90)",
             "graphDayLabel": "rgba(224,247,250,0.75)",
-            "graphPrediction": "#FF5252",
             "gradeLow": "#00E676",
             "gradeMid": "#FFEA00",
             "gradeHigh": "#FF1744",

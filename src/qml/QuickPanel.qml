@@ -35,9 +35,9 @@ import QtMultimedia 5.8
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
 import org.bolide.launcher 1.0
+import org.bolide.ui 1.0
 import org.nemomobile.systemsettings 1.0
 import Nemo.Configuration 1.0
-import Nemo.Mce 1.0
 import Nemo.DBus 2.0
 import Nemo.Ngf 1.0
 import Connman 0.2
@@ -47,14 +47,41 @@ Item {
     id: rootitem
     width: parent.width
     height: parent.height
+    LayoutMirroring.enabled:
+        Qt.application.layoutDirection === Qt.RightToLeft
 
     property bool forbidLeft: true
     property bool forbidRight: true
-    property int toggleSize: Dims.l(28)
+    readonly property real panelSafeInset:
+        DeviceSpecs.hasRoundScreen
+        ? Math.max(Dims.w(7), width * 0.085)
+        : Dims.w(3)
+    readonly property real cellSpacing:
+        Math.max(Dims.l(2), 6)
+    readonly property real preferredToggleSize:
+        Math.max(Dims.l(26), UiScale.controlPx(44))
+    readonly property int columns:
+        Math.max(
+            1,
+            Math.min(
+                3,
+                Math.floor(
+                    (width - 2 * panelSafeInset + cellSpacing)
+                    / (preferredToggleSize + cellSpacing))))
+    readonly property real toggleSize:
+        Math.max(
+            UiScale.controlPx(44),
+            Math.min(
+                preferredToggleSize,
+                (width - 2 * panelSafeInset
+                 - cellSpacing * (columns - 1))
+                / columns))
+    readonly property real batterySectionHeight:
+        Math.max(
+            Dims.l(25),
+            UiScale.textPx(Dims.l(9)) + Dims.l(16))
 
-    MceBatteryLevel { id: batteryChargePercentage }
-    MceBatteryState { id: batteryChargeState }
-    MceChargerType { id: mceChargerType }
+    QtObject { id: batteryChargePercentage; property bool known: powerdDisplay.batteryKnown; property int percent: powerdDisplay.batteryLevel; property string displayText: known && powerdDisplay.batteryLevel >= 0 ? powerdDisplay.batteryLevel + "%" : "--" }
 
     readonly property int volume: volumeControl ? (volumeControl.maximumVolume ? Math.round((volumeControl.volume / volumeControl.maximumVolume) * 100) : 0) :0
 
@@ -62,7 +89,8 @@ Item {
         volumeControl.volume = Math.round((volume / 100) * volumeControl.maximumVolume);
     }
 
-    readonly property bool isCharging: mceChargerType.type != MceChargerType.None
+    readonly property bool isCharging:
+        powerdDisplay.chargingVisualActive
 
     AppLauncher { id: appLauncher }
 
@@ -73,15 +101,15 @@ Item {
     }
 
     ConfigurationValue {
-        id: preCinemaAodState
-        key: "/desktop/bolide/quickpanel/pre-cinema-aod-state"
-        defaultValue: true
+        id: fixedToggles
+        key: "/desktop/bolide/quickpanel/fixed"
+        defaultValue: ["lockButton", "settingsButton"]
     }
 
     ConfigurationValue {
         id: sliderToggles
         key: "/desktop/bolide/quickpanel/slider"
-        defaultValue: ["lockButton", "settingsButton", "brightnessToggle", "bluetoothToggle", "hapticsToggle", "wifiToggle", "soundToggle", "cinemaToggle", "aodToggle", "powerOffToggle", "rebootToggle", "musicButton", "flashlightButton"]
+        defaultValue: ["lockButton", "settingsButton", "brightnessToggle", "bluetoothToggle", "hapticsToggle", "wifiToggle", "soundToggle", "airplaneModeToggle", "powerOffToggle", "rebootToggle", "musicButton", "flashlightButton"]
     }
 
     ConfigurationValue {
@@ -95,13 +123,33 @@ Item {
             "hapticsToggle": true,
             "wifiToggle": true,
             "soundToggle": true,
-            "cinemaToggle": true,
-            "aodToggle": true,
             "powerOffToggle": true,
             "rebootToggle": true,
             "musicButton": false,
-            "flashlightButton": false
+            "flashlightButton": false,
+            "airplaneModeToggle": true
         }
+    }
+
+    readonly property var defaultToggleEnabled: {
+        "lockButton": true,
+        "settingsButton": true,
+        "brightnessToggle": true,
+        "bluetoothToggle": true,
+        "hapticsToggle": true,
+        "wifiToggle": true,
+        "soundToggle": true,
+        "airplaneModeToggle": true,
+        "powerOffToggle": true,
+        "rebootToggle": true,
+        "musicButton": false,
+        "flashlightButton": false
+    }
+
+    function isToggleEnabled(toggleId) {
+        if (toggleEnabled.value && toggleEnabled.value[toggleId] !== undefined)
+            return toggleEnabled.value[toggleId] === true
+        return defaultToggleEnabled[toggleId] === true
     }
 
     ConfigurationValue {
@@ -113,14 +161,6 @@ Item {
             "batteryColored": false,
             "particleDesign": "diamonds"
         }
-    }
-
-    DBusInterface {
-        id: mce_dbus
-        service: "com.nokia.mce"
-        path: "/com/nokia/mce/request"
-        iface: "com.nokia.mce.request"
-        bus: DBus.SystemBus
     }
 
     DBusInterface {
@@ -146,14 +186,32 @@ Item {
         path: "/net/connman/technology/wifi"
     }
 
-    // States removed — single vertical scrollable grid replaces fixed/sliding layout
+    NetworkManager { id: networkManager }
+
+    // All actions share one adaptive, horizontally paged grid.
 
     // All toggles in a single ordered list
     readonly property var allToggleIds: {
         var ids = []
-        var s = sliderToggles.value
-        for (var i = 0; i < s.length; i++)
-            if (toggleEnabled.value[s[i]]) ids.push(s[i])
+        var seen = {}
+        function append(toggleId) {
+            if (!toggleId || seen[toggleId])
+                return
+            seen[toggleId] = true
+            ids.push(toggleId)
+        }
+
+        append("lockButton")
+        append("settingsButton")
+        var fixed = fixedToggles.value || []
+        for (var i = 0; i < fixed.length; i++)
+            append(fixed[i])
+
+        var slider = sliderToggles.value || []
+        for (var j = 0; j < slider.length; j++) {
+            if (isToggleEnabled(slider[j]))
+                append(slider[j])
+        }
         return ids
     }
 
@@ -164,8 +222,7 @@ Item {
             "brightnessToggle": brightnessToggleComponent,
             "bluetoothToggle": bluetoothToggleComponent,
             "hapticsToggle": hapticsToggleComponent,
-            "cinemaToggle": cinemaToggleComponent,
-            "aodToggle": aodToggleComponent,
+            "airplaneModeToggle": airplaneModeToggleComponent,
             "powerOffToggle": powerOffToggleComponent,
             "rebootToggle": rebootToggleComponent,
             "musicButton": musicButtonComponent,
@@ -191,12 +248,17 @@ Item {
         return comps
     }
 
-    // 3 columns × 2 rows = 6 per page, horizontal paging
-    readonly property int columns: 3
-    readonly property int rows: 2
+    readonly property int rows:
+        Math.max(
+            1,
+            Math.min(
+                2,
+                Math.floor(
+                    (height - batterySectionHeight
+                     - Dims.l(12) + cellSpacing)
+                    / (toggleSize + cellSpacing))))
     readonly property int itemsPerPage: columns * rows
     readonly property int pageCount: Math.ceil(allToggleComponents.length / itemsPerPage)
-    readonly property real cellSpacing: Dims.l(3)
 
     Connections {
         target: grid
@@ -215,10 +277,12 @@ Item {
             left: parent.left
             right: parent.right
         }
-        height: Dims.l(28)
+        height: rootitem.batterySectionHeight
 
             ValueMeter {
                 id: valueMeter
+                visible: valueMeter.state !== ""
+                    || batteryChargePercentage.known
                 width: toggleSize * 1.8
                 height: Dims.l(8)
                 valueLowerBound: 0
@@ -251,10 +315,14 @@ Item {
                 }
 
                 isIncreasing: valueMeter.state == "" ? isCharging : false
-                enableAnimations: options.value.batteryAnimation && valueMeter.state == ""
+                enableAnimations: batteryChargePercentage.known
+                    && options.value.batteryAnimation
+                    && valueMeter.state == ""
                 particleDesign: options.value.particleDesign
 
                 fillColor: {
+                    if (!batteryChargePercentage.known)
+                        return Qt.rgba(1, 1, 1, 0.15)
                     if (!options.value.batteryColored) return Qt.rgba(1, 1, 1, 0.3)
                     if (!valueMeter.state == "") return "#4CA6005F"
 
@@ -336,12 +404,12 @@ Item {
                 }
 
                 font {
-                    pixelSize: Dims.l(9)
-                    family: "Noto Sans"
+                    pixelSize: UiScale.textPx(Dims.l(9))
+                    family: UiScale.fontFamily || "Noto Sans"
                     styleName: "Condensed Medium"
                 }
 
-                text: batteryChargePercentage.percent + "%"
+                text: batteryChargePercentage.displayText
             }
         }
 
@@ -352,13 +420,17 @@ Item {
             top: batterySection.bottom
             left: parent.left
             right: parent.right
+            leftMargin: rootitem.panelSafeInset
+            rightMargin: rootitem.panelSafeInset
         }
-        height: toggleSize * rows + cellSpacing
+        height:
+            toggleSize * rows
+            + cellSpacing * Math.max(0, rows - 1)
         orientation: ListView.Horizontal
         snapMode: ListView.SnapOneItem
         clip: true
         interactive: true
-        pressDelay: 200
+        pressDelay: 120
         boundsBehavior: Flickable.StopAtBounds
         highlightRangeMode: ListView.StrictlyEnforceRange
 
@@ -379,6 +451,9 @@ Item {
                 spacing: cellSpacing
                 anchors.centerIn: parent
                 width: toggleSize * rootitem.columns + cellSpacing * (rootitem.columns - 1)
+                height:
+                    toggleSize * rootitem.rows
+                    + cellSpacing * (rootitem.rows - 1)
 
                 Repeater {
                     model: modelData
@@ -482,6 +557,20 @@ Item {
                 interval: 125
                 repeat: false
                 onTriggered: feedback.play()
+            }
+        }
+    }
+
+    Component {
+        id: airplaneModeToggleComponent
+        QuickPanelToggle {
+            icon: "ios-plane-outline"
+            checkable: true
+            checked: networkManager.offlineMode
+            enabled: networkManager.available
+
+            onClicked: {
+                networkManager.offlineMode = !checked
             }
         }
     }
@@ -603,48 +692,12 @@ Item {
     }
 
     Component {
-        id: cinemaToggleComponent
-        QuickPanelToggle {
-            id: cinemaToggle
-            icon: "ios-film-outline"
-
-            property bool isMuted: DeviceSpecs.hasSpeaker ? preMuteLevel.value > 0 : true
-            property bool actualState: isMuted && !alwaysOnDisplay.value;
-
-            checkable: true
-
-            checked: actualState
-            onClicked: {
-                if(checked) {
-                    // Store pre-cinema states
-                    preCinemaAodState.value = alwaysOnDisplay.value;
-                    // Mute sound if available
-                    if (DeviceSpecs.hasSpeaker && !isMuted) {
-                        preMuteLevel.value = volume;
-                        setVolume(0);
-                    }
-                    alwaysOnDisplay.value = false;
-                    displaySettings.lowPowerModeEnabled = false;
-                } else {
-                    // Restore pre-cinema states
-                    alwaysOnDisplay.value = preCinemaAodState.value;
-                    displaySettings.lowPowerModeEnabled = alwaysOnDisplay.value;
-                    // Restore sound
-                    if (DeviceSpecs.hasSpeaker && isMuted) {
-                        setVolume(preMuteLevel.value);
-                        preMuteLevel.value = 0;
-                    }
-                }
-            }
-        }
-    }
-
-    Component {
         id: lockButtonComponent
         QuickPanelToggle {
             id: lockedToggle
             icon: "ios-unlock"
-            onClicked: mce_dbus.call("req_display_state_lpm", undefined)
+            enabled: powerdDisplay.serviceAvailable
+            onClicked: powerdDisplay.requestDisplayOff()
         }
     }
 
@@ -656,8 +709,11 @@ Item {
                 var t = Date.now()
                 console.warn("[SHELL] Settings button clicked at " + t)
                 if (Desktop.showSettings) {
+                    if (Desktop.requestInteractionBoost)
+                        Desktop.requestInteractionBoost()
                     Desktop.showSettings()
-                    console.warn("[SHELL] Settings shown in " + (Date.now() - t) + "ms (in-process)")
+                    console.warn("[SHELL] Settings request forwarded in "
+                                 + (Date.now() - t) + "ms")
                 } else {
                     // Fallback to external launch if showSettings not wired
                     console.warn("[SHELL] showSettings not available, falling back to invoker")
@@ -681,20 +737,6 @@ Item {
         QuickPanelToggle {
             icon: "ios-bulb-outline"
             onClicked: appLauncher.launchApp("asteroid-flashlight")
-        }
-    }
-
-    Component {
-        id: aodToggleComponent
-        QuickPanelToggle {
-            icon: alwaysOnDisplay.value ? "ios-watch-aod-on" : "ios-watch-aod-off"
-            checkable: true
-            checked: alwaysOnDisplay.value
-
-            onClicked: {
-                alwaysOnDisplay.value = !checked;
-                displaySettings.lowPowerModeEnabled = alwaysOnDisplay.value;
-            }
         }
     }
 

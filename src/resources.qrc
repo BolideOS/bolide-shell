@@ -50,20 +50,28 @@
         <file alias="settings/NightstandWatchfacePage.qml">qml/settings/NightstandWatchfacePage.qml</file>
         <file alias="settings/UnitsPage.qml">qml/settings/UnitsPage.qml</file>
         <file alias="settings/QuickPanelPage.qml">qml/settings/QuickPanelPage.qml</file>
+        <file alias="settings/WorkoutsPage.qml">qml/settings/WorkoutsPage.qml</file>
         <file alias="settings/WallpaperPage.qml">qml/settings/WallpaperPage.qml</file>
         <file alias="settings/WatchfacePage.qml">qml/settings/WatchfacePage.qml</file>
+        <file alias="settings/WatchfaceChooser.qml">qml/settings/WatchfaceChooser.qml</file>
         <file alias="settings/WatchfaceSelector.qml">qml/settings/WatchfaceSelector.qml</file>
         <file alias="settings/LauncherPage.qml">qml/settings/LauncherPage.qml</file>
         <file alias="settings/USBPage.qml">qml/settings/USBPage.qml</file>
         <file alias="settings/PowerPage.qml">qml/settings/PowerPage.qml</file>
         <file alias="settings/AboutPage.qml">qml/settings/AboutPage.qml</file>
         <file alias="settings/PowerManagerPage.qml">qml/settings/PowerManagerPage.qml</file>
+        <file alias="settings/HealthPage.qml">qml/settings/HealthPage.qml</file>
+        <file alias="settings/BatteryUi.js">qml/settings/BatteryUi.js</file>
         <file alias="settings/ProfileSelectorPage.qml">qml/settings/ProfileSelectorPage.qml</file>
         <file alias="settings/ProfileListPage.qml">qml/settings/ProfileListPage.qml</file>
         <file alias="settings/ProfileEditPage.qml">qml/settings/ProfileEditPage.qml</file>
         <file alias="settings/AutomationEditPage.qml">qml/settings/AutomationEditPage.qml</file>
         <file alias="settings/FillBarRow.qml">qml/settings/FillBarRow.qml</file>
         <file alias="settings/CompactListItem.qml">qml/settings/CompactListItem.qml</file>
+        <file alias="settings/AdaptiveLabel.qml">qml/settings/AdaptiveLabel.qml</file>
+        <file alias="settings/AdaptiveLabeledSwitch.qml">qml/settings/AdaptiveLabeledSwitch.qml</file>
+        <file alias="settings/AdaptiveActionButton.qml">qml/settings/AdaptiveActionButton.qml</file>
+        <file alias="settings/AdaptiveOptionCycler.qml">qml/settings/AdaptiveOptionCycler.qml</file>
         <file alias="settings/SnapListView.qml">qml/settings/SnapListView.qml</file>
         <file alias="settings/BatteryHistoryGraph.qml">qml/settings/BatteryHistoryGraph.qml</file>
         <file alias="settings/PageTitle.qml">qml/settings/PageTitle.qml</file>
@@ -71,5 +79,6 @@
 
         <!-- Settings wrapper -->
         <file alias="SettingsPanel.qml">qml/SettingsPanel.qml</file>
+        <file alias="GlanceSummaryRow.qml">qml/GlanceSummaryRow.qml</file>
     </qresource>
 </RCC>

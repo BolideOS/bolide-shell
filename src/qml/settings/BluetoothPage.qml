@@ -19,24 +19,60 @@
 import QtQuick 2.9
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
+import org.bolide.theme 1.0
+import org.bolide.ui 1.0
 
 Item {
+    id: root
     BluetoothStatus { id: btStatus }
 
-    StatusPage {
-        //% "Bluetooth on"
-        property string bluetoothOnStr: qsTr("Bluetooth On")
-        //% "Bluetooth off"
-        property string bluetoothOffStr: qsTr("Bluetooth Off")
-        //% "Connected"
-        property string connectedStr: qsTr("Connected")
-        //% "Not connected"
-        property string notConnectedStr: qsTr("Disconnected")
-        text: "<h3>" + (btStatus.powered ? bluetoothOnStr : bluetoothOffStr) + "</h3>\n" + (btStatus.connected ? connectedStr : notConnectedStr)
-        icon: btStatus.powered ? "ios-bluetooth-outline" : "ios-bluetooth-off-outline"
-        clickable: true
+    MouseArea {
+        anchors.fill: parent
         onClicked: btStatus.powered = !btStatus.powered
-        activeBackground: btStatus.powered
+    }
+
+    Column {
+        anchors {
+            horizontalCenter: parent.horizontalCenter
+            verticalCenter: parent.verticalCenter
+        }
+        width: parent.width * 0.84
+        spacing: Dims.h(4)
+
+        Icon {
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: UiScale.controlPx(72)
+            height: width
+            name: btStatus.powered
+                ? "ios-bluetooth-outline"
+                : "ios-bluetooth-off-outline"
+            color: btStatus.powered
+                ? Theme.iconActive : Theme.iconInactive
+        }
+
+        AdaptiveLabel {
+            width: parent.width
+            text: btStatus.powered
+                ? qsTr("Bluetooth On")
+                : qsTr("Bluetooth Off")
+            color: Theme.textPrimary
+            font.pixelSize: UiScale.textPx(Dims.l(7))
+            font.family: Theme.fontFamily
+            horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.WordWrap
+        }
+
+        AdaptiveLabel {
+            width: parent.width
+            text: btStatus.connected
+                ? qsTr("Connected")
+                : qsTr("Disconnected")
+            color: Theme.textSecondary
+            font.pixelSize: UiScale.textPx(Dims.l(5))
+            font.family: Theme.fontFamily
+            horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.WordWrap
+        }
     }
 }
 

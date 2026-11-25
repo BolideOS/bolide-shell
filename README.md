@@ -14,3 +14,237 @@ AsteroidOS uses a highly compartmentalized architecture where the main launcher,
 ## Development
 
 Please refer to `DEVELOPMENT.md` for information on building the system and troubleshooting common UI rendering and development issues.
+
+## Adaptive UI and accessibility
+
+Settings > Display exposes independent Standard/Large/Extra Large text and
+control sizes plus an installed-font selector with a System Default choice.
+The values are persisted and applied immediately by the shared
+`org.bolide.ui 1.0` `UiScale` singleton at
+`/org/bolideos/settings/text-size`, `/control-size`, and `/font-family`.
+Text uses a 1.0/1.25/1.5 scale. Interactive targets use 44/52/60 px minimums
+unless their normal content requires more room.
+
+Settings menu rows, titles, labels, switches, selectors, action buttons,
+editors, selectors, launcher layouts, watchfaces, glances, notifications, and
+Quick Panel controls consume the shared scale contract. Long and localized
+text wraps, variable-height rows retain snapping and hit testing, scroll areas
+include their final action, and missing/failed QML or service data renders a
+recoverable state instead of a blank page. The adaptive conversion does not
+change the display wake/lifecycle path or the 770 ms physical wake ceiling.
+The wallpaper recovery prompt scrolls when the enlarged text and actions
+exceed the viewport. The watch-face picker clips previews to its scroll area,
+and glance values wrap or stack instead of truncating when space is limited.
+The home grid handles long presses only on the watch face; glance cards
+handle their own long press to open pin and reorder controls.
+Battery history scrolls below the measured header. The battery, health,
+Nightstand, and profile and automation editors size their vertical scroll
+content from the viewport so it stays visible after reopening.
+
+## Battery and health settings
+
+The shell's Health page is a client of `bolide-powerd`; it does not own a
+sensor daemon or a workout. Health tracking, the dedicated hardware step
+counter, 10-minute HR burst mode, optional low/medium/high HR modes, retention,
+and applied/fault diagnostics are read and written through
+`org.bolideos.powerd.ProfileManager`. HRV and SpO2 are shown as unsupported on
+Beluga and are serialized as disabled.
+
+The settings menu root is asynchronously compiled while the resident shell is
+still display-off after boot. Display-off destroys the instantiated root after
+popping detail pages, but keeps its compiled Loader source ready for the next
+tap; a fresh runtime that starts display-on defers compilation until after the
+770 ms physical wake ceiling. Every detail page is compiled on demand with
+`Qt.createComponent`, so no detail page remains alive across a blank. The
+Health page takes an explicit snapshot on
+navigation/refresh without polling while the display is off. Workout/Hike state
+comes from `GetCurrentState`; closing the shell or fitness UI is not a request
+to stop a daemon-owned workout.
+
+Holding the visible center watch face opens the same WatchfacePage/Selector used
+by Settings. A normal tap or grid drag remains a tap/swipe, and the chooser is
+not instantiated while unused or in ambient/nightstand mode. Choosing a preview
+commits `/desktop/bolide/watchface` and returns to Home; Cancel, back, display
+blank, ambient and nightstand transitions restore the opening source.
+
+Profiles are not filtered by a shell-side list. Every profile returned by
+`GetProfiles`, including an installed `week` profile, is available in the
+profile selector. A selection is shown as active only after
+`SetActiveProfile` succeeds and a matching read-back or
+`ActiveProfileChanged` confirms the requested ID. A successful write with
+failed read-back remains explicitly unconfirmed; it does not restore the old
+highlight. If read-back reports a different valid active profile, that profile
+is shown.
+The power page summarizes reported profile policy (AOD, radios, GNSS, audio,
+raw sensors, steps, and HR) and does not infer runtime, fabricate emulator
+telemetry, or draw a battery-life projection. AOD, ambient-light and tilt are
+profile managed instead of independently writing MCE state. Quick-panel AOD
+and cinema toggles are absent. Nightstand uses a verified `UpdateProfile`
+transaction for a temporary docked-only AOD override. It records the selected
+profile and previous AOD value, restores both on undock/profile exit, and
+recovers an interrupted override at shell startup. A rejected apply unchecks
+the override marker but preserves the user's Nightstand intent; a failed
+read-back or restore remains explicitly faulted/pending with the real profile
+state shown.
+
+### D-Bus contract assumptions
+
+The UI expects these methods on service `org.bolideos.powerd`, object
+`/org/bolideos/powerd`, interface `org.bolideos.powerd.ProfileManager`:
+
+- `GetHealthSettings` and `SetHealthSettings(QString) -> bool`. The settings
+  object uses `enabled`, metric objects with `enabled`, `minimum_mode`, and
+  `sampling_mode`, plus `retention_days`. The canonical 10-minute mode is
+  `sampling_mode: "ten_minute_burst"` with `cadence_seconds: 600`.
+- `GetCurrentState` for the active profile, workout state, and battery
+  `hardware_revision`/`capacity_source` provenance.
+- `GetSensorDiagnostics` for backend readiness, leases, applied intervals,
+  retained audit reasons, and last accepted HR/step source timestamps.
+- `GetProfiles`, `GetActiveProfile`, `GetProfile`, and
+  `SetActiveProfile(QString) -> bool` for dynamic profile discovery and
+  activation.
+- `GetBatteryHistory(int hours) -> QString` for persisted daemon observations.
+  The shell displays loading, empty, and error states separately and validates
+  every returned entry. Older entries without `charger_connected` remain
+  readable; the shell does not synthesize that field or any missing samples.
+- `GetBatteryPrediction() -> QString` for the daemon's current estimate.
+  Unavailable discharge values (`hours_remaining: -1`,
+  `drain_rate_per_hour: 0`) and charging estimates
+  (`charging: true`, `hours_to_full: -1`) are labeled unavailable rather than
+  converted into a shell-side projection.
+- `UpdateProfile(QString) -> bool` for Nightstand's temporary active-profile
+  AOD transaction. Shell-side markers preserve the previous AOD value for
+  restoration and startup recovery. Apply/restore failures preserve the
+  Nightstand intent and marker and retry only on profile/service changes,
+  display wake, or an explicit UI retry.
+
+Missing, malformed, or failed replies are displayed as unavailable/fault
+states. They are never converted into simulated readings. SensorFW readiness
+means the SensorFW backend is both selected and reported ready; a Sysfs backend
+is labeled as such rather than called SensorFW.
+
+### Powerd display/MCE adapter
+
+Production shell code does not call `com.nokia.mce` and no longer links or
+generates the old MCE QML/D-Bus proxy. `PowerdDisplayAdapter` is the sole shell
+entry point for battery/charger/display state, tap policy, blank policy,
+display-on/off requests, and bounded input leases. Its D-Bus transport
+asynchronously owns the powerd service and binds only an advertised
+`org.bolideos.powerd` display contract; missing/incomplete introspection remains
+unknown/fault and is never replaced by an MCE fallback.
+
+The finalized display XML contract consumed by the transport is:
+
+- `GetDisplayState() -> s`
+- `SetDisplayPolicy(s policyJson) -> s resultJson`
+- `RequestDisplayState(b on) -> s resultJson`
+- `AcquireDisplayInputLease(s purpose, i ttlMs) -> s resultJson`
+- `RenewDisplayInputLease(s leaseId, i ttlMs) -> s resultJson`
+- `ReleaseDisplayInputLease(s leaseId) -> s resultJson`
+- `DisplayStateChanged(s stateJson)`
+
+The C++ suite parses the actual sibling
+`../bolide-powerd/src/org.bolideos.powerd.xml` at test time. It must bind the
+interface that owns these methods/signals; `DisplayManager` and
+`ProfileManager` spellings are not assumed by the shell.
+
+The state payload must contain an integer `generation` and a `state_status` in
+`applied`, `transitioning`, `unknown`, or `fault`. Applied display state
+requires a valid display enum and boolean policy/display values plus a
+nonempty blank policy. Battery telemetry is integer 0-100/-1 and boolean
+charging/connected values validated independently. `fault` and `touch_diagnostics`
+remain explicit; an older or same-generation applied reply cannot clear a
+reported fault. Lease replacement is serialized through verified release before
+reacquire, and a service loss immediately makes the old lease inactive while
+preserving the requested purpose for a verified-state-triggered reacquire.
+
+Battery/charger telemetry has independent `telemetryKnown` and
+`telemetryGeneration` validity. Valid battery level, charging and charger
+fields remain usable while display state is `transitioning` or `fault`, so a
+display-policy transition does not disable Nightstand's docked state. A service
+owner loss clears display and telemetry generations, cached values and lease
+truth before the next powerd owner is introspected.
+
+Nightstand continues to use profile `UpdateProfile` for its scoped AOD
+preference; it does not use the adapter's transient display policy API.
+
+The monolithic shell keeps `hwcomposer` for its own platform initialization,
+then switches the process environment used by later `invoker` children to
+Wayland. Launcher-model apps and direct quick-panel app actions therefore
+create Wayland client surfaces in the shell compositor instead of trying to
+claim the hwcomposer device.
+
+The quick panel reads both its legacy fixed-control list and its saved slider
+order. Lock and Settings remain fixed even when an older persisted enabled map
+contains `settingsButton: false`; unsupported stale IDs are omitted, missing
+enabled defaults are filled without overwriting explicit user choices, and the
+airplane control is backed by Connman's `NetworkManager.offlineMode`. The
+default glance launcher receives the package's `GlanceRegistry` as a QML
+context object, with null guards so a missing registry or model item can only
+degrade a card rather than break scrolling. The glance list owns scrolling
+until it reaches the beginning; a swipe back from there returns to the watch
+face. A Fitness glance opens its full route in the embedded Fitness view,
+not an enlarged summary card. Back closes the detail over the same list and
+keeps its scroll position. Workouts opened inside Settings returns to
+Settings instead.
+
+Only an explicit `false` health write result restores the previous settings.
+After a successful/unknown write outcome, malformed or unavailable read-back
+keeps the intended controls disabled as pending. A valid authoritative snapshot
+always replaces the controls and clears the pending lock, even when it differs;
+the intended request remains available as an explicit retry action. Nonpreset
+retention values are retained and shown directly, with a 1-365 day custom editor
+rather than being mapped to a preset.
+
+Profile activation callbacks are generation-tagged. A valid late
+`ActiveProfileChanged` replaces the displayed ID and clears the pending lock;
+unknown confirmation exposes working verify and cancel actions rather than
+leaving the selector permanently disabled.
+
+### Focused UI tests
+
+Run the shell-only regressions without a device, build, or deploy:
+
+```bash
+QT_QPA_PLATFORM=offscreen qmltestrunner \
+  -input tests/tst_battery_ui.qml
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests \
+  -p 'test_*.py'
+cmake -S . -B /tmp/bolide-shell-tests -DBUILD_TESTS=ON -G Ninja
+cmake --build /tmp/bolide-shell-tests
+QT_QPA_PLATFORM=offscreen ctest \
+  --test-dir /tmp/bolide-shell-tests --output-on-failure
+```
+
+These cover 10-minute serialization, false-write rollback, successful-write
+read-back failures, profile read-back mismatches/signals, nonpreset retention,
+dynamic Week discovery, daemon-sourced diagnostics, display-off lazy unloading,
+removed inert quick controls, static profile ownership, and the absence of
+physical-device simulation or lifetime claims. Nightstand override mutation,
+read-back, and reversible profile state are covered as well.
+The host adaptive harness additionally instantiates the real Settings root and
+all 20 detail routes at 320x360, reopens them after back, loads nested profile
+and automation editors at Extra Large, exercises persisted text/control/font
+selection, and verifies wrapping/RTL geometry with unavailable service replies.
+Battery profile tests cover the Settings route, real history normalization,
+legacy charger-field compatibility, current-state telemetry, unavailable
+charging predictions, and daemon-value graph projections.
+The C++ adapter suite additionally covers late powerd, state validation, stale
+generation, explicit fault/transition status, ambiguous policy outcomes, exact
+display contract introspection, serialized lease replacement, late release,
+service loss/reappearance, rejected renewal, expiry, and no active lease after
+unverified service disappearance.
+
+### Remaining integration gates
+
+- `bolide-powerd` must actually install a valid `week` profile; the shell
+  intentionally does not synthesize one.
+- `SetActiveProfile` confirmation establishes the daemon's selected ID, not a
+  transactional hardware acknowledgement for every downstream controller.
+  Qualification still needs applied-state verification from powerd.
+- Beluga SensorFW/vendor-HAL support, dedicated step data, HR source timestamps,
+  lease expiry, and battery hardware/capacity discovery remain runtime
+  integration facts.
+- A measured baseline and the canonical 168-hour physical-watch qualification
+  are required before any battery-life improvement is claimed. This UI change
+  is not such evidence.

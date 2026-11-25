@@ -24,11 +24,13 @@ import Nemo.Configuration 1.0
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
 import org.bolide.theme 1.0
+import org.bolide.ui 1.0
 
 
 Item {
+    id: root
 
-    property string assetPath: "file:///usr/share/bolide-launcher/wallpapers/"
+    property string assetPath: "file:///usr/share/bolide-shell/wallpapers/"
 
     ConfigurationValue {
         id: wallpaperSource
@@ -47,8 +49,8 @@ Item {
     GridView {
         id: grid
 
-        cellWidth: Dims.w(50)
-        cellHeight: Dims.h(40)
+        cellWidth: width / 2
+        cellHeight: Math.max(Dims.h(36), UiScale.controlPx(88))
         anchors.fill: parent
         visible: folderModel.count > 0
 
@@ -62,8 +64,8 @@ Item {
                 while (i < folderModel.count){
                     var fileName = folderModel.get(i, "fileName")
                     var fileBaseName = folderModel.get(i, "fileBaseName")
-                    if(wallpaperSource.value === folderModel.folder + "/" + fileName |
-                       wallpaperSource.value === folderModel.folder + "/" + fileBaseName + ".qml") {
+                    if (wallpaperSource.value === folderModel.folder + "/" + fileName
+                            || wallpaperSource.value === folderModel.folder + "/" + fileBaseName + ".qml") {
                         grid.positionViewAtIndex(i, GridView.Center)
                     }
                     i = i + 1
@@ -92,12 +94,12 @@ Item {
                         anchors.fill: parent
                         anchors.margins: 1
                         fillMode: Image.PreserveAspectCrop
-                    // If a pre-scaled thumbnail file exists, use that.
-                    source: FileInfo.exists((assetPath + Dims.w(50) + "/" + fileName).slice(7)) ?
-                                assetPath + Dims.w(50) + "/" + fileName :
-                                // Else use the full resolution wallpaper with negative impact on performance, as failsafe.
-                                folderModel.folder + "/" + fileName
-                    asynchronous: true
+                        readonly property string scaledPreview:
+                            assetPath + Math.round(Dims.w(50))
+                            + "/" + fileName
+                        source: FileInfo.exists(scaledPreview)
+                            ? scaledPreview : folderModel.folder + "/" + fileName
+                        asynchronous: true
                     }
                 }
 
@@ -114,8 +116,11 @@ Item {
                 Rectangle {
                     id: highlightSelection
 
-                    property bool notSelected: wallpaperSource.value !== folderModel.folder + "/" + fileName &
-                                               wallpaperSource.value !== folderModel.folder + "/" + fileBaseName + ".qml"
+                    property bool notSelected:
+                        wallpaperSource.value
+                            !== folderModel.folder + "/" + fileName
+                        && wallpaperSource.value
+                            !== folderModel.folder + "/" + fileBaseName + ".qml"
 
                     anchors.fill: img
                     color: "#30000000"
@@ -136,8 +141,10 @@ Item {
                     }
                     height: width
                     width: parent.width * 0.3
-                    visible: wallpaperSource.value === folderModel.folder + "/" + fileName |
-                             wallpaperSource.value === folderModel.folder + "/" + fileBaseName + ".qml"
+                    visible: wallpaperSource.value
+                            === folderModel.folder + "/" + fileName
+                        || wallpaperSource.value
+                            === folderModel.folder + "/" + fileBaseName + ".qml"
 
                     layer.enabled: visible
                     layer.effect: DropShadow {
@@ -153,14 +160,17 @@ Item {
         }
     }
 
-    Label {
+    AdaptiveLabel {
         anchors.centerIn: parent
-        visible: folderModel.status === FolderListModel.Ready && folderModel.count === 0
+        width: parent.width * 0.82
+        visible: folderModel.status === FolderListModel.Ready
+            && folderModel.count === 0
         //% "No wallpapers found"
         text: qsTr("No Wallpapers")
-        font.pixelSize: Dims.l(5)
-        font.family: "Roboto Condensed"
-        opacity: 0.5
+        font.pixelSize: UiScale.textPx(Dims.l(5))
+        font.family: Theme.fontFamily
+        opacity: 0.8
         horizontalAlignment: Text.AlignHCenter
+        wrapMode: Text.WordWrap
     }
 }

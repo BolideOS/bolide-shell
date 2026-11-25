@@ -3,12 +3,15 @@ import QtGraphicalEffects 1.0
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
 import org.bolide.theme 1.0
+import org.bolide.ui 1.0
 
 Item {
     id: root
     property string text: ""
 
-    height: Dims.h(20)
+    implicitHeight: Math.max(
+        UiScale.controlPx(52), titleLabel.implicitHeight + Dims.h(7))
+    height: implicitHeight
     anchors {
         top: parent.top
         left: parent.left
@@ -27,13 +30,18 @@ Item {
     }
 
     Column {
+        id: titleColumn
         anchors.centerIn: parent
+        width: parent.width
         spacing: 4
 
-        Label {
+        AdaptiveLabel {
+            id: titleLabel
+            objectName: "adaptivePageTitleLabel"
+            width: parent.width * 0.88
             anchors.horizontalCenter: parent.horizontalCenter
             text: root.text
-            font.pixelSize: Dims.l(7)
+            font.pixelSize: UiScale.textPx(Dims.l(7))
             font.family: Theme.fontFamily
             font.weight: Theme.menuSelectedWeight
             font.letterSpacing: Theme.letterSpacing
@@ -41,6 +49,7 @@ Item {
             renderType: Text.NativeRendering
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
+            wrapMode: Text.WordWrap
         }
 
         // Separator line directly under text

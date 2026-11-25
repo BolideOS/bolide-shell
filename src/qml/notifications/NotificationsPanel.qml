@@ -30,9 +30,18 @@
 import QtQuick 2.9
 import org.nemomobile.lipstick 0.1
 import org.asteroid.controls 1.0
+import org.asteroid.utils 1.0
+import org.bolide.ui 1.0
 
 Item {
     id: notifPanel
+    LayoutMirroring.enabled:
+        Qt.application.layoutDirection === Qt.RightToLeft
+
+    readonly property real safeInset:
+        DeviceSpecs.hasRoundScreen
+        ? Math.max(Dims.w(8), width * 0.1)
+        : Dims.w(5)
 
     property QtObject panelsGrid
     property QtObject firstNotifView: null
@@ -159,10 +168,16 @@ Item {
         anchors.top: emptyIndicator.bottom
         anchors.left: parent.left
         anchors.right: parent.right
+        anchors.leftMargin: notifPanel.safeInset
+        anchors.rightMargin: notifPanel.safeInset
         horizontalAlignment: Text.AlignHCenter
+        wrapMode: Text.WordWrap
         //% "No notifications"
         text: qsTr("No Notifications") + localeManager.changesObserver
-        font.pixelSize: Dims.l(6)
+        font {
+            pixelSize: UiScale.textPx(Dims.l(6))
+            family: UiScale.fontFamily
+        }
         opacity: 0.8
     }
 }

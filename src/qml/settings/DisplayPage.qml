@@ -23,14 +23,16 @@ import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
 import org.bolide.theme 1.0
 import org.bolide.settings 1.0
+import org.bolide.ui 1.0
 import org.nemomobile.systemsettings 1.0
 import Nemo.Configuration 1.0
-import Nemo.Mce 1.0
+import Nemo.DBus 2.0
 
 Item {
-    TapToWake { id: tapToWake }
-    TiltToWake { id: tiltToWake }
+    id: root
+
     DisplaySettings { id: displaySettings }
+    FontCatalog { id: fontCatalog }
     ConfigurationValue {
         id: bipLevel
         key: "/org/bolideos/settings/burn-in-protection-level"
@@ -50,41 +52,166 @@ Item {
 
     property var bipValues: [0.0, 1.0, 0.5, 0.25]
 
-    ConfigurationValue {
-        id: alwaysOnDisplay
-        key: "/org/bolideos/settings/always-on-display"
-        defaultValue: true
+    property real rowHeight: Math.max(
+        Dims.h(18), UiScale.controlPx(44))
+    property var scaleValues: ["standard", "large", "extra-large"]
+    property var scaleLabels: [
+        qsTr("Standard"),
+        qsTr("Large"),
+        qsTr("Extra Large")
+    ]
+    readonly property var fontValues: [""].concat(fontCatalog.families)
+    readonly property var fontLabels:
+        [qsTr("System Default")].concat(fontCatalog.families)
+    property var activeProfile: ({})
+    property bool profileLoaded: false
+    property string profileFault: ""
+
+    function loadProfilePolicy() {
+        profileLoaded = false
+        profileFault = ""
+        profileDbus.typedCall("GetActiveProfile", [], function(profileId) {
+            profileDbus.typedCall("GetProfile",
+                [{"type": "s", "value": profileId}],
+                function(result) {
+                    try {
+                        activeProfile = JSON.parse(result)
+                        profileLoaded = true
+                    } catch (error) {
+                        profileFault = qsTr("Invalid profile policy: %1").arg(error)
+                    }
+                }, function(error) {
+                    profileFault = qsTr("Profile policy unavailable: %1").arg(error)
+                })
+        }, function(error) {
+            profileFault = qsTr("Active profile unavailable: %1").arg(error)
+        })
     }
 
-    ConfigurationValue {
-        id: nightstandEnabled
-        key: "/desktop/bolide/nightstand/enabled"
-        defaultValue: true
+    function profileState(enabled) {
+        if (!profileLoaded)
+            return qsTr("Profile state unavailable")
+        if (enabled < 0)
+            return qsTr("Profile state unavailable")
+        return enabled > 0
+            ? qsTr("Managed by the active profile: on")
+            : qsTr("Managed by the active profile: off")
     }
 
-    MceChargerType {
-        id: mceChargerType
+    function ambientPolicyState() {
+        if (!profileLoaded || !activeProfile.sensors
+                || activeProfile.sensors.ambient_light === undefined)
+            return -1
+        return activeProfile.sensors.ambient_light === "off" ? 0 : 1
     }
 
-    property string rowHeight: Dims.h(25)
+    function booleanPolicyState(setting) {
+        if (!profileLoaded || !activeProfile.system
+                || activeProfile.system[setting] === undefined)
+            return -1
+        return activeProfile.system[setting] === true ? 1 : 0
+    }
+
+    DBusInterface {
+        id: profileDbus
+        bus: DBus.SystemBus
+        service: "org.bolideos.powerd"
+        path: "/org/bolideos/powerd"
+        iface: "org.bolideos.powerd.ProfileManager"
+        signalsEnabled: true
+
+        function activeProfileChanged() {
+            root.loadProfilePolicy()
+        }
+    }
 
     Flickable {
-        anchors.fill: parent
-        anchors.topMargin: Dims.l(15)
-        anchors.bottomMargin: Dims.l(15)
-        contentHeight: contentColumn.implicitHeight
+        objectName: "displayPreferencesFlickable"
+        anchors {
+            left: parent.left
+            right: parent.right
+            top: displayTitle.bottom
+            bottom: parent.bottom
+            bottomMargin: Dims.h(3)
+        }
+        contentHeight: contentColumn.implicitHeight + Dims.h(4)
+        clip: true
 
         Column {
             id: contentColumn
-            anchors.fill: parent
+            width: parent.width
+            spacing: Dims.h(1)
 
-            Label {
+            AdaptiveLabel {
+                width: parent.width * 0.88
+                anchors.horizontalCenter: parent.horizontalCenter
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.WordWrap
+                visible: profileFault !== ""
+                text: profileFault
+                color: Theme.healthBad
+                font.pixelSize: UiScale.textPx(Dims.l(4))
+                font.family: Theme.fontFamily
+            }
+
+            AdaptiveOptionCycler {
+                objectName: "textSizeOption"
+                width: parent.width
+                height: Math.max(rowHeight, implicitHeight)
+                text: qsTr("Text Size")
+                valueArray: root.scaleValues
+                displayArray: root.scaleLabels
+                currentValue: UiScale.textSize
+                onValueChanged: UiScale.textSize = value
+            }
+
+            RowSeparator {}
+
+            AdaptiveOptionCycler {
+                objectName: "controlSizeOption"
+                width: parent.width
+                height: Math.max(rowHeight, implicitHeight)
+                text: qsTr("Control Size")
+                valueArray: root.scaleValues
+                displayArray: root.scaleLabels
+                currentValue: UiScale.controlSize
+                onValueChanged: UiScale.controlSize = value
+            }
+
+            RowSeparator {}
+
+            AdaptiveOptionCycler {
+                objectName: "fontFamilyOption"
+                width: parent.width
+                height: Math.max(rowHeight, implicitHeight)
+                text: qsTr("Font")
+                valueArray: root.fontValues
+                displayArray: root.fontLabels
+                currentValue: UiScale.fontFamily
+                onValueChanged: UiScale.fontFamily = value
+            }
+
+            AdaptiveLabel {
+                width: parent.width * 0.86
+                anchors.horizontalCenter: parent.horizontalCenter
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.WordWrap
+                text: qsTr("Readable at every size.")
+                color: Theme.textSecondary
+                font.pixelSize: UiScale.textPx(Dims.l(4.2))
+                font.family: Theme.fontFamily
+            }
+
+            RowSeparator {}
+
+            AdaptiveLabel {
                 id: brightnessLabel
                 width: parent.width
-                height: Dims.l(12)
+                height: Math.max(
+                    Dims.l(12), UiScale.textPx(Dims.l(6)) * 1.45)
                 //% "Brightness"
                 text: qsTr("Brightness")
-                font.pixelSize: Dims.l(6)
+                font.pixelSize: UiScale.textPx(Dims.l(6))
                 font.family: Theme.fontFamily
                 verticalAlignment: Text.AlignBottom
                 horizontalAlignment: Text.AlignHCenter
@@ -93,45 +220,62 @@ Item {
 
             ThemedSlider {
                 width: parent.width
-                height: rowHeight
+                height: Math.max(rowHeight, implicitHeight)
                 stepSize: 10
                 min: 10
                 value: displaySettings.brightness
-                onValueChanged: displaySettings.brightness = value
+                onValueEdited: displaySettings.brightness = value
             }
 
             RowSeparator {}
 
-            LabeledSwitch {
+            AdaptiveLabeledSwitch {
                 height: rowHeight
                 width: parent.width
+                enabled: false
+                opacity: 0.65
                 //% "Automatic brightness"
-                text: qsTr("Automatic Brightness")
-                checked: displaySettings.ambientLightSensorEnabled
-                onCheckedChanged: displaySettings.ambientLightSensorEnabled = checked
+                text: qsTr("Ambient light (profile managed)")
+                checked: ambientPolicyState() === 1
+            }
+
+            AdaptiveLabel {
+                width: parent.width * 0.88
+                anchors.horizontalCenter: parent.horizontalCenter
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.WordWrap
+                text: profileState(ambientPolicyState())
+                font.pixelSize: UiScale.textPx(Dims.l(4))
+                font.family: Theme.fontFamily
+                opacity: 0.65
             }
 
             RowSeparator {}
 
-            LabeledSwitch {
+            AdaptiveLabeledSwitch {
                 height: rowHeight
                 width: parent.width
+                enabled: false
+                opacity: 0.65
                 //% "Always on Display"
-                text: qsTr("Always On Display")
-                checked: alwaysOnDisplay.value
-                onCheckedChanged: {
-                    alwaysOnDisplay.value = checked
-                    // alter displaySettings unless NightStand mode is active
-                    // and we are on a charger
-                    if (!nightstandEnabled.value || mceChargerType.type == MceChargerType.None) {
-                        displaySettings.lowPowerModeEnabled = checked
-                    }
-                }
+                text: qsTr("Always-on display (profile managed)")
+                checked: booleanPolicyState("always_on_display") === 1
+            }
+
+            AdaptiveLabel {
+                width: parent.width * 0.88
+                anchors.horizontalCenter: parent.horizontalCenter
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.WordWrap
+                text: profileState(booleanPolicyState("always_on_display"))
+                font.pixelSize: UiScale.textPx(Dims.l(4))
+                font.family: Theme.fontFamily
+                opacity: 0.65
             }
 
             RowSeparator {}
 
-            OptionCycler {
+            AdaptiveOptionCycler {
                 height: rowHeight
                 width: parent.width
                 visible: DeviceSpecs.needsBurnInProtection
@@ -144,32 +288,69 @@ Item {
 
             RowSeparator {}
 
-            LabeledSwitch {
+            AdaptiveLabeledSwitch {
                 height: rowHeight
                 width: parent.width
-                opacity: !tiltToWake.available ? 0.6 : 1.0
-                enabled: tiltToWake.available
+                opacity: 0.65
+                enabled: false
                 //% "Tilt-to-wake"
-                text: qsTr("Tilt To Wake")
-                checked: tiltToWake.enabled
-                onCheckedChanged: tiltToWake.enabled = checked
+                text: qsTr("Tilt-to-wake (profile managed)")
+                checked: booleanPolicyState("tilt_to_wake") === 1
+            }
+
+            AdaptiveLabel {
+                width: parent.width * 0.88
+                anchors.horizontalCenter: parent.horizontalCenter
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.WordWrap
+                text: profileState(booleanPolicyState("tilt_to_wake"))
+                font.pixelSize: UiScale.textPx(Dims.l(4))
+                font.family: Theme.fontFamily
+                opacity: 0.65
             }
 
             RowSeparator {}
 
-            LabeledSwitch {
+            AdaptiveLabeledSwitch {
                 height: rowHeight
                 width: parent.width
+                enabled: powerdDisplay.serviceAvailable
+                    && powerdDisplay.stateKnown
                 //% "Tap-to-wake"
                 text: qsTr("Tap To Wake")
-                checked: tapToWake.enabled
-                onCheckedChanged: tapToWake.enabled = checked
+                checked: powerdDisplay.stateKnown
+                    && powerdDisplay.tapEnabled
+                onToggled: {
+                    if (enabled
+                            && nextChecked !== powerdDisplay.tapEnabled)
+                        powerdDisplay.setTapEnabled(nextChecked)
+                }
+            }
+
+            AdaptiveLabel {
+                width: parent.width * 0.88
+                anchors.horizontalCenter: parent.horizontalCenter
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.WordWrap
+                text: powerdDisplay.stateKnown
+                    ? qsTr("Tap policy applied by bolide-powerd")
+                    : qsTr("Tap policy unavailable: %1").arg(
+                        powerdDisplay.fault || powerdDisplay.stateStatus)
+                color: powerdDisplay.stateKnown
+                    ? Theme.textSecondary : Theme.healthBad
+                font.pixelSize: UiScale.textPx(Dims.l(4))
+                font.family: Theme.fontFamily
+                opacity: 0.7
             }
         }
     }
 
     PageTitle {
-        text: qsTr("Display Page")
+        id: displayTitle
+        objectName: "displayPageTitle"
+        text: qsTr("Display")
     }
+
+    Component.onCompleted: loadProfilePolicy()
 }
 

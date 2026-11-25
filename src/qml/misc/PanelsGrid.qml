@@ -88,6 +88,7 @@ GestureFilterArea {
     }
 
     function moveTo(posX, posY) {
+        contentAnim.stop()
         content.x = -panelWidth*(posX+1)
         content.y = -panelHeight*(posY+1)
         currentHorizontalPos = posX

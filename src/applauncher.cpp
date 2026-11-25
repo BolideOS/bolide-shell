@@ -1,4 +1,6 @@
 #include "applauncher.h"
+#include <QDBusConnection>
+#include <QDBusMessage>
 #include <QDebug>
 #include <QElapsedTimer>
 
@@ -12,6 +14,14 @@ bool AppLauncher::launchApp(const QString &appName)
     t.start();
     qWarning() << "[LAUNCH] AppLauncher::launchApp() called for" << appName;
 
+    QDBusMessage boost = QDBusMessage::createMethodCall(
+        QStringLiteral("org.bolideos.powerd"),
+        QStringLiteral("/org/bolideos/powerd"),
+        QStringLiteral("org.bolideos.powerd.ProfileManager"),
+        QStringLiteral("RequestInteractionBoost"));
+    boost.setArguments({5000});
+    QDBusConnection::systemBus().send(boost);
+
     // Skip the shell script wrapper — call invoker directly.
     // This avoids fork+exec of /bin/sh and the script overhead.
     QString soPath = QStringLiteral("/usr/lib/%1.so").arg(appName);
@@ -22,6 +32,8 @@ bool AppLauncher::launchApp(const QString &appName)
 
     // Set env vars that the shell script would normally set
     QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+    env.insert(QStringLiteral("EGL_PLATFORM"), QStringLiteral("wayland"));
+    env.insert(QStringLiteral("QT_QPA_PLATFORM"), QStringLiteral("wayland"));
     env.insert(QStringLiteral("QT_WAYLAND_DISABLE_WINDOWDECORATION"), QStringLiteral("1"));
 
     QProcess proc;

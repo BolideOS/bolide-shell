@@ -137,7 +137,7 @@ Item {
     }
 
     PageTitle {
-        //% "Timezone"
-        text: qsTr("Timezone Page")
+        //% "Time zone"
+        text: qsTr("Time zone")
     }
 }

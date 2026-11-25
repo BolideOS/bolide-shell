@@ -22,11 +22,17 @@ import QtGraphicalEffects 1.0
 import Qt.labs.folderlistmodel 2.1
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
+import org.bolide.theme 1.0
+import org.bolide.ui 1.0
 import Nemo.Configuration 1.0
 import Nemo.Time 1.0
 
 Item {
     id: watchfaceSelector
+    property bool nightstand: false
+    signal selectionCommitted(string source)
+    readonly property string previewRoot:
+        "file:///usr/share/bolide-shell/watchfaces-preview"
 
     readonly property var previewSizes: [112, 128, 144, 160, 182]
     readonly property int idealPreviewSize: Math.round(Dims.w(40))
@@ -46,11 +52,20 @@ Item {
         return best;
     }
 
+    function selectSource(source) {
+        if (!source || String(source) === "")
+            return
+        watchface = source
+        selectionCommitted(source)
+    }
+
     GridView {
         id: grid
-        cellWidth: Dims.w(50)
-        cellHeight: Dims.h(40)
+        objectName: "watchfacePreviewGrid"
+        cellWidth: width / 2
+        cellHeight: Math.max(Dims.h(36), UiScale.controlPx(88))
         anchors.fill: parent
+        clip: true
 
         model: FolderListModel {
             id: folderModel
@@ -111,7 +126,8 @@ Item {
                     Image {
                         id: previewPng
 
-                        readonly property string previewFolder: `${assetPath}watchfaces-preview/${previewSize}/`
+                        readonly property string previewFolder:
+                            `${watchfaceSelector.previewRoot}/${previewSize}/`
                         readonly property string previewImg: `${previewFolder}${fileName.slice(0, -4)}.png`
                         property bool previewExists: FileInfo.exists(previewImg)
 
@@ -136,27 +152,66 @@ Item {
                         height: width
                         source: folderModel.folder + "/" + fileName
                         asynchronous: true
+                        onStatusChanged: {
+                            if (status === Loader.Error)
+                                console.warn(
+                                    "[SHELL] Watchface preview failed: "
+                                    + source)
+                        }
+                    }
+
+                    AdaptiveLabel {
+                        z: 3
+                        anchors {
+                            fill: parent
+                            margins: Dims.w(4)
+                        }
+                        visible: !previewPng.previewExists
+                            && previewQml.status === Loader.Error
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                        wrapMode: Text.WordWrap
+                        text: fileName.replace(/\.qml$/, "")
+                        color: Theme.textPrimary
+                        font.pixelSize: UiScale.textPx(Dims.l(3.5))
+                        font.family: Theme.fontFamily
                     }
 
                     MouseArea {
                         anchors.fill: parent
-                        onClicked: watchface = folderModel.folder + "/" + fileName
+                        onClicked: watchfaceSelector.selectSource(
+                            folderModel.folder + "/" + fileName)
                     }
 
                     Image {
                         id: wallpaperBack
 
-                        property string previewSizePath: "wallpapers/" + Dims.w(50)
-                        property string wallpaperPreviewImg: wallpaperSource.value.replace("\\wallpapers/full\\", previewSizePath).slice(0, -3) + "jpg"
+                        readonly property string previewSizePath:
+                            "wallpapers/"
+                            + Math.round(Dims.w(50))
+                            + "/"
+                        property string wallpaperPreviewImg: {
+                            var source = String(
+                                wallpaperSource.value || "")
+                            var marker = "/wallpapers/full/"
+                            var markerIndex = source.indexOf(marker)
+                            if (markerIndex < 0)
+                                return ""
+                            var name = source.slice(
+                                markerIndex + marker.length).replace(
+                                    /\.qml$|\.png$|\.svg$/, "")
+                            return source.slice(0, markerIndex)
+                                + "/" + previewSizePath + name + ".jpg"
+                        }
 
                         z: 0
                         anchors.fill: parent
                         fillMode: Image.PreserveAspectFit
                         visible: opacity
                         opacity: watchface === folderModel.folder + "/" + fileName ? 1 : 0
-                        source: opacity > 0 ? FileInfo.exists(wallpaperPreviewImg) ?
-                                    wallpaperPreviewImg :
-                                    wallpaperSource.value : ""
+                        source: opacity > 0
+                            && FileInfo.exists(wallpaperPreviewImg)
+                            ? wallpaperPreviewImg : ""
                         Behavior on opacity { NumberAnimation { duration: 100 } }
                     }
 
@@ -205,6 +260,7 @@ Item {
                     }
                 }
             }
+
         }
     }
 }

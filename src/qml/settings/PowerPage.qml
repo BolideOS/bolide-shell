@@ -19,7 +19,9 @@
 
 import QtQuick 2.9
 import org.asteroid.controls 1.0
+import org.asteroid.utils 1.0
 import org.bolide.theme 1.0
+import org.bolide.ui 1.0
 import Nemo.DBus 2.0
 
 Item {
@@ -29,23 +31,33 @@ Item {
     ListModel {
         id: powerModel
         //% "Power Off"
-        ListElement { text: qsTr("Poweroff Page"); icon: "ios-power-outline" }
+        ListElement { text: qsTr("Power off"); icon: "ios-power-outline" }
         //% "Reboot"
-        ListElement { text: qsTr("Reboot Page"); icon: "ios-sync" }
-        //% "Bootloader"
-        ListElement { text: qsTr("Reboot Bootloader Page"); icon: "ios-bootloader-outline" }
+        ListElement { text: qsTr("Reboot"); icon: "ios-sync" }
+        //% "Reboot to bootloader"
+        ListElement { text: qsTr("Reboot to bootloader"); icon: "ios-bootloader-outline" }
 
     }
 
     SnapListView {
         id: powerItems
         model: powerModel
-        anchors.fill: parent
+        anchors {
+            fill: parent
+            topMargin: Dims.h(15)
+            leftMargin: DeviceSpecs.hasRoundScreen ? Dims.w(7) : Dims.w(2)
+            rightMargin: DeviceSpecs.hasRoundScreen ? Dims.w(7) : Dims.w(2)
+            bottomMargin: DeviceSpecs.hasRoundScreen ? Dims.h(6) : Dims.h(3)
+        }
+        itemHeight: UiScale.controlPx(Dims.h(17))
 
         delegate: CompactListItem {
             title: model.text
             iconName: model.icon
             highlight: ListView.isCurrentItem
+            width: powerItems.width
+            height: Math.max(powerItems.itemHeight, implicitHeight)
+            labelFontSize: UiScale.textPx(Dims.l(9))
             onClicked: {
                 pendingIndex = index
                 remorse.action = model.text
@@ -88,6 +100,6 @@ Item {
     }
 
     PageTitle {
-        text: qsTr("Power Page")
+        text: qsTr("Power")
     }
 }

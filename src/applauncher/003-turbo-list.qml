@@ -36,15 +36,21 @@ import QtQuick 2.12
 import QtGraphicalEffects 1.0
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
+import org.bolide.ui 1.0
+import "qrc:/qml/desktop.js" as Desktop
 
 ListView {
     id: appsView
     anchors.fill: parent
-    preferredHighlightBegin: appsView.height/2 - appsView.height/12
-    preferredHighlightEnd: appsView.height/2 + appsView.height/12
+    preferredHighlightBegin: appsView.height/2 - rowHeight/2
+    preferredHighlightEnd: appsView.height/2 + rowHeight/2
     highlightRangeMode: ListView.StrictlyEnforceRange
 
     property int currentPos: 0
+    property int rowHeight: Math.max(
+        appsView.height / 6,
+        UiScale.controlPx(44),
+        UiScale.textPx(Dims.l(6)) * 3.2 + Dims.h(2))
     // Scaling for when the launcher is shown as full screen (1.0) or in the settings app (0.5).
     property var viewScale: (appsView.width > appsView.height ? appsView.height : appsView.width) / Dims.l(100)
 
@@ -95,12 +101,12 @@ ListView {
         property var normalizedBezelOffset: 1.0 - (bezelOffset / screenRadius)
 
         id: launcherItem
-        height: appsView.height/6
+        height: appsView.rowHeight
         width: appsView.width
         enabled: !appsView.dragging
         opacity: normalizedBezelOffset
 
-        onClicked: model.object.launchApplication()
+        onClicked: Desktop.launchApplication(model.object)
 
         Item {
             width: parent.width
@@ -151,13 +157,20 @@ ListView {
             }
             Label {
                 id: iconText
-                anchors.left: circleWrapper.right
-                width: parent.width
-                anchors.leftMargin: parent.width * 0.04
-                anchors.verticalCenter: parent.verticalCenter
-                font.pixelSize: (Math.exp((normalizedBezelOffset)) - 1) * viewScale * Dims.l(6)
+                anchors {
+                    left: circleWrapper.right
+                    leftMargin: parent.width * 0.04
+                    right: parent.right
+                    rightMargin: Dims.w(5)
+                    verticalCenter: parent.verticalCenter
+                }
+                font.pixelSize: UiScale.textPx(
+                    (Math.exp(normalizedBezelOffset) - 1)
+                    * viewScale * Dims.l(6))
+                font.family: UiScale.fontFamily || "Roboto Condensed"
                 font.letterSpacing: Dims.l(0.2)
                 font.styleName: "Bold"
+                wrapMode: Text.WrapAtWordBoundaryOrAnywhere
                 style: (normalizedBezelOffset >= 0.99) ? Text.Outline : Text.Normal
                 styleColor: alb.centerColor(launcherModel.get(index).filePath)
                 text: model.object.title + localeManager.changesObserver
@@ -178,9 +191,9 @@ ListView {
     }
 
     onContentYChanged: {
-        var lowerStop = Math.floor(contentY/(appsView.height/6))
+        var lowerStop = Math.floor(contentY/appsView.rowHeight)
         var upperStop = lowerStop+1
-        var ratio = (contentY%appsView.height)/(appsView.height/6)
+        var ratio = (contentY % appsView.rowHeight)/appsView.rowHeight
         currentPos = Math.round(lowerStop+ratio)
     }
 }

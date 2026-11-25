@@ -13,7 +13,7 @@ import QtQuick 2.12
 import QtQuick.Shapes 1.0
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
-import Nemo.Mce 1.0
+import org.bolide.ui 1.0
 
 Item {
     anchors.fill: parent
@@ -23,9 +23,7 @@ Item {
     readonly property color  dimColor: "#888888"
     readonly property color  hiColor:  "#FFFFFF"
 
-    MceBatteryLevel {
-        id: batteryChargePercentage
-    }
+    QtObject { id: batteryChargePercentage; property bool known: powerdDisplay.batteryKnown; property int percent: powerdDisplay.batteryLevel; property string displayText: known && powerdDisplay.batteryLevel >= 0 ? powerdDisplay.batteryLevel + "%" : "--" }
 
     Item {
         id: root
@@ -55,14 +53,18 @@ Item {
                     verticalCenterOffset: -parent.height * 0.01
                 }
                 width: parent.width * 0.74
-                spacing: root.height * 0.006
+                spacing: root.height *
+                    (UiScale.textSize === "extra-large" ? 0.003 : 0.006)
 
-                property real fontSize: root.height * 0.050
+                property real fontSize: UiScale.textPx(root.height * 0.050)
                 property real tagWidth: root.width * 0.30
 
                 // ── Prompt: C:\Watch>dir ─────────────────────────
                 Text {
-                    font { pixelSize: dirListing.fontSize; family: monoFont }
+                    font {
+                        pixelSize: dirListing.fontSize
+                        family: UiScale.fontFamily || monoFont
+                    }
                     color: txtColor
                     text: "C:\\Watch>dir"
                     visible: !displayAmbient
@@ -76,12 +78,19 @@ Item {
                     spacing: root.width * 0.02
                     Text {
                         width: dirListing.tagWidth
-                        font { pixelSize: dirListing.fontSize; family: monoFont }
+                        font {
+                            pixelSize: dirListing.fontSize
+                            family: UiScale.fontFamily || monoFont
+                        }
                         color: dimColor
                         text: "<time>"
                     }
                     Text {
-                        font { pixelSize: dirListing.fontSize; family: monoFont; weight: Font.Bold }
+                        font {
+                            pixelSize: dirListing.fontSize
+                            family: UiScale.fontFamily || monoFont
+                            weight: Font.Bold
+                        }
                         color: hiColor
                         text: {
                             var h = wallClock.time.getHours()
@@ -97,12 +106,18 @@ Item {
                     spacing: root.width * 0.02
                     Text {
                         width: dirListing.tagWidth
-                        font { pixelSize: dirListing.fontSize; family: monoFont }
+                        font {
+                            pixelSize: dirListing.fontSize
+                            family: UiScale.fontFamily || monoFont
+                        }
                         color: dimColor
                         text: "<date>"
                     }
                     Text {
-                        font { pixelSize: dirListing.fontSize; family: monoFont }
+                        font {
+                            pixelSize: dirListing.fontSize
+                            family: UiScale.fontFamily || monoFont
+                        }
                         color: txtColor
                         text: {
                             var d = wallClock.time
@@ -121,14 +136,22 @@ Item {
                     spacing: root.width * 0.02
                     Text {
                         width: dirListing.tagWidth
-                        font { pixelSize: dirListing.fontSize; family: monoFont }
+                        font {
+                            pixelSize: dirListing.fontSize
+                            family: UiScale.fontFamily || monoFont
+                        }
                         color: dimColor
                         text: "<w_ba>"
                     }
                     Text {
-                        font { pixelSize: dirListing.fontSize; family: monoFont }
-                        color: batteryChargePercentage.percent <= 20 ? "#FF5555" : txtColor
-                        text: batteryChargePercentage.percent + "%"
+                        font {
+                            pixelSize: dirListing.fontSize
+                            family: UiScale.fontFamily || monoFont
+                        }
+                        color: !batteryChargePercentage.known ? dimColor :
+                               batteryChargePercentage.percent <= 20
+                                   ? "#FF5555" : txtColor
+                        text: batteryChargePercentage.displayText
                     }
                 }
 
@@ -138,12 +161,18 @@ Item {
                     visible: !displayAmbient
                     Text {
                         width: dirListing.tagWidth
-                        font { pixelSize: dirListing.fontSize; family: monoFont }
+                        font {
+                            pixelSize: dirListing.fontSize
+                            family: UiScale.fontFamily || monoFont
+                        }
                         color: dimColor
                         text: "<day>"
                     }
                     Text {
-                        font { pixelSize: dirListing.fontSize; family: monoFont }
+                        font {
+                            pixelSize: dirListing.fontSize
+                            family: UiScale.fontFamily || monoFont
+                        }
                         color: txtColor
                         text: {
                             var days = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
@@ -158,12 +187,18 @@ Item {
                     visible: !displayAmbient
                     Text {
                         width: dirListing.tagWidth
-                        font { pixelSize: dirListing.fontSize; family: monoFont }
+                        font {
+                            pixelSize: dirListing.fontSize
+                            family: UiScale.fontFamily || monoFont
+                        }
                         color: dimColor
                         text: "<ampm>"
                     }
                     Text {
-                        font { pixelSize: dirListing.fontSize; family: monoFont }
+                        font {
+                            pixelSize: dirListing.fontSize
+                            family: UiScale.fontFamily || monoFont
+                        }
                         color: txtColor
                         text: wallClock.time.getHours() < 12 ? "AM" : "PM"
                     }
@@ -175,12 +210,18 @@ Item {
                     visible: !displayAmbient
                     Text {
                         width: dirListing.tagWidth
-                        font { pixelSize: dirListing.fontSize; family: monoFont }
+                        font {
+                            pixelSize: dirListing.fontSize
+                            family: UiScale.fontFamily || monoFont
+                        }
                         color: dimColor
                         text: "<uptm>"
                     }
                     Text {
-                        font { pixelSize: dirListing.fontSize; family: monoFont }
+                        font {
+                            pixelSize: dirListing.fontSize
+                            family: UiScale.fontFamily || monoFont
+                        }
                         color: txtColor
                         text: {
                             var h = wallClock.time.getHours()
@@ -197,7 +238,10 @@ Item {
                 // ── Byte count line ──────────────────────────────
                 Text {
                     anchors.right: parent.right
-                    font { pixelSize: dirListing.fontSize * 0.85; family: monoFont }
+                    font {
+                        pixelSize: dirListing.fontSize * 0.85
+                        family: UiScale.fontFamily || monoFont
+                    }
                     color: dimColor
                     visible: !displayAmbient
                     text: {
@@ -218,7 +262,10 @@ Item {
                     spacing: 0
 
                     Text {
-                        font { pixelSize: dirListing.fontSize; family: monoFont }
+                        font {
+                            pixelSize: dirListing.fontSize
+                            family: UiScale.fontFamily || monoFont
+                        }
                         color: txtColor
                         text: "C:\\Watch>"
                     }
@@ -247,7 +294,7 @@ Item {
 
             readonly property bool active: nightstand
             anchors.fill: parent
-            visible: nightstandMode.active
+            visible: nightstandMode.active && batteryChargePercentage.known
 
             Repeater {
                 id: segmentedArc
@@ -293,12 +340,12 @@ Item {
             Text {
                 anchors.centerIn: parent
                 font {
-                    pixelSize: root.width * 0.14
-                    family: monoFont
+                    pixelSize: UiScale.textPx(root.width * 0.14)
+                    family: UiScale.fontFamily || monoFont
                     weight: Font.Bold
                 }
                 color: hiColor
-                text: batteryChargePercentage.percent + "%"
+                text: batteryChargePercentage.displayText
             }
         }
 

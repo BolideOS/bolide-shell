@@ -20,16 +20,14 @@ import QtGraphicalEffects 1.0
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
 import org.bolide.theme 1.0
+import org.bolide.ui 1.0
 import Nemo.Configuration 1.0
-import Nemo.Mce 1.0
 
 Item {
     id: quickPanelPage
 
     // Battery status components for the ValueMeter
-    MceBatteryLevel { id: batteryChargePercentage }
-    MceBatteryState { id: batteryChargeState }
-    MceChargerType { id: mceChargerType }
+    QtObject { id: batteryChargePercentage; property bool known: powerdDisplay.batteryKnown; property int percent: powerdDisplay.batteryLevel; property string displayText: known && powerdDisplay.batteryLevel >= 0 ? powerdDisplay.batteryLevel + "%" : "--" }
 
     // ConfigurationValue for toggle arrays
     ConfigurationValue {
@@ -44,10 +42,8 @@ Item {
             "wifiToggle",
             "soundToggle",
             "airplaneModeToggle",
-            "aodToggle",
             "powerOffToggle",
             "rebootToggle",
-            "cinemaToggle",
             "musicButton",
             "flashlightButton"
         ]
@@ -64,14 +60,40 @@ Item {
             "hapticsToggle": true,
             "wifiToggle": true,
             "soundToggle": true,
-            "cinemaToggle": false,
-            "aodToggle": true,
             "powerOffToggle": true,
             "rebootToggle": true,
             "musicButton": false,
             "flashlightButton": false,
             "airplaneModeToggle": true
         }
+    }
+
+    readonly property var fixedToggleIds: ["lockButton", "settingsButton"]
+    readonly property var defaultToggleEnabled: {
+        "lockButton": true,
+        "settingsButton": true,
+        "brightnessToggle": true,
+        "bluetoothToggle": true,
+        "hapticsToggle": true,
+        "wifiToggle": true,
+        "soundToggle": true,
+        "airplaneModeToggle": true,
+        "powerOffToggle": true,
+        "rebootToggle": true,
+        "musicButton": false,
+        "flashlightButton": false
+    }
+
+    function isFixedToggle(toggleId) {
+        return fixedToggleIds.indexOf(toggleId) !== -1
+    }
+
+    function isToggleEnabled(toggleId) {
+        if (isFixedToggle(toggleId))
+            return true
+        if (toggleEnabled.value && toggleEnabled.value[toggleId] !== undefined)
+            return toggleEnabled.value[toggleId] === true
+        return defaultToggleEnabled[toggleId] === true
     }
 
     ConfigurationValue {
@@ -89,7 +111,7 @@ Item {
     property var toggleOptions: []
 
     // Layout properties
-    property real rowHeight: Dims.h(18)
+    property real rowHeight: UiScale.controlPx(Dims.h(18))
     property int draggedItemIndex: -1
     property int targetIndex: -1
     property real dragYOffset: 0
@@ -120,10 +142,6 @@ Item {
             //% "Mute Sound"
             toggleOptions["soundToggle"] = ({ name: qsTr("Toggle Sound"), icon: "ios-sound-indicator-high"});
         }
-        //% "Cinema Mode"
-        toggleOptions["cinemaToggle"] = ({ name: qsTr("Toggle Cinema"), icon: "ios-film-outline"});
-        //% "AoD Toggle"
-        toggleOptions["aodToggle"] = ({ name: qsTr("Always On Display"), icon: "ios-watch-aod-on"});
         //% "Airplane Mode"
         toggleOptions["airplaneModeToggle"] = ({ name: qsTr("Toggle Airplane Mode"), icon: "ios-plane-outline"});
         //% "Poweroff"
@@ -279,6 +297,8 @@ Item {
             left: parent.left
             right: parent.right
             bottom: parent.bottom
+            leftMargin: DeviceSpecs.hasRoundScreen ? Dims.w(5) : 0
+            rightMargin: DeviceSpecs.hasRoundScreen ? Dims.w(5) : 0
         }
         active: false
         sourceComponent: ListView {
@@ -297,6 +317,7 @@ Item {
             footer: Item {
                 width: parent.width
                 height: rowHeight * 1.5
+                    + (DeviceSpecs.hasRoundScreen ? Dims.h(8) : Dims.h(4))
             }
 
             Timer {
@@ -346,11 +367,19 @@ Item {
             delegate: Item {
                 id: delegateItem
                 width: slotList.width
-                height: type === "label" ? rowHeight :
-                        type === "config" ? Math.max(rowHeight * 2, childrenRect.height) :
-                        type === "cycler" ? Math.max(rowHeight * 2, childrenRect.height) :
-                        type === "display" ? Math.max(rowHeight * 2, childrenRect.height) :
-                        rowHeight
+                height: type === "label"
+                        ? Math.max(
+                            rowHeight,
+                            sectionLabel.implicitHeight + Dims.h(3))
+                        : type === "config"
+                        ? Math.max(rowHeight * 2, configSwitch.implicitHeight)
+                        : type === "cycler"
+                        ? Math.max(rowHeight * 2, optionCycler.implicitHeight)
+                        : type === "display"
+                        ? Math.max(rowHeight * 2, valueMeter.implicitHeight)
+                        : Math.max(
+                            rowHeight,
+                            toggleLabel.implicitHeight + Dims.h(4))
                 property int visualIndex: index
                 property bool isDragging: index === draggedItemIndex
 
@@ -434,12 +463,16 @@ Item {
                     Behavior on opacity { NumberAnimation { duration: 150 } }
                 }
 
-                Label {
+                AdaptiveLabel {
+                    id: sectionLabel
                     visible: type === "label"
                     text: labelText
                     color: Theme.textPrimary
-                    font.pixelSize: Dims.l(6)
-                    font.family: Theme.fontFamily
+                    width: parent.width * 0.86
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                    font.pixelSize: UiScale.textPx(Dims.l(6))
+                    font.family: UiScale.fontFamily || Theme.fontFamily
                     font.italic: true
                     anchors {
                         horizontalCenter: parent.horizontalCenter
@@ -447,10 +480,12 @@ Item {
                     }
                 }
 
-                LabeledSwitch {
+                AdaptiveLabeledSwitch {
+                    id: configSwitch
                     visible: type === "config"
                     width: delegateItem.width
-                    height: Math.max(rowHeight * 2, implicitHeight)
+                    height: Math.max(
+                        UiScale.controlPx(rowHeight * 2), implicitHeight)
                     text: labelText
                     checked: {
                         if (labelText === qsTr("Battery Bottom")) return options.value.batteryBottom;
@@ -458,23 +493,25 @@ Item {
                         if (labelText === qsTr("Battery Colored")) return options.value.batteryColored;
                         return false;
                     }
-                    onCheckedChanged: {
+                    onToggled: {
                         const newOptions = Object.assign({}, options.value);
                         if (labelText === qsTr("Battery Bottom")) {
-                            newOptions.batteryBottom = checked;
+                            newOptions.batteryBottom = nextChecked;
                         } else if (labelText === qsTr("Battery Animation")) {
-                            newOptions.batteryAnimation = checked;
+                            newOptions.batteryAnimation = nextChecked;
                         } else if (labelText === qsTr("Battery Colored")) {
-                            newOptions.batteryColored = checked;
+                            newOptions.batteryColored = nextChecked;
                         }
                         options.value = newOptions;
                     }
                 }
 
-                OptionCycler {
+                AdaptiveOptionCycler {
+                    id: optionCycler
                     visible: type === "cycler"
                     width: delegateItem.width
-                    height: Math.max(rowHeight * 2, implicitHeight)
+                    height: Math.max(
+                        UiScale.controlPx(rowHeight * 2), implicitHeight)
                     text: qsTr("Particle Design")
                     valueArray: particleDesigns
                     currentValue: options.value.particleDesign
@@ -489,15 +526,20 @@ Item {
                 ValueMeter {
                     id: valueMeter
                     visible: type === "display"
+                        && batteryChargePercentage.known
                     width: Dims.l(28) * 1.8
                     height: Dims.l(8)
                     valueLowerBound: 0
                     valueUpperBound: 100
                     value: batteryChargePercentage.percent
-                    isIncreasing: mceChargerType.type != MceChargerType.None
-                    enableAnimations: options.value.batteryAnimation
+                    isIncreasing:
+                        powerdDisplay.chargingVisualActive
+                    enableAnimations: batteryChargePercentage.known
+                        && options.value.batteryAnimation
                     particleDesign: options.value.particleDesign
                     fillColor: {
+                        if (!batteryChargePercentage.known)
+                            return Qt.rgba(1, 1, 1, 0.15)
                         if (!options.value.batteryColored) return Qt.rgba(1, 1, 1, 0.3)
                         const percent = batteryChargePercentage.percent
                         if (percent > 50) return Qt.rgba(0, 1, 0, 0.3)
@@ -515,6 +557,15 @@ Item {
                     }
                 }
 
+                AdaptiveLabel {
+                    visible: type === "display"
+                        && !batteryChargePercentage.known
+                    anchors.centerIn: valueMeter
+                    text: "--"
+                    font.pixelSize: UiScale.textPx(Dims.l(4))
+                    font.family: UiScale.fontFamily || Theme.fontFamily
+                }
+
                 Rectangle {
                     width: delegateItem.width
                     height: rowHeight
@@ -528,7 +579,7 @@ Item {
                     height: Dims.w(16)
                     radius: width / 2
                     color: Theme.surfaceDimColor
-                    opacity: toggleId ? (toggleEnabled.value[toggleId] ? 0.7 : 0.3) : 0;
+                    opacity: toggleId ? (isToggleEnabled(toggleId) ? 0.7 : 0.3) : 0;
                     visible: type === "toggle" && toggleId !== "" && !isDragging
                     anchors {
                         verticalCenter: parent.verticalCenter
@@ -542,25 +593,31 @@ Item {
                         height: Dims.w(10)
                         anchors.centerIn: parent
                         color: Theme.textPrimary
-                        opacity: toggleId ? (toggleEnabled.value[toggleId] ? 1.0 : 0.8) : 0;
+                        opacity: toggleId ? (isToggleEnabled(toggleId) ? 1.0 : 0.8) : 0;
                         visible: toggleId !== ""
                     }
                 }
 
-                Label {
+                AdaptiveLabel {
+                    id: toggleLabel
                     text: toggle ? toggle.name : null
                     renderType: Text.NativeRendering
                     color: Theme.textPrimary
-                    opacity: toggleId ? (toggleEnabled.value[toggleId] ? 1.0 : 0.6) : 0;
+                    opacity: toggleId ? (isToggleEnabled(toggleId) ? 1.0 : 0.6) : 0;
                     visible: type === "toggle" && toggleId !== "" && !isDragging
                     anchors {
                         verticalCenter: parent.verticalCenter
                         left: iconRectangle.right
                         leftMargin: Dims.l(4)
+                        right: parent.right
+                        rightMargin: Dims.l(4)
                     }
+                    wrapMode: Text.WordWrap
+                    horizontalAlignment: quickPanelPage.LayoutMirroring.enabled
+                        ? Text.AlignRight : Text.AlignLeft
                     font {
-                        pixelSize: Dims.l(9)
-                        family: Theme.fontFamily
+                        pixelSize: UiScale.textPx(Dims.l(9))
+                        family: UiScale.fontFamily || Theme.fontFamily
                         weight: Font.Normal
                         letterSpacing: -0.5
                     }
@@ -580,7 +637,7 @@ Item {
                         targetIndex = index;
                         draggedToggle = toggle;
                         const itemPos = delegateItem.mapToItem(slotList, 0, 0);
-                        dragProxy.x = 0;
+                        dragProxy.x = listLoader.x;
                         dragProxy.y = itemPos.y;
                         dragProxy.text = toggle.name;
                         dragProxy.icon = toggle.icon;
@@ -704,20 +761,24 @@ Item {
                             handleDropReleased(dropY);
                             abortDrag();
                         } else if (type === "toggle" && toggleId && pressDuration < 500) {
+                            if (isFixedToggle(toggleId))
+                                return;
                             const newEnabled = Object.assign({}, toggleEnabled.value);
                             // Ensure at least 2 toggles remain enabled
                             const optionsLabelIndex = findOptionsLabelIndex();
                             let activeCount = 0;
                             for (let i = 1; i < optionsLabelIndex; i++) {
                                 const item = slotModel.get(i);
-                                if (item.type === "toggle" && toggleEnabled.value[item.toggleId]) {
+                                if (item.type === "toggle" && isToggleEnabled(item.toggleId)) {
                                     activeCount++;
                                 }
                             }
-                            if (newEnabled[toggleId] && activeCount <= 2) {
+                            const wasEnabled =
+                                isToggleEnabled(toggleId);
+                            if (wasEnabled && activeCount <= 2) {
                                 return;
                             }
-                            newEnabled[toggleId] = !newEnabled[toggleId];
+                            newEnabled[toggleId] = !wasEnabled;
                             toggleEnabled.value = newEnabled;
                         }
                     }
@@ -736,8 +797,10 @@ Item {
         id: dragProxy
         visible: false
         z: 10
-        width: Dims.w(100)
-        height: rowHeight
+        x: listLoader.x
+        width: listLoader.width
+        height: Math.max(
+            rowHeight, dragProxyLabel.implicitHeight + Dims.h(4))
         property string text: ""
         property string icon: ""
 
@@ -823,7 +886,8 @@ Item {
             }
         }
 
-        Label {
+        AdaptiveLabel {
+            id: dragProxyLabel
             text: dragProxy.text
             renderType: Text.NativeRendering
             color: Theme.textPrimary
@@ -832,10 +896,15 @@ Item {
                 verticalCenter: parent.verticalCenter
                 left: dragIconRect.right
                 leftMargin: Dims.l(4)
+                right: parent.right
+                rightMargin: Dims.l(4)
             }
+            wrapMode: Text.WordWrap
+            horizontalAlignment: quickPanelPage.LayoutMirroring.enabled
+                ? Text.AlignRight : Text.AlignLeft
             font {
-                pixelSize: Dims.l(9)
-                family: Theme.fontFamily
+                pixelSize: UiScale.textPx(Dims.l(9))
+                family: UiScale.fontFamily || Theme.fontFamily
                 weight: Font.Normal
                 letterSpacing: -0.5
             }

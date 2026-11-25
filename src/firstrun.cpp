@@ -28,14 +28,13 @@
  */
 
 #include "firstrun.h"
+#include "powerddisplayadapter.h"
 
 #include <QDebug>
-#include <QDBusPendingCall>
-#include <QDBusVariant>
-
-FirstRun::FirstRun(QObject *parent) : QObject(parent)
+FirstRun::FirstRun(PowerdDisplayAdapter *displayAdapter, QObject *parent)
+    : QObject(parent)
+    , m_displayAdapter(displayAdapter)
 {
-    m_mceDbus = new QDBusInterface("com.nokia.mce", "/com/nokia/mce/request", "com.nokia.mce.request", QDBusConnection::systemBus(), this);
     firstRunDone = new MGConfItem("/org/bolideos/launcher/firstRunDone", this);
 }
 
@@ -47,16 +46,20 @@ bool FirstRun::isFirstRun()
 
 void FirstRun::startFirstRun()
 {
-    m_mceDbus->asyncCall("set_config", QDBusObjectPath("/system/osso/dsm/display/inhibit_blank_mode").path(), QVariant::fromValue(QDBusVariant(3)));
-    m_mceDbus->asyncCall("req_tklock_mode_change", "unlocked");
-    m_mceDbus->asyncCall("set_config", QDBusObjectPath("/system/osso/dsm/locks/tklock_blank_disable").path(), QVariant::fromValue(QDBusVariant(1)));
+    if (!m_displayAdapter)
+        return;
+    m_displayAdapter->acquireInputLease(
+        QStringLiteral("first-run"), 5 * 60 * 1000);
+    m_displayAdapter->setBlankPolicy(QStringLiteral("inhibit"));
+    m_displayAdapter->requestDisplayOn();
 }
 
 void FirstRun::stopFirstRun()
 {
-    m_mceDbus->asyncCall("set_config", QDBusObjectPath("/system/osso/dsm/display/inhibit_blank_mode").path(), QVariant::fromValue(QDBusVariant(0)));
-    m_mceDbus->asyncCall("req_tklock_mode_change", "locked");
-    m_mceDbus->asyncCall("set_config", QDBusObjectPath("/system/osso/dsm/locks/tklock_blank_disable").path(), QVariant::fromValue(QDBusVariant(0)));
+    if (m_displayAdapter) {
+        m_displayAdapter->releaseInputLease();
+        m_displayAdapter->setBlankPolicy(QStringLiteral("profile"));
+    }
 
     firstRunDone->set(true);
 }

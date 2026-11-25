@@ -35,7 +35,7 @@ import QtQuick.Shapes 1.0
 import QtGraphicalEffects 1.0
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
-import Nemo.Mce 1.0
+import org.bolide.ui 1.0
 
 Item {
     anchors.fill: parent
@@ -85,17 +85,22 @@ Item {
                     var bold = "0 "
                     var px = "px "
 
-                    var centerX = width * .373
-                    var centerY = height / 2 * .57
+                    var stackedTime = UiScale.textPx(height * .36) >
+                                      height * .48
+                    var centerX = stackedTime ? width * .77 : width * .373
+                    var centerY = stackedTime
+                        ? height * .18 : height / 2 * .57
                     var verticalOffset = height * .05
 
                     var text;
                     text = wallClock.time.toLocaleString(Qt.locale(), "dddd").toUpperCase()
 
-                    var fontSize = height * .051
-                    var fontFamily = "Xolonium"
+                    var fontSize = UiScale.textPx(height * .051)
+                    var fontFamily = UiScale.fontFamily || "Xolonium"
                     ctx.font = bold + fontSize + px + fontFamily;
-                    ctx.fillText(text, centerX, centerY + verticalOffset);
+                    ctx.fillText(
+                        text, centerX,
+                        stackedTime ? centerY : centerY + verticalOffset);
                 }
             }
 
@@ -123,10 +128,16 @@ Item {
                     var text;
                     text = twoDigits(hour)
 
-                    var fontSize = height * .36
-                    var fontFamily = "Xolonium"
+                    var fontSize = UiScale.textPx(height * .36)
+                    var fontFamily = UiScale.fontFamily || "Xolonium"
                     ctx.font = bold + fontSize + px + fontFamily;
-                    ctx.fillText(text, centerX, centerY + verticalOffset);
+                    if (fontSize > height * .48) {
+                        ctx.textAlign = "center"
+                        ctx.textBaseline = "middle"
+                        ctx.fillText(text, width * .35, height * .43)
+                    } else {
+                        ctx.fillText(text, centerX, centerY + verticalOffset);
+                    }
                 }
             }
 
@@ -155,10 +166,16 @@ Item {
                     var text;
                     text = wallClock.time.toLocaleString(Qt.locale(), "mm")
 
-                    var fontSize = height * .17
-                    var fontFamily = "Xolonium"
+                    var fontSize = UiScale.textPx(height * .17)
+                    var fontFamily = UiScale.fontFamily || "Xolonium"
                     ctx.font = thin + fontSize + px + fontFamily;
-                    ctx.fillText(text, centerX, centerY + verticalOffset);
+                    if (UiScale.textPx(height * .36) > height * .48) {
+                        ctx.textAlign = "center"
+                        ctx.textBaseline = "middle"
+                        ctx.fillText(text, width * .75, height * .70)
+                    } else {
+                        ctx.fillText(text, centerX, centerY + verticalOffset);
+                    }
                 }
             }
 
@@ -180,17 +197,24 @@ Item {
                     var bold = "64 "
                     var px = "px "
 
-                    var centerX = width / 2 * 1.29
-                    var centerY = height / 2 * .83
+                    var stackedTime = UiScale.textPx(height * .36) >
+                                      height * .48
+                    var centerX = stackedTime
+                        ? width * .88 : width / 2 * 1.29
+                    var centerY = stackedTime
+                        ? height * .49 : height / 2 * .83
                     var verticalOffset = height * .05
 
                     var text;
                     text = wallClock.time.toLocaleString(Qt.locale("en_EN"), "ap").toUpperCase()
 
-                    var fontSize = height * .057
-                    var fontFamily = "Xolonium"
+                    var fontSize = UiScale.textPx(height * .057)
+                    var fontFamily = UiScale.fontFamily || "Xolonium"
                     ctx.font = bold + fontSize + px + fontFamily;
-                    if(use12H.value) ctx.fillText(text, centerX, centerY + verticalOffset);
+                    if(use12H.value)
+                        ctx.fillText(
+                            text, centerX,
+                            stackedTime ? centerY : centerY + verticalOffset);
                 }
             }
 
@@ -210,17 +234,40 @@ Item {
                     var thin = "0 "
                     var px = "px "
 
-                    var centerX = width * .626
-                    var centerY = height / 2 * 1.27
+                    var stackedTime = UiScale.textPx(height * .36) >
+                                      height * .48
+                    var centerX = stackedTime ? width * .5 : width * .626
+                    var centerY = stackedTime
+                        ? height * .91 : height / 2 * 1.27
                     var verticalOffset = height * .05
 
                     var text;
                     text = wallClock.time.toLocaleString(Qt.locale(), "dd MMMM").toUpperCase()
 
-                    var fontSize = height * .051
-                    var fontFamily = "Xolonium"
+                    var fontSize = UiScale.textPx(height * .051)
+                    var fontFamily = UiScale.fontFamily || "Xolonium"
                     ctx.font = thin + fontSize + px + fontFamily;
-                    ctx.fillText(text, centerX, centerY + verticalOffset);
+                    ctx.fillText(
+                        text, centerX,
+                        stackedTime ? centerY : centerY + verticalOffset);
+                }
+            }
+
+            Connections {
+                target: UiScale
+                function onTextSizeChanged() {
+                    dowCanvas.requestPaint()
+                    hourCanvas.requestPaint()
+                    minuteCanvas.requestPaint()
+                    amPmCanvas.requestPaint()
+                    dateCanvas.requestPaint()
+                }
+                function onFontFamilyChanged() {
+                    dowCanvas.requestPaint()
+                    hourCanvas.requestPaint()
+                    minuteCanvas.requestPaint()
+                    amPmCanvas.requestPaint()
+                    dateCanvas.requestPaint()
                 }
             }
         }
@@ -232,7 +279,7 @@ Item {
             property int batteryPercentChanged: batteryChargePercentage.percent
 
             anchors.fill: parent
-            visible: nightstandMode.active
+            visible: nightstandMode.active && batteryChargePercentage.known
             layer {
                 enabled: true
                 samples: 4
@@ -283,20 +330,18 @@ Item {
                     verticalCenterOffset: -parent.width * .3
                 }
                 font {
-                    pixelSize: parent.width / 20
-                    family: "Xolonium"
+                    pixelSize: UiScale.textPx(parent.width / 20)
+                    family: UiScale.fontFamily || "Xolonium"
                     styleName: "Bold"
                 }
-                visible: nightstandMode.active
+                visible: nightstandMode.active && batteryChargePercentage.known
                 color: chargeArc.colorArray[chargeArc.chargecolor]
                 style: Text.Outline; styleColor: "#80000000"
-                text: batteryChargePercentage.percent + "%"
+                text: batteryChargePercentage.displayText
             }
         }
 
-        MceBatteryLevel {
-            id: batteryChargePercentage
-        }
+        QtObject { id: batteryChargePercentage; property bool known: powerdDisplay.batteryKnown; property int percent: powerdDisplay.batteryLevel; property string displayText: known && powerdDisplay.batteryLevel >= 0 ? powerdDisplay.batteryLevel + "%" : "--" }
 
         Component.onCompleted: {
             var hour = wallClock.time.getHours()

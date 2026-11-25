@@ -30,8 +30,8 @@ import QtGraphicalEffects 1.0
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
 import Nemo.Configuration 1.0
-import Nemo.Mce 1.0
 import 'weathericons.js' as WeatherIcons
+import org.bolide.ui 1.0
 
 Item {
     anchors.fill: parent
@@ -81,13 +81,7 @@ Item {
 
 
 
-        MceBatteryState {
-            id: batteryChargeState
-        }
-
-        MceBatteryLevel {
-            id: batteryChargePercentage
-        }
+        QtObject { id: batteryChargePercentage; property bool known: powerdDisplay.batteryKnown; property int percent: powerdDisplay.batteryLevel; property string displayText: known && powerdDisplay.batteryLevel >= 0 ? powerdDisplay.batteryLevel + "%" : "--" }
 
         Item {
             id: dockMode
@@ -96,7 +90,7 @@ Item {
             property int batteryPercentChanged: batteryChargePercentage.percent
 
             anchors.fill: root
-            visible: dockMode.active
+            visible: dockMode.active && batteryChargePercentage.known
             layer {
                 enabled: true
                 samples: 4
@@ -145,14 +139,14 @@ Item {
                     verticalCenterOffset: dockMode.width * 0.22
                 }
                 font {
-                    pixelSize: dockMode.width * .15
-                    family: "Noto Sans"
+                    pixelSize: UiScale.textPx(dockMode.width * .15)
+                    family: UiScale.fontFamily || "Noto Sans"
                     styleName: "Condensed Light"
                 }
-                visible: dockMode.active
+                visible: dockMode.active && batteryChargePercentage.known
                 color: chargeArc.colorArray[chargeArc.chargecolor]
                 style: Text.Outline; styleColor: "#80000000"
-                text: batteryChargePercentage.percent
+                text: batteryChargePercentage.known ? batteryChargePercentage.displayText : "--"
             }
         }
 
@@ -210,12 +204,16 @@ Item {
 
                     antialiasing : true
                     font {
-                        pixelSize: root.height * .06
-                        family: "Noto Sans"
+                        pixelSize: UiScale.textPx(root.height * .06)
+                        family: UiScale.fontFamily || "Noto Sans"
                         styleName: "Bold"
                     }
-                    x: centerX + Math.cos(rotM * 2 * Math.PI) * root.width * .46
-                    y: centerY + Math.sin(rotM * 2 * Math.PI) * root.width * .46
+                    x: centerX + Math.cos(rotM * 2 * Math.PI) * root.width *
+                       (UiScale.textSize === "extra-large" ? .435 :
+                        UiScale.textSize === "large" ? .45 : .46)
+                    y: centerY + Math.sin(rotM * 2 * Math.PI) * root.width *
+                       (UiScale.textSize === "extra-large" ? .435 :
+                        UiScale.textSize === "large" ? .45 : .46)
                     color: hourSVG.toggle24h && index === 0 ? customGreen : "white"
                     opacity: inactiveContentOpacity
                     text: (index === 0 ? 12 : index)
@@ -253,8 +251,10 @@ Item {
                         verticalCenter: digitalBox.verticalCenter
                     }
                     font {
-                        pixelSize: digitalBox.width * .46
-                        family: "Noto Sans"
+                        pixelSize: Math.min(
+                            UiScale.textPx(digitalBox.width * .46),
+                            digitalBox.height * .62)
+                        family: UiScale.fontFamily || "Noto Sans"
                         styleName: "Regular"
                         letterSpacing: -digitalBox.width * .001
                     }
@@ -274,8 +274,10 @@ Item {
                         leftMargin: digitalBox.width * .01
                     }
                     font {
-                        pixelSize: digitalBox.width * .46
-                        family: "Noto Sans"
+                        pixelSize: Math.min(
+                            UiScale.textPx(digitalBox.width * .46),
+                            digitalBox.height * .62)
+                        family: UiScale.fontFamily || "Noto Sans"
                         styleName: "Light"
                         letterSpacing: -digitalBox.width * .001
                     }
@@ -293,8 +295,8 @@ Item {
                         bottomMargin: -digitalBox.width * .22
                     }
                     font {
-                        pixelSize: digitalBox.width * 0.14
-                        family: "Noto Sans"
+                        pixelSize: UiScale.textPx(digitalBox.width * 0.14)
+                        family: UiScale.fontFamily || "Noto Sans"
                         styleName: "Condensed"
                     }
                     visible: use12H.value
@@ -412,9 +414,11 @@ Item {
                     verticalAlignment: Text.AlignVCenter
                     opacity: activeContentOpacity
                     font {
-                        family: "Barlow"
+                        family: UiScale.fontFamily || "Barlow"
                         styleName: weatherBox.weatherSynced ? "Medium" : "Bold"
-                        pixelSize: weatherBox.width * (weatherBox.weatherSynced ? .30 : .14)
+                        pixelSize: UiScale.textPx(
+                            weatherBox.width *
+                            (weatherBox.weatherSynced ? .30 : .14))
                     }
                     text: weatherBox.weatherSynced ? kelvinToTemperatureString(maxTemp.value) : "NO<br>WEATHER<br>DATA"
                 }
@@ -475,11 +479,12 @@ Item {
 
                     anchors {
                         centerIn: dayBox
-                        verticalCenterOffset: -dayBox.width * .25
+                        verticalCenterOffset: -dayBox.width * .30
+                        horizontalCenterOffset: -dayBox.width * .21
                     }
                     font {
-                        pixelSize: dayBox.width * .14
-                        family: "Barlow"
+                        pixelSize: UiScale.textPx(dayBox.width * .14)
+                        family: UiScale.fontFamily || "Barlow"
                         styleName: "Bold"
                     }
                     color: "#ffffffff"
@@ -492,10 +497,11 @@ Item {
 
                     anchors {
                         centerIn: dayBox
+                        verticalCenterOffset: dayBox.width * .09
                     }
                     font {
-                        pixelSize: dayBox.width * .38
-                        family: "Noto Sans"
+                        pixelSize: UiScale.textPx(dayBox.width * .38)
+                        family: UiScale.fontFamily || "Noto Sans"
                         styleName: "Condensed"
                     }
                     color: "#ffffffff"
@@ -508,11 +514,12 @@ Item {
 
                     anchors {
                         centerIn: dayBox
-                        verticalCenterOffset: dayBox.width * .25
+                        verticalCenterOffset: -dayBox.width * .30
+                        horizontalCenterOffset: dayBox.width * .21
                     }
                     font {
-                        pixelSize: dayBox.width * .14
-                        family: "Barlow"
+                        pixelSize: UiScale.textPx(dayBox.width * .14)
+                        family: UiScale.fontFamily || "Barlow"
                         styleName: "Bold"
                     }
                     color: "#ffffffff"
@@ -523,7 +530,7 @@ Item {
 
             Item {
                 // Wrapper for the battery related elements
-                // MceBatteryLevel and MceBatteryState depend on Nemo.Mce 1.0
+                // Battery values are supplied by the powerd display adapter.
                 id: batteryBox
 
                 property int value: batteryChargePercentage.percent
@@ -536,7 +543,7 @@ Item {
                 }
                 width: boxSize
                 height: width
-                visible: !dockMode.active
+                visible: !dockMode.active && batteryChargePercentage.known
 
                 Canvas {
                     id: batteryArc
@@ -585,7 +592,7 @@ Item {
                     id: batteryIcon
 
                     name: "ios-flash"
-                    visible: batteryChargeState.value === MceBatteryState.Charging
+                    visible: powerdDisplay.chargingVisualActive
                     anchors {
                         centerIn: batteryBox
                         verticalCenterOffset: -batteryBox.height * .26
@@ -602,13 +609,13 @@ Item {
                         centerIn: batteryBox
                     }
                     font {
-                        pixelSize: batteryBox.width * .38
-                        family: "Noto Sans"
+                        pixelSize: UiScale.textPx(batteryBox.width * .38)
+                        family: UiScale.fontFamily || "Noto Sans"
                         styleName: "Condensed"
                     }
                     color: "#ffffffff"
                     opacity: activeContentOpacity
-                    text: batteryBox.value
+                    text: batteryChargePercentage.displayText
                 }
 
                 Text {
@@ -619,8 +626,8 @@ Item {
                         verticalCenterOffset: batteryBox.width * .25
                     }
                     font {
-                        pixelSize: batteryBox.width * .14
-                        family: "Barlow"
+                        pixelSize: UiScale.textPx(batteryBox.width * .14)
+                        family: UiScale.fontFamily || "Barlow"
                         styleName: "Bold"
                     }
                     color: "#ffffffff"

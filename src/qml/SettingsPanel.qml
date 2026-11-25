@@ -6,53 +6,221 @@
 import QtQuick 2.9
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
+import org.bolide.ui 1.0
 
 Item {
     id: settingsPanel
     anchors.fill: parent
     visible: false
     z: 10  // Above app layer, below gesture area
+    LayoutMirroring.enabled:
+        Qt.application.layoutDirection === Qt.RightToLeft
 
     property bool active: false
+    property bool directWorkoutsActive: false
+    property bool workoutsFromSettings: false
+    property bool displayOn: true
+    property bool sourcePrepared: false
+    property var preparedMainComponent: null
+    readonly property bool preparedMainComponentReady:
+        preparedMainComponent
+        && preparedMainComponent.status === Component.Ready
+    readonly property int physicalWakeHardCeilingMs: 770
+    readonly property int wakePreloadDelayMs:
+        physicalWakeHardCeilingMs + 130
+    property real showRequestedAtMs: 0
+    property real preloadRequestedAtMs: 0
+    property string pendingPage: ""
 
-    // Preload settings QML asynchronously at boot so first tap is instant
-    Timer {
-        interval: 3000  // 3s after compositor is up
-        running: true
-        repeat: false
-        onTriggered: {
-            settingsLoader.asynchronous = true
-            settingsLoader.source = "qrc:/qml/settings/main.qml"
+    function prepareMainComponent() {
+        if (preparedMainComponent)
+            return
+        var component = Qt.createComponent(
+            "qrc:/qml/settings/main.qml",
+            Component.Asynchronous)
+        preparedMainComponent = component
+        function reportPreparedStatus() {
+            if (component.status === Component.Ready)
+                console.warn(
+                    "[SHELL] Prepared Settings menu ready")
+            else if (component.status === Component.Error)
+                console.warn(
+                    "[SHELL] Failed to prepare Settings menu: "
+                    + component.errorString())
         }
+        component.statusChanged.connect(reportPreparedStatus)
+        reportPreparedStatus()
+    }
+
+    function preload() {
+        if (displayOn && fitnessHost && !fitnessHost.ready)
+            fitnessHost.preload()
+        if (settingsLoader.item || settingsLoader.status === Loader.Loading)
+            return
+        preloadRequestedAtMs = Date.now()
+        settingsLoader.active = true
+    }
+
+    function schedulePreload() {
+        if (settingsLoader.item || active || sourcePrepared
+                || wakePreloadTimer.running)
+            return
+        wakePreloadTimer.restart()
+    }
+
+    function reportVisible() {
+        if (!active || directWorkoutsActive || !settingsLoader.item || showAnim.running
+                || showRequestedAtMs === 0
+                || !settingsLoader.item.menuReady)
+            return
+        console.warn("[SHELL] Settings content visible in "
+                     + (Date.now() - showRequestedAtMs)
+                     + "ms")
+        showRequestedAtMs = 0
     }
 
     function show() {
-        if (!settingsLoader.item) {
-            // Not yet preloaded — load synchronously now
-            settingsLoader.asynchronous = false
-            settingsLoader.source = "qrc:/qml/settings/main.qml"
-        } else {
+        hideAnim.stop()
+        leaveWorkouts()
+        showRequestedAtMs = Date.now()
+        if (settingsLoader.item) {
             // Reset to root menu so we don't resume on a sub-page
             if (settingsLoader.item.backToMainMenu)
                 settingsLoader.item.backToMainMenu()
+        } else {
+            preload()
         }
         visible = true
         active = true
         showAnim.start()
     }
 
+    function showPage(key) {
+        if (key === "workouts") {
+            fitnessHost.closeGlance()
+            showWorkouts()
+            return
+        }
+        pendingPage = key
+        show()
+        openPendingPage()
+    }
+
+    function showWorkouts() {
+        wakePreloadTimer.stop()
+        pendingPage = ""
+        showRequestedAtMs = Date.now()
+        var alreadyVisible = active && !hideAnim.running
+        if (!directWorkoutsActive)
+            workoutsFromSettings = alreadyVisible
+        hideAnim.stop()
+        directWorkoutsActive = true
+        visible = true
+        active = true
+        if (!alreadyVisible)
+            showAnim.start()
+    }
+
+    function showGlance(data) {
+        fitnessHost.openGlance(data)
+        showWorkouts()
+    }
+
+    function leaveWorkouts() {
+        if (!directWorkoutsActive)
+            return
+        directWorkoutsActive = false
+        workoutsFromSettings = false
+        fitnessHost.closeGlance()
+        fitnessHost.setViewActive(false)
+    }
+
+    function openPendingPage() {
+        if (!settingsLoader.item || pendingPage === "")
+            return
+        if (settingsLoader.item.openPage)
+            settingsLoader.item.openPage(pendingPage)
+        pendingPage = ""
+    }
+
+    function retryFailedLoad() {
+        if (directWorkoutsActive) {
+            var workoutsSource = directWorkoutsLoader.source
+            directWorkoutsLoader.source = ""
+            directWorkoutsLoader.source = workoutsSource
+            return
+        }
+
+        var oldComponent = preparedMainComponent
+        settingsLoader.active = false
+        settingsLoader.source = ""
+        preparedMainComponent = null
+        if (oldComponent && oldComponent.destroy)
+            oldComponent.destroy()
+        prepareMainComponent()
+        settingsLoader.source = Qt.binding(function() {
+            return settingsPanel.preparedMainComponentReady
+                ? ""
+                : "qrc:/qml/settings/main.qml"
+        })
+        settingsLoader.active = true
+    }
+
+    function recoverFromFailedLoad() {
+        if (!goBack())
+            hide()
+    }
+
     function hide() {
+        pendingPage = ""
+        if (!active || hideAnim.running)
+            return
+        if (directWorkoutsActive && !workoutsFromSettings) {
+            showAnim.stop()
+            hideAnim.stop()
+            visible = false
+            active = false
+            leaveWorkouts()
+            return
+        }
+        showAnim.stop()
         hideAnim.start()
     }
 
-    // Returns true if settings has sub-pages that can be popped
-    function canGoBack() {
-        return settingsLoader.item && settingsLoader.item.canGoBack
-               ? settingsLoader.item.canGoBack() : false
+    function suspend() {
+        wakePreloadTimer.stop()
+        showAnim.stop()
+        hideAnim.stop()
+        visible = false
+        active = false
+        x = width
+        showRequestedAtMs = 0
+        preloadRequestedAtMs = 0
+        pendingPage = ""
+        leaveWorkouts()
+        if (settingsLoader.item && settingsLoader.item.backToMainMenu)
+            settingsLoader.item.backToMainMenu()
+        settingsLoader.active = false
+    }
+
+    function unload() {
+        suspend()
+        settingsLoader.active = false
+        settingsLoader.source = ""
+        sourcePrepared = false
     }
 
     // Pop one layer in settings navigation; returns true if popped
     function goBack() {
+        if (!active || hideAnim.running)
+            return false
+        if (directWorkoutsActive) {
+            if (workoutsFromSettings)
+                leaveWorkouts()
+            else
+                hide()
+            return true
+        }
         if (settingsLoader.item && settingsLoader.item.goBack)
             return settingsLoader.item.goBack()
         return false
@@ -68,20 +236,66 @@ Item {
         duration: 200
         easing.type: Easing.OutQuint
         onStarted: settingsPanel.visible = true
+        onStopped: settingsPanel.reportVisible()
     }
 
-    NumberAnimation {
+    SequentialAnimation {
         id: hideAnim
-        target: settingsPanel
-        property: "x"
-        from: 0
-        to: settingsPanel.width
-        duration: 200
-        easing.type: Easing.OutQuint
-        onStopped: {
-            settingsPanel.visible = false
-            settingsPanel.active = false
+        NumberAnimation {
+            target: settingsPanel
+            property: "x"
+            from: 0
+            to: settingsPanel.width
+            duration: 200
+            easing.type: Easing.OutQuint
         }
+        ScriptAction {
+            script: {
+                settingsPanel.visible = false
+                settingsPanel.active = false
+                settingsPanel.leaveWorkouts()
+            }
+        }
+    }
+
+    Timer {
+        id: wakePreloadTimer
+        interval: wakePreloadDelayMs
+        repeat: false
+        onTriggered: settingsPanel.preload()
+    }
+
+    Connections {
+        target: fitnessHost
+        function onWorkoutsPageRequested() {
+            console.warn(
+                "[SHELL] Workouts requested at " + Date.now())
+            settingsPanel.showWorkouts()
+        }
+    }
+
+    Connections {
+        target: glanceRegistry
+        function onGlanceActivationRequested(data) {
+            settingsPanel.showGlance(data)
+        }
+        function onSettingsPageRequested(pageKey) {
+            if (pageKey)
+                settingsPanel.showPage(pageKey)
+            else
+                settingsPanel.show()
+        }
+    }
+
+    onDisplayOnChanged: {
+        if (fitnessHost)
+            fitnessHost.setDisplayOn(displayOn)
+    }
+
+    Component.onCompleted: {
+        prepareMainComponent()
+        if (fitnessHost)
+            fitnessHost.setDisplayOn(displayOn)
     }
 
     // Background
@@ -92,41 +306,191 @@ Item {
 
     Loader {
         id: settingsLoader
+        z: 1
+        visible: !settingsPanel.directWorkoutsActive
         anchors.fill: parent
-        asynchronous: false  // Load synchronously for instant display
+        asynchronous: true
+        active: false
+        sourceComponent:
+            settingsPanel.preparedMainComponentReady
+            ? settingsPanel.preparedMainComponent
+            : undefined
+        source:
+            settingsPanel.preparedMainComponentReady
+            ? ""
+            : "qrc:/qml/settings/main.qml"
 
         onStatusChanged: {
+            if (status === Loader.Ready) {
+                sourcePrepared = true
+                if (preloadRequestedAtMs > 0)
+                    console.warn("[SHELL] Settings preload ready in "
+                                 + (Date.now() - preloadRequestedAtMs)
+                                 + "ms")
+                preloadRequestedAtMs = 0
+                settingsPanel.reportVisible()
+                settingsPanel.openPendingPage()
+                if (!settingsPanel.displayOn && !settingsPanel.active)
+                    settingsPanel.suspend()
+            }
             if (status === Loader.Error) {
+                sourcePrepared = false
                 console.warn("[SHELL] Failed to load settings QML: " + settingsLoader.sourceComponent)
             }
         }
+
+        Connections {
+            target: settingsLoader.item
+            ignoreUnknownSignals: true
+            function onMenuReadyChanged() {
+                settingsPanel.reportVisible()
+            }
+        }
     }
 
-    // Swipe down to close (same gesture as closing apps)
-    MouseArea {
-        id: closeGesture
-        anchors.top: parent.top
-        anchors.left: parent.left
-        anchors.right: parent.right
-        height: Dims.h(15)  // Top 15% is swipe zone
-        z: 100
-
-        property real startY: 0
-        property bool swiping: false
-
-        onPressed: {
-            startY = mouse.y
-            swiping = true
+    Loader {
+        id: directWorkoutsLoader
+        anchors.fill: parent
+        z: 2
+        active:
+            settingsPanel.directWorkoutsActive
+            || fitnessHost.preparedFitnessComponentReady
+        visible: settingsPanel.directWorkoutsActive
+        asynchronous: true
+        source: "qrc:/qml/settings/WorkoutsPage.qml"
+        onLoaded: {
+            item.routeActive = Qt.binding(function() {
+                return settingsPanel.directWorkoutsActive
+            })
         }
-        onPositionChanged: {
-            if (swiping) {
-                var dy = mouse.y - startY
-                if (dy > Dims.h(20)) {
-                    swiping = false
-                    settingsPanel.hide()
+        Connections {
+            target: directWorkoutsLoader.item
+            function onBackRequested() {
+                settingsPanel.goBack()
+            }
+        }
+        onStatusChanged: {
+            if (status === Loader.Error)
+                console.warn(
+                    "[SHELL] Failed to preload direct Workouts: "
+                    + source)
+        }
+    }
+
+    Rectangle {
+        id: loaderErrorState
+        visible:
+            settingsPanel.active
+            && ((settingsPanel.directWorkoutsActive
+                 && directWorkoutsLoader.status === Loader.Error)
+                || (!settingsPanel.directWorkoutsActive
+                    && settingsLoader.status === Loader.Error))
+        anchors.centerIn: parent
+        width: Math.min(
+            parent.width
+            - 2 * (DeviceSpecs.hasRoundScreen
+                   ? Dims.w(12) : Dims.w(6)),
+            Dims.w(78))
+        height: loaderErrorColumn.height + Dims.h(10)
+        radius: Dims.l(5)
+        color: "#E0181818"
+        border.color: "#55FFFFFF"
+        border.width: 1
+        z: 110
+
+        Column {
+            id: loaderErrorColumn
+            width: parent.width - Dims.w(8)
+            anchors.centerIn: parent
+            spacing: Dims.h(2)
+
+            Label {
+                width: parent.width
+                text:
+                    settingsPanel.directWorkoutsActive
+                    ? qsTr("Workouts unavailable")
+                    : qsTr("Settings unavailable")
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.WordWrap
+                font {
+                    pixelSize: UiScale.textPx(Dims.l(7))
+                    family: UiScale.fontFamily
+                    bold: true
+                }
+            }
+
+            Label {
+                width: parent.width
+                text:
+                    qsTr("Retry loading this screen or go back and continue.")
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.WordWrap
+                color: "#B0FFFFFF"
+                font {
+                    pixelSize: UiScale.textPx(Dims.l(5))
+                    family: UiScale.fontFamily
+                }
+            }
+
+            Row {
+                width: parent.width
+                spacing: Dims.w(2)
+
+                MouseArea {
+                    width: (parent.width - parent.spacing) / 2
+                    height: UiScale.controlPx(44)
+                    onClicked: settingsPanel.retryFailedLoad()
+
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: height / 2
+                        color: parent.pressed ? "#803A7BD5" : "#603A7BD5"
+                        border.color: "#80FFFFFF"
+                    }
+
+                    Label {
+                        anchors.fill: parent
+                        anchors.margins: Dims.w(2)
+                        text: qsTr("Retry")
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                        wrapMode: Text.WordWrap
+                        font {
+                            pixelSize: UiScale.textPx(Dims.l(5))
+                            family: UiScale.fontFamily
+                            bold: true
+                        }
+                    }
+                }
+
+                MouseArea {
+                    width: (parent.width - parent.spacing) / 2
+                    height: UiScale.controlPx(44)
+                    onClicked: settingsPanel.recoverFromFailedLoad()
+
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: height / 2
+                        color: parent.pressed ? "#80333333" : "#60333333"
+                        border.color: "#60FFFFFF"
+                    }
+
+                    Label {
+                        anchors.fill: parent
+                        anchors.margins: Dims.w(2)
+                        text: qsTr("Back")
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                        wrapMode: Text.WordWrap
+                        font {
+                            pixelSize: UiScale.textPx(Dims.l(5))
+                            family: UiScale.fontFamily
+                            bold: true
+                        }
+                    }
                 }
             }
         }
-        onReleased: swiping = false
     }
+
 }

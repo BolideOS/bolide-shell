@@ -31,21 +31,23 @@
 #define FIRSTRUN_H
 
 #include <QObject>
-#include <QDBusInterface>
 #include <MGConfItem>
+
+class PowerdDisplayAdapter;
 
 class FirstRun : public QObject
 {
     Q_OBJECT
 public:
-    explicit FirstRun(QObject *parent = nullptr);
+    explicit FirstRun(PowerdDisplayAdapter *displayAdapter,
+                      QObject *parent = nullptr);
 
     Q_INVOKABLE bool isFirstRun();
     Q_INVOKABLE void startFirstRun();
     Q_INVOKABLE void stopFirstRun();
 
 private:
-    QDBusInterface *m_mceDbus;
+    PowerdDisplayAdapter *m_displayAdapter;
     MGConfItem *firstRunDone;
 };
 

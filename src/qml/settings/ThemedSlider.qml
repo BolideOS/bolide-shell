@@ -19,6 +19,7 @@ import QtQuick 2.9
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
 import org.bolide.theme 1.0
+import org.bolide.ui 1.0
 
 Item {
     id: root
@@ -30,6 +31,8 @@ Item {
     property string unitMarker: "%"
     property bool valueLabelVisible: true
     property int minValue: 10  // optional floor (for brightness)
+    implicitHeight: UiScale.controlPx(44)
+    signal valueEdited(int value)
 
     // Fraction 0..1 of how "full" the slider is
     readonly property real fraction: max > min ? Math.max(0, Math.min(1, (value - min) / (max - min))) : 0
@@ -51,6 +54,7 @@ Item {
 
     IntSelector {
         id: selector
+        objectName: "adaptiveSliderSelector"
         anchors.fill: parent
         min: root.min
         max: root.max
@@ -58,6 +62,13 @@ Item {
         unitMarker: root.unitMarker
         valueLabelVisible: root.valueLabelVisible
         value: root.value
-        onValueChanged: root.value = value
+        onValueChanged: {
+            if (root.value !== value) {
+                root.valueEdited(value)
+                selector.value = Qt.binding(function() {
+                    return root.value
+                })
+            }
+        }
     }
 }

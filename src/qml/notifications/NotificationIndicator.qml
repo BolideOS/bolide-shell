@@ -30,11 +30,13 @@
 import QtQuick 2.9
 import org.nemomobile.lipstick 0.1
 import org.asteroid.controls 1.0
+import org.bolide.ui 1.0
 
 Item {
     id: notifIndic
     property QtObject panelsGrid
-    property real iconSize: height
+    property real iconSize:
+        Math.min(height, UiScale.controlPx(Dims.l(5)))
     property int currentIndex
     property var icons: []
     visible: false

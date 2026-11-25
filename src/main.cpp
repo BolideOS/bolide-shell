@@ -7,6 +7,8 @@
  */
 
 #include <QFont>
+#include <QQuickItem>
+#include <QQuickWindow>
 #include <QScreen>
 #include <QQmlEngine>
 #include <QQmlContext>
@@ -21,23 +23,31 @@
 // Launcher types
 #include "applauncherbackground.h"
 #include "firstrun.h"
+#include "fontcatalog.h"
 #include "launcherlocalemanager.h"
 #include "gesturefilterarea.h"
 #include "notificationsnoozer.h"
 #include "applauncher.h"
+#include "glanceregistry.h"
+#include "fitnessruntimeadapter.h"
+#include "fitnessshellhost.h"
 
 // Settings types
 #include "volumecontrol.h"
-#include "tilttowake.h"
-#include "taptowake.h"
 #include "sysinfo.h"
+#include "powerdqnameddisplaytransport.h"
+#include "powerddisplayadapter.h"
 
 int main(int argc, char **argv)
 {
     QmlPath::append(":/qml/");
     HomeApplication app(argc, argv, QString());
 
-    FirstRun *firstRun = new FirstRun();
+    PowerdNamedDisplayTransport *displayTransport =
+        new PowerdNamedDisplayTransport(&app);
+    PowerdDisplayAdapter *powerdDisplay =
+        new PowerdDisplayAdapter(displayTransport, &app);
+    FirstRun *firstRun = new FirstRun(powerdDisplay, &app);
     LauncherLocaleManager *launcherLocaleManager = new LauncherLocaleManager();
     QObject::connect(app.localeManager(), SIGNAL(localeChanged()), launcherLocaleManager, SLOT(onLocaleChanged()));
 
@@ -47,7 +57,6 @@ int main(int argc, char **argv)
     app.installTranslator(settingsTranslator);
 
     QGuiApplication::setFont(QFont("Noto Sans"));
-    app.setCompositorPath("qrc:/qml/compositor.qml");
 
     Qt::ScreenOrientation nativeOrientation = app.primaryScreen()->nativeOrientation();
     QByteArray v = qgetenv("LAUNCHER_NATIVEORIENTATION");
@@ -65,6 +74,31 @@ int main(int argc, char **argv)
 
     app.engine()->rootContext()->setContextProperty("nativeOrientation", nativeOrientation);
     app.engine()->rootContext()->setContextProperty("firstRun", firstRun);
+    app.engine()->rootContext()->setContextProperty(
+        "powerdDisplay", powerdDisplay);
+    GlanceRegistry *glanceRegistry = new GlanceRegistry(&app);
+    if (!glanceRegistry->registerService()) {
+        qWarning("Failed to register org.bolideos.Glances");
+    }
+    app.engine()->rootContext()->setContextProperty(
+        "glanceRegistry", glanceRegistry);
+    FitnessRuntimeAdapter *fitnessRuntime =
+        new FitnessRuntimeAdapter(&app);
+    FitnessShellHost *fitnessHost =
+        new FitnessShellHost(fitnessRuntime, &app);
+    fitnessHost->prepareFitnessComponent(app.engine());
+    QObject::connect(
+        glanceRegistry,
+        &GlanceRegistry::workoutsRequested,
+        fitnessHost,
+        &FitnessShellHost::requestWorkoutsPage);
+    QObject::connect(
+        glanceRegistry,
+        &GlanceRegistry::glancesRequested,
+        fitnessHost,
+        &FitnessShellHost::requestGlancesPage);
+    app.engine()->rootContext()->setContextProperty(
+        "fitnessHost", fitnessHost);
 
     // Kernel version for settings About page
     utsname buf;
@@ -80,17 +114,27 @@ int main(int argc, char **argv)
 
     // Register settings QML types
     qmlRegisterType<VolumeControl>("org.bolide.settings", 1, 0, "VolumeControl");
-    qmlRegisterType<TiltToWake>("org.bolide.settings", 1, 0, "TiltToWake");
-    qmlRegisterType<TapToWake>("org.bolide.settings", 1, 0, "TapToWake");
     qmlRegisterType<SysInfo>("org.bolide.settings", 1, 0, "SysInfo");
+    qmlRegisterType<FontCatalog>("org.bolide.settings", 1, 0, "FontCatalog");
     qmlRegisterSingletonType(QUrl("qrc:/qml/settings/Theme.qml"), "org.bolide.theme", 1, 0, "Theme");
 
+    // setCompositorPath creates the compositor QML synchronously, so every
+    // compositor-visible context object must be registered first.
+    app.setCompositorPath("qrc:/qml/compositor.qml");
     app.setQmlPath("qrc:/qml/MainScreen.qml");
 
-    // Platform env (EGL_PLATFORM, QT_QPA_PLATFORM) comes from
-    // /var/lib/environment/compositor/*.conf — do NOT override here.
-    // The compositor IS the hwcomposer, not a wayland client.
+    // HomeApplication already selected hwcomposer. Child processes need the
+    // Wayland backend so invoker-launched apps create client surfaces here.
+    qputenv("EGL_PLATFORM", QByteArrayLiteral("wayland"));
+    qputenv("QT_QPA_PLATFORM", QByteArrayLiteral("wayland"));
+    qputenv("QT_WAYLAND_DISABLE_WINDOWDECORATION",
+            QByteArrayLiteral("1"));
     app.mainWindowInstance()->showFullScreen();
+    HomeWindow *homeWindow = app.mainWindowInstance();
+    if (homeWindow->rootObject())
+        fitnessHost->attachWindow(homeWindow->rootObject()->window());
+    else
+        qCritical("Failed to attach Fitness runtime: shell window has no root object");
 
     // No preloading needed — settings is in-process now
 

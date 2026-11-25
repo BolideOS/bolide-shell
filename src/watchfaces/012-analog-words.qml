@@ -23,7 +23,7 @@ import QtQuick.Shapes 1.0
 import QtGraphicalEffects 1.0
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
-import Nemo.Mce 1.0
+import org.bolide.ui 1.0
 
 Item {
     anchors.fill: parent
@@ -67,7 +67,7 @@ Item {
                 smooth: true
                 textureSize: Qt.size(nightstandMode.width * 2, nightstandMode.height * 2)
             }
-            visible: nightstandMode.active
+            visible: nightstandMode.active && batteryChargePercentage.known
 
             Repeater {
                 id: segmentedArc
@@ -114,9 +114,7 @@ Item {
             }
         }
 
-        MceBatteryLevel {
-            id: batteryChargePercentage
-        }
+        QtObject { id: batteryChargePercentage; property bool known: powerdDisplay.batteryKnown; property int percent: powerdDisplay.batteryLevel; property string displayText: known && powerdDisplay.batteryLevel >= 0 ? powerdDisplay.batteryLevel + "%" : "--" }
 
         Rectangle {
             id: circleBack
@@ -134,8 +132,8 @@ Item {
             Text {
                 id: minuteDisplay
 
-                font.pixelSize: parent.height * 0.549
-                font.family: "Montserrat"
+                font.pixelSize: UiScale.textPx(parent.height * 0.549)
+                font.family: UiScale.fontFamily || "Montserrat"
                 font.styleName: "Regular"
                 color: "black"
                 opacity: 1
@@ -183,8 +181,12 @@ Item {
 
                     property var heightFontOffest: (index > 0 && index < 7) ? -parent.height * 0.05 : parent.height * 0.05
 
-                    font.pixelSize: parent.height * (hour == index ? 0.70 : 0.56)
-                    font.family: "SourceSansPro"
+                    font.pixelSize: Math.min(
+                        UiScale.textPx(
+                            parent.height *
+                            (hour == index ? 0.70 : 0.56)),
+                        parent.height * (hour == index ? 0.82 : 0.66))
+                    font.family: UiScale.fontFamily || "SourceSansPro"
                     font.styleName: hour == index ? "Semibold" : "Light"
                     font.letterSpacing: hour == index ? -parent.height * 0.02 : parent.height * 0.001
                     color: "black"
