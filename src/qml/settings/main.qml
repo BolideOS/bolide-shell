@@ -23,6 +23,8 @@ import org.asteroid.utils 1.0
 import org.bolide.settings 1.0
 import org.bolide.theme 1.0
 import Nemo.Configuration 1.0
+import org.asteroid.utils 1.0
+import "../Wallpaper.js" as Wallpaper
 
 Application {
     id: app
@@ -30,6 +32,7 @@ Application {
     centerColor: Theme.appCenterColor
     outerColor: Theme.appOuterColor
     property bool menuReady: false
+    property bool backgroundSuspended: false
 
     // Provide bgCenterColor/bgOuterColor for QML wallpapers (e.g. flatmesh.qml)
     // that expect these from the launcher's context.
@@ -39,39 +42,99 @@ Application {
     ConfigurationValue {
         id: wallpaperSource
         key: "/desktop/bolide/background-filename"
-        defaultValue: ""
+        defaultValue: Wallpaper.defaultSource(Wallpaper.shellRoot)
 
         function updateWallpaper() {
-            var endsWithQml = /qml$/;
-            if (wallpaperSource.value && wallpaperSource.value !== "") {
-                if (endsWithQml.test(wallpaperSource.value)) {
-                    wallpaperLoader.sourceComponent = undefined
-                    wallpaperLoader.source = wallpaperSource.value
-                } else {
-                    wallpaperLoader.source = ""
-                    wallpaperLoader.sourceComponent = imageWallpaper
-                }
-            } else {
+            if (app.backgroundSuspended)
+                return
+            var configured = String(wallpaperSource.value || "")
+            var source = Wallpaper.canonicalSource(
+                configured, Wallpaper.shellRoot)
+            if (!Wallpaper.isSolid(source)
+                    && !Wallpaper.isBundledImage(source, Wallpaper.shellRoot)
+                    && !FileInfo.exists(source)) {
+                source = Wallpaper.defaultSource(Wallpaper.shellRoot)
+            }
+            if (source !== configured) {
+                wallpaperSource.value = source
+                return
+            }
+            if (Wallpaper.isSolid(source)) {
                 wallpaperLoader.source = ""
                 wallpaperLoader.sourceComponent = undefined
+            } else if (/\.qml$/i.test(source)) {
+                wallpaperLoader.sourceComponent = undefined
+                wallpaperLoader.source = source
+            } else {
+                wallpaperLoader.source = ""
+                wallpaperLoader.sourceComponent = imageWallpaper
             }
         }
+
+        function useFallback() {
+            wallpaperSource.value =
+                Wallpaper.defaultSource(Wallpaper.shellRoot)
+        }
+
         Component.onCompleted: updateWallpaper()
         onValueChanged: updateWallpaper()
+    }
+
+    function suspendBackground() {
+        if (backgroundSuspended)
+            return
+        backgroundSuspended = true
+        wallpaperLoader.source = ""
+        wallpaperLoader.sourceComponent = undefined
+    }
+
+    function resumeBackground() {
+        if (!backgroundSuspended)
+            return
+        backgroundSuspended = false
+        wallpaperSource.updateWallpaper()
     }
 
     Component {
         id: imageWallpaper
         Image {
             source: wallpaperSource.value
+            asynchronous: true
+            cache: true
             fillMode: Image.PreserveAspectCrop
+            onStatusChanged: {
+                if (status === Image.Error)
+                    wallpaperSource.useFallback()
+            }
         }
+    }
+
+    Rectangle {
+        anchors.fill: parent
+        color: Wallpaper.solidColor(wallpaperSource.value)
+        visible: Wallpaper.isSolid(wallpaperSource.value)
+        z: 0
     }
 
     Loader {
         id: wallpaperLoader
         anchors.fill: parent
         z: 1
+        asynchronous: true
+        onStatusChanged: {
+            if (status === Loader.Error)
+                wallpaperSource.useFallback()
+        }
+    }
+
+    // Keeps menu text legible over bright or busy wallpapers.
+    Rectangle {
+        objectName: "settingsWallpaperScrim"
+        anchors.fill: parent
+        z: 2
+        color: "black"
+        opacity: 0.65
+        visible: !Wallpaper.isSolid(wallpaperSource.value)
     }
 
     ConfigurationValue {
@@ -96,6 +159,7 @@ Application {
     }
 
     Component { id: quickPanelLayer; QuickPanelPage {} }
+    Component { id: glancesLayer; GlancesPage {} }
     Component { id: timeLayer; TimePage {} }
     Component { id: dateLayer; DatePage {} }
     Component { id: timezoneLayer; TimezonePage {} }
@@ -109,8 +173,31 @@ Application {
         NightstandWatchfacePage {}
     }
     Component { id: unitsLayer; UnitsPage {} }
+    Component { id: calendarLayer; CalendarPage {} }
     Component { id: wallpaperLayer; WallpaperPage {} }
-    Component { id: watchfaceLayer; WatchfacePage {} }
+    Component {
+        id: watchfaceLayer
+        WatchfacePage {
+            onBackgroundSettingsRequested:
+                layerStack.push(strideBackgroundLayer)
+        }
+    }
+    Component {
+        id: strideBackgroundLayer
+        Item {
+            objectName: "strideBackgroundPage"
+            WallpaperPage {
+                anchors.fill: parent
+                anchors.topMargin: title.height
+                configurationKey: "/desktop/bolide/watchfaces/stride/background"
+                defaultBackground: "solid:#000000"
+            }
+            PageTitle {
+                id: title
+                text: qsTr("Background")
+            }
+        }
+    }
     Component { id: launcherLayer; LauncherPage {} }
     Component { id: usbLayer; USBPage {} }
     Component { id: powerLayer; PowerPage {} }
@@ -127,10 +214,15 @@ Application {
         property Component firstPage: firstPageComponent
         property var firstPageItem: null
         property var layers: []
+        property var pendingIncubator: null
+        property string pendingPageKey: ""
+        property real pageRequestedAtMs: 0
         readonly property var currentLayer:
             layers.length > 0
             ? layers[layers.length - 1]
             : null
+        readonly property bool pageCreationPending:
+            pendingIncubator !== null
 
         function prepareProperties(properties, depth) {
             var result = {}
@@ -170,6 +262,52 @@ Application {
             firstPageItem.visible = layers.length === 0
         }
 
+        function clearPendingIncubator() {
+            var incubator = pendingIncubator
+            pendingIncubator = null
+            pendingPageKey = ""
+            pageRequestedAtMs = 0
+            if (incubator && incubator.clear)
+                incubator.clear()
+        }
+
+        function finishPush(incubator, status) {
+            if (incubator !== pendingIncubator)
+                return
+            if (status === Component.Loading
+                    || status === Component.Null)
+                return
+
+            var key = pendingPageKey
+            var requestedAtMs = pageRequestedAtMs
+            if (status === Component.Error || !incubator.object) {
+                console.warn(
+                    "[SHELL] Failed to create Settings page"
+                    + (key.length ? " " + key : ""))
+                if (pendingIncubator)
+                    clearPendingIncubator()
+                return
+            }
+
+            var layer = incubator.object
+            pendingIncubator = null
+            pendingPageKey = ""
+            pageRequestedAtMs = 0
+            if (firstPageItem)
+                firstPageItem.visible = false
+            for (var i = 0; i < layers.length; i++)
+                layers[i].visible = false
+            var next = layers.slice()
+            next.push(layer)
+            layer.visible = true
+            layers = next
+            if (requestedAtMs > 0) {
+                console.warn(
+                    "[SHELL] Settings page " + key + " ready in "
+                    + (Date.now() - requestedAtMs) + "ms")
+            }
+        }
+
         function push(component, properties) {
             if (!component) {
                 console.warn(
@@ -181,30 +319,36 @@ Application {
                     "[SHELL] Settings component is not ready")
                 return null
             }
-            if (firstPageItem)
-                firstPageItem.visible = false
-            for (var i = 0; i < layers.length; i++)
-                layers[i].visible = false
-            var next = layers.slice()
-            var layer = component.createObject(
-                layerStack,
-                prepareProperties(properties, next.length + 1))
-            if (!layer) {
-                if (firstPageItem && next.length === 0)
-                    firstPageItem.visible = true
-                for (var j = 0; j < next.length; j++)
-                    next[j].visible = j === next.length - 1
+            var queuedPageKey = pendingPageKey
+            var queuedPageRequestedAtMs = pageRequestedAtMs
+            if (pendingIncubator)
+                clearPendingIncubator()
+            pendingPageKey = queuedPageKey
+            pageRequestedAtMs = queuedPageRequestedAtMs
+            var pageProperties =
+                prepareProperties(properties, layers.length + 1)
+            pageProperties.visible = false
+            var incubator = component.incubateObject(
+                layerStack, pageProperties, Qt.Asynchronous)
+            if (!incubator) {
                 console.warn(
-                    "[SHELL] Failed to create Settings page: "
+                    "[SHELL] Failed to incubate Settings page: "
                     + component.errorString())
                 return null
             }
-            next.push(layer)
-            layers = next
-            return layer
+            pendingIncubator = incubator
+            incubator.onStatusChanged = function(status) {
+                layerStack.finishPush(incubator, status)
+            }
+            finishPush(incubator, incubator.status)
+            return incubator
         }
 
         function pop(layer) {
+            if (pageCreationPending) {
+                clearPendingIncubator()
+                return true
+            }
             if (layers.length === 0)
                 return false
             if (layer && layer !== layers[layers.length - 1])
@@ -228,10 +372,11 @@ Application {
     function openPage(key) {
         if (key === "workouts") {
             fitnessHost.requestWorkoutsPage()
-            return
+            return true
         }
         var pages = {
             "quickpanel": quickPanelLayer,
+            "glances": glancesLayer,
             "time": timeLayer,
             "date": dateLayer,
             "timezone": timezoneLayer,
@@ -242,6 +387,7 @@ Application {
             "nightstand": nightstandLayer,
             "nightstandwatchface": nightstandWatchfaceLayer,
             "units": unitsLayer,
+            "calendar": calendarLayer,
             "wallpaper": wallpaperLayer,
             "watchface": watchfaceLayer,
             "launcher": launcherLayer,
@@ -255,10 +401,18 @@ Application {
         var page = pages[key]
         if (!page) {
             console.warn("[SHELL] Unknown settings page: " + key)
-            return
+            return false
         }
         console.warn("[SHELL] Opening settings page " + key)
-        layerStack.push(page)
+        layerStack.pendingPageKey = key
+        layerStack.pageRequestedAtMs = Date.now()
+        var incubator = layerStack.push(page)
+        if (!incubator) {
+            layerStack.pendingPageKey = ""
+            layerStack.pageRequestedAtMs = 0
+            return false
+        }
+        return true
     }
 
     Component {
@@ -358,6 +512,8 @@ Application {
                 //% "Quick Panel"
                 menuModel.append({title: qsTr("Quick Panel"), iconName: "ios-quickpanel-batterybottom", pageKey: "quickpanel"})
                 menuModel.append({title: qsTr("Workouts"), iconName: "ios-fitness-outline", pageKey: "workouts"})
+                //% "Glances"
+                menuModel.append({title: qsTr("Glances"), iconName: "ios-star-outline", pageKey: "glances"})
                 if (DeviceSpecs.hasSpeaker) {
                     //% "Sound"
                     menuModel.append({title: qsTr("Sound"), iconName: "ios-sound-outline", pageKey: "sound"})
@@ -376,6 +532,8 @@ Application {
                 menuModel.append({title: qsTr("Date"), iconName: "ios-date-outline", pageKey: "date"})
                 //% "Units"
                 menuModel.append({title: qsTr("Units"), iconName: "ios-units-outline", pageKey: "units"})
+                //% "Calendar"
+                menuModel.append({title: qsTr("Calendar"), iconName: "ios-calendar-outline", pageKey: "calendar"})
                 //% "Language"
                 menuModel.append({title: qsTr("Language"), iconName: "ios-earth-outline", pageKey: "language"})
                 //% "Time zone"
@@ -397,6 +555,7 @@ Application {
         }
     }
     function backToMainMenu() {
+        layerStack.clearPendingIncubator()
         while (layerStack.layers.length > 0) {
             layerStack.pop(layerStack.currentLayer)
         }
@@ -404,9 +563,14 @@ Application {
 
     function canGoBack() {
         return layerStack.layers.length > 0
+            || layerStack.pageCreationPending
     }
 
     function goBack() {
+        if (layerStack.pageCreationPending) {
+            layerStack.pop()
+            return true
+        }
         if (layerStack.layers.length > 0) {
             layerStack.pop(layerStack.currentLayer)
             return true

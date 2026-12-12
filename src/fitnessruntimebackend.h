@@ -20,6 +20,9 @@ public:
     virtual QUrl qmlEntryUrl() const = 0;
     virtual QUrl glanceCardUrl() const = 0;
     virtual void setDisplayVisible(bool visible) = 0;
+    virtual void refreshGlances()
+    {
+    }
 };
 
 #endif // FITNESSRUNTIMEBACKEND_H

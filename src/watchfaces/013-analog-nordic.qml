@@ -376,44 +376,6 @@ Item {
             }
 
             Canvas {
-                id: secondHand
-
-                property int second: 0
-
-                anchors.fill: parent
-                smooth: true
-                renderStrategy: Canvas.Cooperative
-                visible: !displayAmbient && !nightstandMode.active
-
-                onPaint: {
-                    var ctx = getContext("2d")
-                    ctx.reset()
-                    ctx.shadowColor = Qt.rgba(0, 0, 0, .7)
-                    ctx.shadowOffsetX = 5
-                    ctx.shadowOffsetY = 5
-                    ctx.shadowBlur = 3
-                    ctx.strokeStyle = "red"
-                    ctx.lineWidth = parent.height * .01
-                    ctx.beginPath()
-                    ctx.moveTo(parent.width / 2, parent.height / 2)
-                    ctx.lineTo(parent.width / 2 + Math.cos((second - 45) / 60 * 2 * Math.PI) * width * .15,
-                               parent.height / 2 + Math.sin((second - 45) / 60 * 2 * Math.PI) * width * .15)
-                    ctx.stroke()
-                    ctx.closePath()
-                    ctx.beginPath()
-                    ctx.lineWidth = parent.height * .006
-                    ctx.arc(parent.width / 2, parent.height / 2, parent.height * .012, 0, 2 * Math.PI, false)
-                    ctx.fill()
-                    ctx.moveTo(parent.width / 2, parent.height / 2)
-                    ctx.lineTo(parent.width / 2 + Math.cos((second - 15) / 60 * 2 * Math.PI) * width * .45,
-                               parent.height / 2 + Math.sin((second - 15) / 60 * 2 * Math.PI) * width * .45)
-                    ctx.stroke()
-                    ctx.closePath()
-
-                }
-            }
-
-            Canvas {
                 id: nailDot
 
                 anchors.fill: parent
@@ -438,11 +400,7 @@ Item {
             function onTimeChanged() {
                 var hour = wallClock.time.getHours()
                 var minute = wallClock.time.getMinutes()
-                var second = wallClock.time.getSeconds()
-                if(secondHand.second !== second) {
-                    secondHand.second = second
-                    secondHand.requestPaint()
-                }if(hourHand.hour !== hour) {
+                if(hourHand.hour !== hour) {
                     hourHand.hour = hour
                 }if(minuteHand.minute !== minute) {
                     minuteHand.minute = minute
@@ -455,9 +413,6 @@ Item {
         Component.onCompleted: {
             var hour = wallClock.time.getHours()
             var minute = wallClock.time.getMinutes()
-            var second = wallClock.time.getSeconds()
-            secondHand.second = second
-            secondHand.requestPaint()
             minuteHand.minute = minute
             minuteHand.requestPaint()
             hourHand.hour = hour

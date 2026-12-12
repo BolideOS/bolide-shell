@@ -56,6 +56,17 @@ add_test(NAME tst_fontcatalog
 set_tests_properties(tst_fontcatalog PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+add_executable(tst_glanceregistry
+    tst_glanceregistry.cpp
+    ../src/glanceregistry.cpp
+    ../src/glanceregistry.h)
+target_include_directories(tst_glanceregistry PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/../src)
+target_link_libraries(tst_glanceregistry PRIVATE
+    Qt5::Core Qt5::DBus Qt5::Test)
+add_test(NAME tst_glanceregistry
+    COMMAND tst_glanceregistry)
+
 add_executable(tst_adaptiveui
     tst_adaptiveui.cpp
     ../src/fontcatalog.cpp
@@ -70,13 +81,18 @@ target_link_libraries(tst_adaptiveui PRIVATE
     Qt5::Qml Qt5::Quick Qt5::Gui Qt5::Test)
 target_compile_definitions(tst_adaptiveui PRIVATE
     ADAPTIVE_QML_TEST="${CMAKE_CURRENT_SOURCE_DIR}/tst_adaptive_ui.qml"
+    STRIDE_WATCHFACE_QML="${CMAKE_CURRENT_SOURCE_DIR}/../src/watchfaces/020-stride.qml"
+    SHELL_WALLPAPERS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../wallpapers"
     MOCK_FITNESS_VIEW="${CMAKE_CURRENT_SOURCE_DIR}/mock_fitness_view.qml"
     SETTINGS_MAIN_QML="${CMAKE_CURRENT_SOURCE_DIR}/../src/qml/settings/main.qml"
+    STANDALONE_WALLPAPER_QML_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../../bolide-settings/src/qml"
     PROFILE_EDIT_QML="${CMAKE_CURRENT_SOURCE_DIR}/../src/qml/settings/ProfileEditPage.qml"
     AUTOMATION_EDIT_QML="${CMAKE_CURRENT_SOURCE_DIR}/../src/qml/settings/AutomationEditPage.qml"
     SHELL_MOCK_QML_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../../bolide-settings/tests/mock-qml"
     UI_SCALE_QML="${CMAKE_CURRENT_SOURCE_DIR}/../../meta-bolide/recipes-bolide/bolide-ui/files/UiScale.qml"
-    THEME_QML="${CMAKE_CURRENT_SOURCE_DIR}/../src/qml/settings/Theme.qml")
+    SHELL_UI_SCALE_QML="${CMAKE_CURRENT_SOURCE_DIR}/../src/qml/settings/ShellUiScale.qml"
+    THEME_QML="${CMAKE_CURRENT_SOURCE_DIR}/../src/qml/settings/Theme.qml"
+    GLANCE_STYLE_QML="${CMAKE_CURRENT_SOURCE_DIR}/../src/qml/GlanceStyle.qml")
 add_test(NAME tst_adaptiveui
     COMMAND tst_adaptiveui)
 set_tests_properties(tst_adaptiveui PROPERTIES

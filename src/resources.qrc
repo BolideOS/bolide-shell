@@ -19,6 +19,15 @@
         <file alias="FirstRunConfig.qml">qml/firstrun/FirstRunConfig.qml</file>
         <file alias="Tutorial.qml">qml/firstrun/Tutorial.qml</file>
         <file alias="desktop.js">qml/desktop.js</file>
+        <file alias="GlanceCatalog.js">qml/GlanceCatalog.js</file>
+        <file alias="GlanceData.js">qml/GlanceData.js</file>
+        <file alias="GlanceStyle.qml">qml/GlanceStyle.qml</file>
+        <file alias="GlanceBar.qml">qml/GlanceBar.qml</file>
+        <file alias="GlanceCard.qml">qml/GlanceCard.qml</file>
+        <file alias="glances/GlanceInstalledApps.qml">qml/glances/GlanceInstalledApps.qml</file>
+        <file alias="glances/GlanceSourceCalendar.qml">qml/glances/GlanceSourceCalendar.qml</file>
+        <file alias="glances/GlanceSourceNotifications.qml">qml/glances/GlanceSourceNotifications.qml</file>
+        <file alias="glances/GlanceSourceWeather.qml">qml/glances/GlanceSourceWeather.qml</file>
         <file alias="weathericons.js">qml/today/weathericons.js</file>
         <file alias="compositor/WindowWrapperBase.qml">qml/compositor/WindowWrapperBase.qml</file>
         <file alias="compositor/CircleMaskShader.qml">qml/compositor/CircleMaskShader.qml</file>
@@ -38,6 +47,7 @@
         <!-- Settings QML -->
         <file alias="settings/main.qml">qml/settings/main.qml</file>
         <file alias="settings/Theme.qml">qml/settings/Theme.qml</file>
+        <file alias="settings/ShellUiScale.qml">qml/settings/ShellUiScale.qml</file>
         <file alias="settings/ThemePage.qml">qml/settings/ThemePage.qml</file>
         <file alias="settings/LanguagePage.qml">qml/settings/LanguagePage.qml</file>
         <file alias="settings/TimePage.qml">qml/settings/TimePage.qml</file>
@@ -48,10 +58,13 @@
         <file alias="settings/SoundPage.qml">qml/settings/SoundPage.qml</file>
         <file alias="settings/NightstandPage.qml">qml/settings/NightstandPage.qml</file>
         <file alias="settings/NightstandWatchfacePage.qml">qml/settings/NightstandWatchfacePage.qml</file>
+        <file alias="settings/GlancesPage.qml">qml/settings/GlancesPage.qml</file>
+        <file alias="settings/CalendarPage.qml">qml/settings/CalendarPage.qml</file>
         <file alias="settings/UnitsPage.qml">qml/settings/UnitsPage.qml</file>
         <file alias="settings/QuickPanelPage.qml">qml/settings/QuickPanelPage.qml</file>
         <file alias="settings/WorkoutsPage.qml">qml/settings/WorkoutsPage.qml</file>
         <file alias="settings/WallpaperPage.qml">qml/settings/WallpaperPage.qml</file>
+        <file alias="Wallpaper.js">qml/Wallpaper.js</file>
         <file alias="settings/WatchfacePage.qml">qml/settings/WatchfacePage.qml</file>
         <file alias="settings/WatchfaceChooser.qml">qml/settings/WatchfaceChooser.qml</file>
         <file alias="settings/WatchfaceSelector.qml">qml/settings/WatchfaceSelector.qml</file>
@@ -79,6 +92,5 @@
 
         <!-- Settings wrapper -->
         <file alias="SettingsPanel.qml">qml/SettingsPanel.qml</file>
-        <file alias="GlanceSummaryRow.qml">qml/GlanceSummaryRow.qml</file>
     </qresource>
 </RCC>

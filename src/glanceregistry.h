@@ -111,6 +111,7 @@ private:
     QHash<QString, QString> m_desktopToAppId;
 
     QTimer m_saveTimer;
+    QTimer m_changeTimer;
 
     static GlanceRegistry *s_instance;
 };

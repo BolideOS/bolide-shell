@@ -1,10 +1,12 @@
 import pathlib
+import re
 import unittest
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 QML = ROOT / "src" / "qml"
 SETTINGS = QML / "settings"
+SOURCE_ROOT = ROOT.parent
 
 
 class BatteryUiStaticTests(unittest.TestCase):
@@ -21,8 +23,11 @@ class BatteryUiStaticTests(unittest.TestCase):
             panel,
             r"wakePreloadDelayMs:\s*physicalWakeHardCeilingMs \+ 130",
         )
-        self.assertIn(': "qrc:/qml/settings/main.qml"', panel)
-        self.assertIn("function preload()", panel)
+        self.assertIn('"qrc:/qml/settings/main.qml"', panel)
+        preload = panel.split("function preload()", 1)[1].split(
+            "function schedulePreload()", 1
+        )[0]
+        self.assertIn("prepareMainComponent()", preload)
         self.assertIn("function prepareMainComponent()", panel)
         self.assertIn("preparedMainComponentReady", panel)
         self.assertIn("function schedulePreload()", panel)
@@ -55,8 +60,26 @@ class BatteryUiStaticTests(unittest.TestCase):
         suspend = panel.split("function suspend()", 1)[1].split(
             "function unload()", 1
         )[0]
-        self.assertIn("settingsLoader.active = false", suspend)
+        self.assertIn("settingsLoader.item.backToMainMenu()", suspend)
+        self.assertNotIn("settingsLoader.active = false", suspend)
+        self.assertIn("settingsLoader.item.suspendBackground()", suspend)
+        show = panel.split("function show()", 1)[1].split(
+            "function showPage(key)", 1
+        )[0]
+        self.assertNotIn("settingsLoader.item.resumeBackground()", show)
+        report_visible = panel.split(
+            "function reportVisible()", 1
+        )[1].split("function show()", 1)[0]
+        self.assertIn(
+            "settingsLoader.item.resumeBackground()", report_visible
+        )
         self.assertNotIn('settingsLoader.source = ""', suspend)
+        self.assertNotIn(
+            'source: "qrc:/qml/settings/main.qml"',
+            panel.split("Loader {", 1)[1].split(
+                "Loader {", 1
+            )[0],
+        )
         ready_handler = panel.split(
             "if (status === Loader.Ready)", 1
         )[1].split("if (status === Loader.Error)", 1)[0]
@@ -87,6 +110,7 @@ class BatteryUiStaticTests(unittest.TestCase):
             "NightstandPage",
             "NightstandWatchfacePage",
             "UnitsPage",
+            "GlancesPage",
             "WallpaperPage",
             "WatchfacePage",
             "LauncherPage",
@@ -117,6 +141,17 @@ class BatteryUiStaticTests(unittest.TestCase):
         self.assertIn("id: settingsListInput", main)
         self.assertIn("preventStealing: true", main)
         self.assertIn("function openPage(key)", main)
+        self.assertIn(
+            "component.incubateObject(\n"
+            "                layerStack, pageProperties, Qt.Asynchronous)",
+            main,
+        )
+        self.assertIn("property var pendingIncubator: null", main)
+        self.assertIn("pageCreationPending", main)
+        self.assertIn(
+            "[SHELL] Settings page \" + key + \" ready in ",
+            main,
+        )
         self.assertIn('id: powerManagerLayer; PowerManagerPage {}', main)
         self.assertIn('id: healthLayer; HealthPage {}', main)
         self.assertIn('"powermanager": powerManagerLayer', main)
@@ -126,6 +161,7 @@ class BatteryUiStaticTests(unittest.TestCase):
             "/usr/share/bolide-shell/watchfaces-preview",
             selector,
         )
+        self.assertIn("z: 10", selector)
         self.assertNotIn(
             "${assetPath}watchfaces-preview/",
             selector,
@@ -159,6 +195,23 @@ class BatteryUiStaticTests(unittest.TestCase):
         resources = self.read(ROOT / "src" / "resources.qrc")
         settings = self.read(SETTINGS / "main.qml")
         workouts = self.read(SETTINGS / "WorkoutsPage.qml")
+        fitness_runtime = self.read(
+            SOURCE_ROOT / "bolide-fitness" / "src" / "fitnessruntime.cpp"
+        )
+        fitness_backend = self.read(
+            SOURCE_ROOT
+            / "bolide-fitness"
+            / "src"
+            / "core"
+            / "workoutbackend.cpp"
+        )
+        fitness_backend_header = self.read(
+            SOURCE_ROOT
+            / "bolide-fitness"
+            / "src"
+            / "core"
+            / "workoutbackend.h"
+        )
 
         self.assertEqual(main.count("new FitnessRuntimeAdapter"), 1)
         self.assertEqual(main.count("new FitnessShellHost"), 1)
@@ -179,7 +232,8 @@ class BatteryUiStaticTests(unittest.TestCase):
         self.assertIn("BolideFitness::FitnessRuntime", cmake)
         self.assertIn("bolide-fitness", recipe)
         self.assertIn("settings/WorkoutsPage.qml", resources)
-        self.assertIn("GlanceSummaryRow.qml", resources)
+        self.assertIn("GlanceCard.qml", resources)
+        self.assertNotIn("GlanceSummaryRow.qml", resources)
         self.assertNotIn('"workouts":', settings)
         self.assertIn('"workouts"', settings)
         self.assertIn('pageKey: "workouts"', settings)
@@ -215,6 +269,35 @@ class BatteryUiStaticTests(unittest.TestCase):
         self.assertNotIn("viewFramePresented", workouts)
         self.assertNotIn("BusyIndicator", workouts)
         self.assertIn('color: "#050505"', workouts)
+        update_route = workouts.split(
+            "function updateRouteActivity()", 1
+        )[1].split("Rectangle {", 1)[0]
+        self.assertIn(
+            "if (fitnessView.status === Loader.Ready)\n"
+            "                fitnessHost.setViewActive(true)",
+            update_route,
+        )
+        self.assertIn(
+            "else\n                fitnessHost.setViewActive(false)",
+            update_route,
+        )
+        attach_window = fitness_runtime.split(
+            "void FitnessRuntime::attachWindow", 1
+        )[1].split("void FitnessRuntime::setDisplayVisible", 1)[0]
+        set_visible = fitness_runtime.split(
+            "void FitnessRuntime::setDisplayVisible", 1
+        )[1].split("void FitnessRuntime::requestGlance", 1)[0]
+        first_frame = fitness_runtime.split(
+            "void FitnessRuntime::firstFramePresented", 1
+        )[1].split("WorkoutManager *FitnessRuntime::workoutManager", 1)[0]
+        self.assertNotIn("firstFramePresented();", attach_window)
+        self.assertNotIn("firstFramePresented();", set_visible)
+        self.assertIn("!d->effectiveDisplayVisible", first_frame)
+        self.assertIn("15000", first_frame)
+        self.assertNotIn("QDBusInterface", fitness_backend_header)
+        self.assertNotIn("QDBusInterface", fitness_backend)
+        self.assertIn("isServiceRegistered", fitness_backend)
+        self.assertIn("m_bus.call(", fitness_backend)
 
         shell_sources = "\n".join(
             path.read_text(encoding="utf-8", errors="replace")
@@ -231,12 +314,14 @@ class BatteryUiStaticTests(unittest.TestCase):
         glance_layout = self.read(
             ROOT / "src" / "applauncher" / "006-glances.qml"
         )
-        glance_card = self.read(QML / "GlanceSummaryRow.qml")
+        glance_card = self.read(QML / "GlanceCard.qml")
+        catalog = self.read(QML / "GlanceCatalog.js")
 
-        self.assertIn('"workouts"', glance_layout)
-        self.assertIn('"readiness"', glance_layout)
-        self.assertIn('"training-status"', glance_layout)
+        # The glances the list can show are the catalogue's, not the list's.
         for glance_id in (
+            "workouts",
+            "readiness",
+            "training-status",
             "sleep",
             "heart-rate",
             "steps",
@@ -254,34 +339,250 @@ class BatteryUiStaticTests(unittest.TestCase):
             "body-battery",
             "recovery-time",
         ):
-            self.assertIn('"' + glance_id + '"', glance_layout)
+            self.assertIn('"' + glance_id + '": {', catalog)
+            if glance_id != "workouts":
+                self.assertNotIn('"' + glance_id + '"', glance_layout)
         self.assertIn("glanceRegistry.allGlances()", glance_layout)
+        registry = self.read(ROOT / "src" / "glanceregistry.cpp")
+        self.assertIn("if (mappingChanged)", registry)
+        self.assertNotIn('root["glances"]', registry)
+        self.assertNotIn('glancesChanged() &&', registry)
         self.assertIn("Desktop.showWorkouts()", glance_layout)
-        self.assertIn("editMode", glance_layout)
-        self.assertIn("/desktop/bolide/glances/order", glance_layout)
-        self.assertIn("/desktop/bolide/glances/hidden", glance_layout)
-        self.assertIn('bolide-fitness.desktop") >= 0', glance_layout)
-        self.assertIn('String(appItem.title).toLowerCase().indexOf(', glance_layout)
+        self.assertIn("Desktop.showFitnessGlance(record)", glance_layout)
+        self.assertIn('Desktop.showSettingsPage("glances")', glance_layout)
         self.assertIn("contentY = originY", glance_layout)
         self.assertIn("function onGlancesPageRequested()", glance_layout)
-        self.assertIn("glanceRegistry.hasGlance", glance_layout)
+        self.assertNotIn("fitnessHost.refreshGlances()", glance_layout)
         self.assertIn("function showPinnedGlances()", glance_layout)
-        self.assertIn("\nFlickable {\n", glance_layout)
-        self.assertIn("id: glanceRows", glance_layout)
-        self.assertIn("contentHeight: glanceRows.height", glance_layout)
-        self.assertIn("id: launcherRows", glance_layout)
-        self.assertNotIn("header: Component", glance_layout)
-        self.assertIn("card.title = fallback.title", glance_layout)
+        self.assertIn("import QtQuick 2.12", glance_layout)
+        self.assertIn("\nListView {\n", glance_layout)
+        self.assertNotIn("reuseItems:", glance_layout)
         self.assertIn(
-            "FitnessGlanceCard.qml\") >= 0)",
+            "glanceList.rows.length * glanceList.cardHeight",
             glance_layout,
         )
-        self.assertIn("qrc:/qml/GlanceSummaryRow.qml", glance_layout)
-        self.assertIn("Desktop.showFitnessGlance(glanceRecord)", glance_layout)
-        self.assertIn("barSegments", glance_card)
-        self.assertIn("progress", glance_card)
-        self.assertIn("onPressAndHold: editRequested()", glance_card)
+        self.assertIn('objectName: "glanceCardLoader"', glance_layout)
+        self.assertNotIn("cachedHeight", glance_layout)
+        self.assertIn("model: glanceList.rows", glance_layout)
+        self.assertIn('source: "qrc:/qml/GlanceCard.qml"', glance_layout)
+        self.assertIn("asynchronous: false", glance_layout)
+        self.assertNotIn("active: {", glance_layout)
+        self.assertNotIn("glanceRefreshTimer", glance_layout)
+
+        # A card's tap and long press both come from the card itself.
+        self.assertIn("onClicked: card.activated()", glance_card)
+        self.assertIn("onPressAndHold: card.longPressed()", glance_card)
+        self.assertIn("function onLongPressed()", glance_layout)
+
+        # Calendar, notifications and weather load lazily, after the first
+        # visit and only while a glance of the list needs them.
+        for source in ("calendar", "notifications", "weather"):
+            self.assertIn(
+                "glanceList.neededSources.%s === true" % source,
+                glance_layout,
+            )
+        self.assertEqual(3, glance_layout.count("asynchronous: true"))
+        self.assertEqual(3, glance_layout.count("active: glanceList.everShown"))
+
+    def test_glances_settings_page_shares_the_glance_list_catalogue(self):
+        catalog = self.read(QML / "GlanceCatalog.js")
+        data = self.read(QML / "GlanceData.js")
+        page = self.read(SETTINGS / "GlancesPage.qml")
+        main = self.read(SETTINGS / "main.qml")
+        qrc = self.read(ROOT / "src" / "resources.qrc")
+        glance_layout = self.read(
+            ROOT / "src" / "applauncher" / "006-glances.qml"
+        )
+
+        catalog_ids = re.findall(
+            r'"([a-z-]+)"',
+            catalog.split("var ids = [", 1)[1].split("]", 1)[0],
+        )
+        defined = set(
+            re.findall(
+                r'^    "([a-z-]+)": \{$',
+                catalog.split("var fitness = {", 1)[1].split(
+                    "// The order of the", 1)[0],
+                re.MULTILINE,
+            )
+        )
+        self.assertEqual(23, len(catalog_ids))
+        self.assertEqual(len(catalog_ids), len(set(catalog_ids)))
+        self.assertEqual(set(catalog_ids), defined)
+        # Daily Activity is gone; nothing is pinned or mandatory.
+        self.assertNotIn("activity", catalog_ids)
+        self.assertNotIn("mandatoryId", catalog + page + glance_layout)
+        self.assertNotIn("/desktop/bolide/glances/order", page + glance_layout)
+        self.assertNotIn("/desktop/bolide/glances/hidden", page + glance_layout)
+        for glance_id in ("floors-climbed", "workouts"):
+            self.assertNotIn(
+                '"' + glance_id + '",',
+                catalog.split("var defaultList = [", 1)[1].split("]", 1)[0],
+            )
+        default_list = re.findall(
+            r'^    ([\w"-]+),?$',
+            catalog.split("var defaultList = [", 1)[1].split("]", 1)[0],
+            re.MULTILINE,
+        )
+        self.assertEqual(
+            ['"steps"', '"heart-rate"', '"calories"', "calculatorId",
+             '"calendar"'],
+            default_list,
+        )
+
+        # Both pages read and write the one persisted list.
+        for source in (page, glance_layout):
+            self.assertIn("key: GlanceCatalog.listKey", source)
+            self.assertIn("defaultValue: GlanceCatalog.defaultList", source)
+        self.assertIn(
+            'import "qrc:/qml/GlanceCatalog.js" as GlanceCatalog',
+            glance_layout,
+        )
+        self.assertIn(
+            'import "../GlanceCatalog.js" as GlanceCatalog', page
+        )
+        for helper in ("withAdded", "withRemoved", "movedList",
+                       "availableIds", "normalizedList"):
+            self.assertIn("GlanceCatalog." + helper, page)
+        self.assertIn("GlanceCatalog.rows(", glance_layout)
+        self.assertIn("GlanceCatalog.entry(", glance_layout)
+
+        # Opening the menu must not cost anything while the screen is off:
+        # no timers, no connections, no animation, nothing deferred.
+        for source in (page, catalog, data):
+            for forbidden in (r"\bTimer\b", r"\bConnections\b",
+                              r"callLater", r"\bBehavior\s+on\b",
+                              r"\bAnimation\b", r"\bsetTimeout\b"):
+                self.assertIsNone(re.search(forbidden, source), forbidden)
+        # The installed-app list is read only by the page that is open.
+        self.assertIn("GlanceInstalledApps", page)
+        self.assertIn("Loader", page)
+
+        self.assertIn("Component { id: glancesLayer; GlancesPage {} }", main)
+        self.assertIn('"glances": glancesLayer', main)
+        self.assertIn('pageKey: "glances"', main)
+        self.assertIn(
+            '<file alias="settings/GlancesPage.qml">'
+            "qml/settings/GlancesPage.qml</file>",
+            qrc,
+        )
+        for alias, path in (
+            ("GlanceCatalog.js", "qml/GlanceCatalog.js"),
+            ("GlanceData.js", "qml/GlanceData.js"),
+            ("GlanceStyle.qml", "qml/GlanceStyle.qml"),
+            ("GlanceBar.qml", "qml/GlanceBar.qml"),
+            ("GlanceCard.qml", "qml/GlanceCard.qml"),
+            ("glances/GlanceInstalledApps.qml",
+             "qml/glances/GlanceInstalledApps.qml"),
+            ("glances/GlanceSourceCalendar.qml",
+             "qml/glances/GlanceSourceCalendar.qml"),
+            ("glances/GlanceSourceNotifications.qml",
+             "qml/glances/GlanceSourceNotifications.qml"),
+            ("glances/GlanceSourceWeather.qml",
+             "qml/glances/GlanceSourceWeather.qml"),
+        ):
+            self.assertIn(
+                '<file alias="%s">%s</file>' % (alias, path), qrc
+            )
+            self.assertTrue((ROOT / "src" / path).is_file(), path)
+
+    def test_glance_views_keep_every_look_value_in_one_style_object(self):
+        # GLANCES_SPEC.md section 3: sizes and colours live in GlanceStyle
+        # and the catalogue, never in the card, the bar or the list.
+        card = self.read(QML / "GlanceCard.qml")
+        bar = self.read(QML / "GlanceBar.qml")
+        data = self.read(QML / "GlanceData.js")
+        layout = self.read(
+            ROOT / "src" / "applauncher" / "006-glances.qml"
+        )
+        style = self.read(QML / "GlanceStyle.qml")
+
+        self.assertIn("pragma Singleton", style)
+        self.assertIn("UiScale", style)
+        for name, source in (
+            ("GlanceCard.qml", card),
+            ("GlanceBar.qml", bar),
+            ("GlanceData.js", data),
+            ("006-glances.qml", layout),
+        ):
+            self.assertIsNone(
+                re.search(r"#[0-9a-fA-F]{3,8}\b", source), name
+            )
+            self.assertIsNone(
+                re.search(r"Qt\.rgba|Qt\.(darker|lighter|tint)", source),
+                name,
+            )
+            # Foreground stays fully opaque: no alpha anywhere in a card.
+            self.assertIsNone(re.search(r"\bopacity\s*:", source), name)
+            self.assertIsNone(re.search(r"font\.pixelSize\s*:\s*\d", source), name)
+        # Sizes come from GlanceStyle, so the list and cards only use it.
+        self.assertIn("GlanceStyle.", card)
+        self.assertIn("GlanceStyle.", bar)
+        self.assertIn("GlanceStyle.targetVisibleCards", layout)
+        self.assertIn("GlanceStyle.cardMinHeight", layout)
+        # No timers, polling or animation in anything a glance draws.
+        for path in (
+            QML / "GlanceCard.qml",
+            QML / "GlanceBar.qml",
+            QML / "glances" / "GlanceInstalledApps.qml",
+            QML / "glances" / "GlanceSourceCalendar.qml",
+            QML / "glances" / "GlanceSourceNotifications.qml",
+            QML / "glances" / "GlanceSourceWeather.qml",
+            ROOT / "src" / "applauncher" / "006-glances.qml",
+        ):
+            source = self.read(path)
+            for forbidden in (r"\bTimer\b", r"callLater",
+                              r"\bAnimation\b", r"\bBehavior\s+on\b"):
+                self.assertIsNone(re.search(forbidden, source), (path, forbidden))
+
+    def test_watchface_selection_is_clickable_across_launchers(self):
+        glance_layout = self.read(
+            ROOT / "src" / "applauncher" / "006-glances.qml"
+        )
+        glance_card = self.read(QML / "GlanceCard.qml")
+        shell_main = self.read(QML / "MainScreen.qml")
+        shell_selector = self.read(SETTINGS / "WatchfaceSelector.qml")
+        launcher_main = self.read(
+            SOURCE_ROOT / "bolide-launcher" / "src" / "qml" / "MainScreen.qml"
+        )
+        settings_selector = self.read(
+            SOURCE_ROOT
+            / "bolide-settings"
+            / "src"
+            / "qml"
+            / "WatchfaceSelector.qml"
+        )
+        settings_page = self.read(
+            SOURCE_ROOT
+            / "bolide-settings"
+            / "src"
+            / "qml"
+            / "WatchfacePage.qml"
+        )
+
+        self.assertIn(
+            "active: centerPanelItem.nightstandWatchfaceActive",
+            shell_main,
+        )
+        self.assertIn(
+            "active: nightstandWatchfaceActive",
+            launcher_main,
+        )
+        for selector in (shell_selector, settings_selector):
+            self.assertIn("z: 10", selector)
+            self.assertIn("selectSource", selector)
+            self.assertIn("watchfacePreviewGrid", selector)
+            self.assertIn("clip: true", selector)
+        self.assertIn("signal selectionCommitted(string source)", settings_selector)
+        self.assertIn("onSelectionCommitted", settings_page)
+        # Tap and long press both open something; long press opens the same
+        # Settings -> Glances menu as the Edit row.
+        self.assertIn('Desktop.showSettingsPage("glances")', glance_layout)
+        self.assertIn("Desktop.showFitnessGlance(record)", glance_layout)
+        self.assertIn("onClicked: card.activated()", glance_card)
+        self.assertIn("onPressAndHold: card.longPressed()", glance_card)
         self.assertNotIn("activationTimer", glance_card)
+        self.assertNotIn("editMode", glance_layout)
 
         shell_recipe = self.read(
             ROOT.parent
@@ -305,16 +606,55 @@ class BatteryUiStaticTests(unittest.TestCase):
             and index + 1 < len(lines)
             and lines[index + 1].strip() == "id: powerProfileDbus"
         )
-        monitor_line = next(
+        owner_line = next(
             index for index, line in enumerate(lines)
-            if index + 1 < len(lines)
-            and lines[index + 1].strip() == "id: systemDbusMonitor"
+            if line.strip() == "Connections {"
+            and index + 1 < len(lines)
+            and lines[index + 1].strip() == "target: powerdDisplay"
         )
         self.assertEqual(
             len(lines[power_line]) - len(lines[power_line].lstrip()),
-            len(lines[monitor_line]) - len(lines[monitor_line].lstrip()),
+            len(lines[owner_line]) - len(lines[owner_line].lstrip()),
         )
-        self.assertGreater(monitor_line, power_line)
+        self.assertGreater(owner_line, power_line)
+
+    def test_shell_does_not_subscribe_to_all_system_bus_owner_changes(self):
+        # An unfiltered org.freedesktop.DBus NameOwnerChanged handler wakes the
+        # shell for every transient system-bus client, screen on or off.
+        for path in (QML / "MainScreen.qml", QML / "QuickPanel.qml"):
+            source = self.read(path)
+            self.assertNotIn("systemDbusMonitor", source)
+            self.assertNotIn("function nameOwnerChanged", source)
+        for path in sorted(QML.rglob("*.qml")):
+            if path.parent.name in ("compositor", "quickpanel"):
+                continue
+            source = self.read(path)
+            for block in re.findall(
+                    r"DBusInterface\s*\{[^}]*\}", source, re.S):
+                if 'service: "org.freedesktop.DBus"' in block:
+                    self.assertNotIn("signalsEnabled: true", block, path)
+
+    def test_charging_animations_stop_while_display_is_off(self):
+        main = self.read(QML / "MainScreen.qml")
+        quick = self.read(QML / "QuickPanel.qml")
+        self.assertIn(
+            "QuickPanel { displayActive: Lipstick.compositor.displayOn }",
+            main,
+        )
+        self.assertIn("property bool displayActive: true", quick)
+        flash = quick.split("id: flashIcon", 1)[1].split("Label {", 1)[0]
+        self.assertRegex(
+            flash,
+            r"running: isCharging && options\.value\.batteryAnimation\s*"
+            r"&& rootitem\.displayActive",
+        )
+        meter = quick.split("id: valueMeter", 1)[1].split("Icon {", 1)[0]
+        self.assertRegex(
+            meter,
+            r"enableAnimations: batteryChargePercentage\.known\s*"
+            r"&& options\.value\.batteryAnimation\s*"
+            r"&& rootitem\.displayActive",
+        )
 
     def test_compositor_guards_missing_home_qml(self):
         compositor = self.read(QML / "compositor.qml")
@@ -403,9 +743,8 @@ class BatteryUiStaticTests(unittest.TestCase):
         self.assertIn("glanceregistry.cpp", cmake)
         self.assertIn("glanceregistry.h", cmake)
         self.assertIn("typeof glanceRegistry !== \"undefined\"", launcher)
-        self.assertIn("if (!glanceList.registryAvailable || !appItem)", launcher)
-        self.assertIn("if (appItem)", launcher)
-        self.assertIn("glanceRegistry.glanceForApp", launcher)
+        self.assertIn("glanceRegistry.allGlances()", launcher)
+        self.assertIn("function onGlancesChanged()", launcher)
 
     def test_launcher_clicks_mark_user_launches_for_compositor(self):
         desktop = self.read(QML / "desktop.js")
@@ -594,6 +933,14 @@ class BatteryUiStaticTests(unittest.TestCase):
             self.assertNotIn("cinemaToggle", source)
             self.assertNotIn('enabled: false\n            opacity: 0.45', source)
 
+    def test_nightstand_brightness_return_value_survives_restart(self):
+        main = self.read(QML / "MainScreen.qml")
+        self.assertIn('"/desktop/bolide/nightstand/saved-brightness"', main)
+        self.assertNotIn("oldBrightness", main)
+        self.assertIn("nightstandSavedBrightness.value < 0", main)
+        self.assertIn("function restoreBrightness()", main)
+        self.assertIn("function reconcile()", main)
+
     def test_nightstand_aod_override_is_scoped_and_restored(self):
         main = self.read(QML / "MainScreen.qml")
         nightstand = self.read(SETTINGS / "NightstandPage.qml")
@@ -609,8 +956,8 @@ class BatteryUiStaticTests(unittest.TestCase):
         self.assertIn(
             "nightstandAodController.profileChanged()", main
         )
-        self.assertIn("function nameOwnerChanged", main)
-        self.assertIn('name === "org.bolideos.powerd"', main)
+        self.assertIn("function onServiceAvailableChanged()", main)
+        self.assertIn("if (powerdDisplay.serviceAvailable)", main)
         self.assertIn("nightstandAodController.sync()", main)
         self.assertIn("property string transactionKind", main)
         self.assertIn("property string transactionProfileId", main)
@@ -826,7 +1173,7 @@ class BatteryUiStaticTests(unittest.TestCase):
             / "bolide-ui" / "files" / "UiScale.qml"
         )
 
-        self.assertIn("import org.bolide.ui 1.0", display)
+        self.assertIn("import org.bolide.shellui 1.0", display)
         self.assertIn("UiScale.textSize", display)
         self.assertIn("UiScale.controlSize", display)
         self.assertIn("UiScale.fontFamily", display)
@@ -874,15 +1221,35 @@ class BatteryUiStaticTests(unittest.TestCase):
         ):
             self.assertNotRegex(production, legacy)
 
+    def test_watchfaces_use_minute_clocks_without_seconds_or_blinking(self):
+        for path in (QML / "MainScreen.qml", SETTINGS / "WatchfaceSelector.qml"):
+            source = self.read(path)
+            self.assertIn("updateFrequency: WallClock.Minute", source, path)
+            self.assertNotIn("WallClock.Second", source, path)
+        for path in (ROOT / "src" / "watchfaces").glob("*.qml"):
+            source = self.read(path)
+            self.assertNotRegex(
+                source,
+                r'getSeconds\s*\(|secondHand|secondCanvas|secondSVG|secondDisplay'
+                r'|Animation\.Infinite|["\'][^"\']*\bss\b',
+                path,
+            )
+
     def test_all_shell_text_surfaces_use_shared_scale_contract(self):
         settings_sources = list(SETTINGS.glob("*.qml"))
         watchfaces = list((ROOT / "src" / "watchfaces").glob("*.qml"))
         launchers = list((ROOT / "src" / "applauncher").glob("*.qml"))
-        self.assertEqual(len(watchfaces), 20)
+        self.assertEqual(len(watchfaces), 21)
         self.assertGreaterEqual(len(launchers), 7)
 
         for path in watchfaces + launchers:
             source = self.read(path)
+            if path.name == "006-glances.qml":
+                # The list has no text of its own; its cards scale through
+                # GlanceStyle and GlanceCard.
+                self.assertIn("import org.bolide.shellui 1.0", source, path)
+                self.assertIn("GlanceStyle", source, path)
+                continue
             self.assertIn("import org.bolide.ui 1.0", source, path)
             self.assertIn("UiScale", source, path)
         for path in settings_sources:
@@ -916,7 +1283,8 @@ class BatteryUiStaticTests(unittest.TestCase):
             self.read(QML / "MainScreen.qml"),
             self.read(QML / "QuickPanel.qml"),
             self.read(QML / "quickpanel" / "QuickPanel.qml"),
-            self.read(QML / "GlanceSummaryRow.qml"),
+            self.read(QML / "GlanceCard.qml"),
+            self.read(QML / "GlanceStyle.qml"),
             self.read(QML / "today" / "Today.qml"),
         ]
         combined = "\n".join(sources)
@@ -954,6 +1322,89 @@ class BatteryUiStaticTests(unittest.TestCase):
         self.assertIn("horizontalCenterOffset: -dayBox.width * .21", satellite)
         self.assertIn("verticalCenterOffset: dayBox.width * .09", satellite)
 
+    def test_shell_text_scale_is_a_wrapper_over_the_shared_scale(self):
+        wrapper = self.read(SETTINGS / "ShellUiScale.qml")
+        main = self.read(ROOT / "src" / "main.cpp")
+        resources = self.read(ROOT / "src" / "resources.qrc")
+        label = self.read(SETTINGS / "AdaptiveLabel.qml")
+        settings_main = self.read(SETTINGS / "main.qml")
+        home = self.read(QML / "MainScreen.qml")
+
+        # The wrapper doubles text for the shell only; the shared singleton
+        # that watchfaces and apps use must keep its own tiers.
+        self.assertIn("import org.bolide.ui 1.0 as Base", wrapper)
+        self.assertIn("readonly property real controlScale", wrapper)
+        for setter in ("setTextSize", "setControlSize", "setFontFamily"):
+            self.assertIn("function %s(" % setter, wrapper)
+        self.assertIn("settings/ShellUiScale.qml", resources)
+        self.assertRegex(main, r'"org\.bolide\.shellui".*"UiScale"')
+        for path in (
+            SETTINGS / "Theme.qml",
+            SETTINGS / "BatteryHistoryGraph.qml",
+        ):
+            self.assertIn("import org.bolide.ui 1.0", self.read(path), path)
+            self.assertNotIn("org.bolide.shellui", self.read(path), path)
+        for path in (
+            QML / "GlanceStyle.qml",
+            QML / "today" / "Today.qml",
+            QML / "SettingsPanel.qml",
+            QML / "notifications" / "NotificationView.qml",
+            QML / "notifications" / "NotificationPreview.qml",
+            QML / "notifications" / "NotificationsPanel.qml",
+            QML / "notifications" / "NotificationActions.qml",
+            QML / "notifications" / "NotificationButton.qml",
+        ):
+            self.assertIn("import org.bolide.shellui 1.0", self.read(path), path)
+            self.assertNotIn("import org.bolide.ui 1.0", self.read(path), path)
+
+        # Large text must wrap instead of shrinking whole phrases; only a
+        # single over-wide word is allowed to shrink.
+        self.assertIn("TextMetrics", label)
+        self.assertIn("Text.HorizontalFit : Text.FixedSize", label)
+
+        # Readability: the wallpaper is dimmed behind Settings and the edge
+        # indicators are muted.
+        self.assertIn("settingsWallpaperScrim", settings_main)
+        self.assertIn("opacity: 0.65", settings_main.split(
+            "settingsWallpaperScrim", 1)[1].split("}", 1)[0])
+        self.assertEqual(
+            len(re.findall(
+                r"\n\s*Indicator \{ id: \w+; edge: Qt\.\w+; opacity: 0\.4 \}",
+                home,
+            )),
+            4,
+        )
+
+    def test_calendar_integration_is_static_and_targets_shipped_ids(self):
+        today = self.read(QML / "today" / "Today.qml")
+        for forbidden in ("Timer", "running:", "opacity:"):
+            self.assertNotIn(forbidden, today)
+        self.assertIn('"/org/bolideos/calendar/open-request"', today)
+        self.assertIn("launcherItem(launcher, GlanceCatalog.calendarAppId)", today)
+
+        catalog = self.read(QML / "GlanceCatalog.js")
+        confs = [
+            self.read(
+                SOURCE_ROOT / "meta-bolide" / "recipes-bolide" / recipe
+                / recipe / "lipstick.conf"
+            )
+            for recipe in ("bolide-shell", "bolide-launcher")
+        ]
+        targets = set(re.findall(r'"app:([^"]+\.desktop)"', catalog))
+        self.assertIn("bolide-calendar.desktop", targets)
+        self.assertIn("asteroid-weather.desktop", targets)
+        for target in targets:
+            for conf in confs:
+                self.assertRegex(conf, r"applications\\" + re.escape(target) + r"=\d+")
+
+        calendar = self.read(SOURCE_ROOT / "bolide-calendar" / "src" / "main.qml")
+        page = self.read(SETTINGS / "CalendarPage.qml")
+        for key in ("view-mode", "week-start"):
+            full = '"/org/bolideos/calendar/' + key + '"'
+            self.assertIn(full, calendar)
+            self.assertIn(full, page)
+        self.assertIn("settings/CalendarPage.qml", self.read(ROOT / "src" / "resources.qrc"))
+
     def test_watchface_chooser_is_lazy_hold_select_cancel(self):
         main = self.read(QML / "MainScreen.qml")
         compositor = self.read(QML / "compositor.qml")
@@ -965,10 +1416,21 @@ class BatteryUiStaticTests(unittest.TestCase):
         gesture_source = self.read(ROOT / "src" / "gesturefilterarea.cpp")
 
         self.assertIn("pressAndHoldInterval", gesture_header)
+        self.assertIn(
+            "active: centerPanelItem.nightstandWatchfaceActive", main
+        )
+        self.assertIn("z: 10", selector)
         self.assertIn("void pressAndHold(qreal x, qreal y)", gesture_header)
         self.assertIn("m_pressAndHoldTimer->stop()", gesture_source)
         self.assertIn("totalDelta", gesture_source)
         self.assertIn("onPressAndHold: desktop.openWatchfaceChooser()", main)
+        guard = main.split("function canOpenWatchfaceChooser()", 1)[1].split(
+            "function openWatchfaceChooser()", 1
+        )[0]
+        self.assertIn("desktop.visible && Lipstick.compositor.displayOn", guard)
+        self.assertIn("&& wallClock.enabled", guard)
+        self.assertNotIn("nightstand", guard)
+        self.assertNotIn("onNightstandChanged", main)
         self.assertIn("enabled: !desktop.watchfaceChooserRequested", main)
         self.assertIn("active: desktop.watchfaceChooserRequested", main)
         self.assertIn(

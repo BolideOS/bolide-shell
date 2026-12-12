@@ -53,7 +53,7 @@ Item {
     Item {
         property bool ready: false
         id: appLayer
-        visible: comp.appActive
+        visible: comp ? comp.appActive : false
         z: 2
 
         opacity: (width-2*gestureArea.value)/width
@@ -81,11 +81,13 @@ Item {
 
     BorderGestureArea {
         id: gestureArea
-        enabled: comp.appActive
+        enabled: comp ? comp.appActive : false
         z: 5
         anchors.fill: parent
         acceptsDown: true
-        acceptsRight: !comp.topmostWindowRequestsGesturesDisabled
+        acceptsRight: comp
+                      ? !comp.topmostWindowRequestsGesturesDisabled
+                      : false
 
         property real swipeThreshold: 0.15
 
@@ -266,8 +268,7 @@ Item {
         onDisplayAboutToBeOn: {
             comp.displayOn = true
             delayTimer.stop()
-            // Re-preload settings on wake so it's ready when user needs it
-            preloadHelper.schedulePreload("bolide-settings", 500)
+            // External preload path is intentionally absent for inline shell.
         }
 
         onWindowAdded: {

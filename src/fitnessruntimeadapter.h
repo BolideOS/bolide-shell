@@ -25,6 +25,7 @@ public:
     QUrl qmlEntryUrl() const override;
     QUrl glanceCardUrl() const override;
     void setDisplayVisible(bool visible) override;
+    void refreshGlances() override;
 
 private:
     BolideFitness::FitnessRuntime *m_runtime;

@@ -24,40 +24,59 @@ import Nemo.Configuration 1.0
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
 import org.bolide.theme 1.0
-import org.bolide.ui 1.0
+import org.bolide.shellui 1.0
+import "../Wallpaper.js" as Wallpaper
 
 
 Item {
     id: root
 
     property string assetPath: "file:///usr/share/bolide-shell/wallpapers/"
+    property string configurationKey: "/desktop/bolide/background-filename"
+    property string defaultBackground: Wallpaper.defaultSource(assetPath)
+    readonly property var solidChoices: [
+        {name: qsTr("Black"), color: "#000000"},
+        {name: qsTr("Midnight"), color: "#08101F"},
+        {name: qsTr("Navy"), color: "#10284A"},
+        {name: qsTr("Forest"), color: "#12382B"},
+        {name: qsTr("Plum"), color: "#331933"},
+        {name: qsTr("Charcoal"), color: "#252525"}
+    ]
+
+    function selectSolid(color) {
+        wallpaperSource.value = Wallpaper.solidSource(color)
+    }
 
     ConfigurationValue {
         id: wallpaperSource
+        objectName: "wallpaperSource"
 
-        key: "/desktop/bolide/background-filename"
-        defaultValue: assetPath + "full/000-flatmesh.qml"
+        key: root.configurationKey
+        defaultValue: root.defaultBackground
     }
 
     FolderListModel {
         id: qmlWallpapersModel
 
         folder: assetPath + "full"
+        showDirs: false
         nameFilters: ["*.qml"]
     }
 
     GridView {
         id: grid
+        objectName: "wallpaperGrid"
 
         cellWidth: width / 2
         cellHeight: Math.max(Dims.h(36), UiScale.controlPx(88))
         anchors.fill: parent
-        visible: folderModel.count > 0
+        visible: true
 
         model: FolderListModel {
             id: folderModel
 
             folder: assetPath + "full"
+            showDirs: false
             nameFilters: ["*.jpg", "*.png", "*.svg"]
             onCountChanged: {
                 var i = 0
@@ -73,10 +92,89 @@ Item {
             }
         }
 
+        footer: Component {
+            Item {
+                width: grid.width
+                height: solidColumn.implicitHeight + Dims.h(10)
+
+                Column {
+                    id: solidColumn
+                    width: parent.width
+                    anchors.top: parent.top
+                    spacing: Dims.h(3)
+
+                    AdaptiveLabel {
+                        width: parent.width
+                        text: qsTr("Solid colors")
+                        color: Theme.textPrimary
+                        font.pixelSize: UiScale.textPx(Dims.l(5.5))
+                        font.family: Theme.fontFamily
+                        font.bold: true
+                        horizontalAlignment: Text.AlignHCenter
+                    }
+
+                    Flow {
+                        id: solidPalette
+                        objectName: "solidWallpaperChoices"
+                        width: parent.width
+                        spacing: Dims.w(3)
+                        flow: Flow.LeftToRight
+
+                        Repeater {
+                            model: root.solidChoices
+                            delegate: Item {
+                                width: (solidPalette.width - 2 * solidPalette.spacing) / 3
+                                height: UiScale.controlPx(68)
+
+                                MouseArea {
+                                    anchors.fill: parent
+                                    onClicked: root.selectSolid(modelData.color)
+                                }
+
+                                Rectangle {
+                                    id: swatch
+                                    width: Math.min(
+                                        UiScale.controlPx(44),
+                                        parent.width - Dims.w(4))
+                                    height: width
+                                    radius: width / 2
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    color: modelData.color
+                                    border.width:
+                                        wallpaperSource.value
+                                            === Wallpaper.solidSource(modelData.color)
+                                        ? 3 : 1
+                                    border.color:
+                                        wallpaperSource.value
+                                            === Wallpaper.solidSource(modelData.color)
+                                        ? Theme.textPrimary : "#80FFFFFF"
+                                }
+
+                                AdaptiveLabel {
+                                    anchors {
+                                        top: swatch.bottom
+                                        topMargin: Dims.h(1)
+                                        horizontalCenter: parent.horizontalCenter
+                                    }
+                                    width: parent.width
+                                    text: modelData.name
+                                    horizontalAlignment: Text.AlignHCenter
+                                    font.pixelSize: UiScale.textPx(Dims.l(3.5))
+                                    font.family: Theme.fontFamily
+                                    color: Theme.textPrimary
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         delegate: Component {
             id: fileDelegate
 
             Item {
+                objectName: "wallpaperChoice-" + fileBaseName
                 width: grid.cellWidth
                 height: grid.cellHeight
 
@@ -122,7 +220,8 @@ Item {
                         && wallpaperSource.value
                             !== folderModel.folder + "/" + fileBaseName + ".qml"
 
-                    anchors.fill: img
+                    anchors.fill: parent
+                    anchors.margins: 2
                     color: "#30000000"
                     visible: opacity
                     opacity: notSelected ? 1 : 0
@@ -166,7 +265,7 @@ Item {
         visible: folderModel.status === FolderListModel.Ready
             && folderModel.count === 0
         //% "No wallpapers found"
-        text: qsTr("No Wallpapers")
+        text: qsTr("Choose a solid color below")
         font.pixelSize: UiScale.textPx(Dims.l(5))
         font.family: Theme.fontFamily
         opacity: 0.8

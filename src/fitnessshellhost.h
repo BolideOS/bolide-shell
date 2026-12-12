@@ -50,6 +50,7 @@ public:
     Q_INVOKABLE void openGlance(const QVariantMap &data);
     Q_INVOKABLE void closeGlance();
     Q_INVOKABLE void markWorkoutsViewReady();
+    Q_INVOKABLE void refreshGlances();
     void prepareFitnessComponent(QQmlEngine *engine);
     Q_INVOKABLE void requestWorkoutsPage();
     void requestGlancesPage();
@@ -65,6 +66,7 @@ signals:
     void preparedFitnessComponentReadyChanged();
 
 private:
+    bool ensureRuntimeReady();
     void updateRuntimeVisibility();
 
     FitnessRuntimeBackend *m_backend;

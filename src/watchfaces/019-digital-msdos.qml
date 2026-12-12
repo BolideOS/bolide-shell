@@ -73,7 +73,7 @@ Item {
                 // Blank spacer
                 Item { width: 1; height: root.height * 0.010; visible: !displayAmbient }
 
-                // ── <time>  H:MM:SS ──────────────────────────────
+                // ── <time>  H:MM ─────────────────────────────────
                 Row {
                     spacing: root.width * 0.02
                     Text {
@@ -95,8 +95,7 @@ Item {
                         text: {
                             var h = wallClock.time.getHours()
                             var m = wallClock.time.getMinutes()
-                            var s = wallClock.time.getSeconds()
-                            return h + ":" + (m < 10 ? "0" : "") + m + ":" + (s < 10 ? "0" : "") + s
+                            return h + ":" + (m < 10 ? "0" : "") + m
                         }
                     }
                 }
@@ -248,8 +247,7 @@ Item {
                         // Fun fake byte count based on time
                         var h = wallClock.time.getHours()
                         var m = wallClock.time.getMinutes()
-                        var s = wallClock.time.getSeconds()
-                        var bytes = 1024 + h * 100 + m * 17 + s
+                        var bytes = 1024 + h * 100 + m * 17
                         return bytes + " bytes"
                     }
                 }
@@ -257,7 +255,7 @@ Item {
                 // Blank spacer
                 Item { width: 1; height: root.height * 0.005 }
 
-                // ── Bottom prompt with blinking cursor ───────────
+                // ── Bottom prompt ────────────────────────────────
                 Row {
                     spacing: 0
 
@@ -272,17 +270,13 @@ Item {
 
                     Rectangle {
                         id: cursor
+                        objectName: "dosCursor"
                         width: dirListing.fontSize * 0.6
                         height: dirListing.fontSize
                         anchors.verticalCenter: parent.verticalCenter
                         color: hiColor
                         visible: !displayAmbient
 
-                        SequentialAnimation on opacity {
-                            loops: Animation.Infinite
-                            NumberAnimation { to: 1; duration: 530 }
-                            NumberAnimation { to: 0; duration: 530 }
-                        }
                     }
                 }
             }

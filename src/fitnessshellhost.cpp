@@ -62,6 +62,14 @@ bool FitnessShellHost::viewActive() const
 
 bool FitnessShellHost::preload()
 {
+    if (!ensureRuntimeReady())
+        return false;
+    prepareFitnessComponent(m_qmlEngine);
+    return true;
+}
+
+bool FitnessShellHost::ensureRuntimeReady()
+{
     if (m_ready)
         return true;
     if (!m_displayOn) {
@@ -87,7 +95,6 @@ bool FitnessShellHost::preload()
         emit errorChanged();
     }
     emit readyChanged();
-    prepareFitnessComponent(m_qmlEngine);
     updateRuntimeVisibility();
     return true;
 }
@@ -175,6 +182,16 @@ void FitnessShellHost::requestWorkoutsPage()
 void FitnessShellHost::requestGlancesPage()
 {
     emit glancesPageRequested();
+}
+
+void FitnessShellHost::refreshGlances()
+{
+    if (!m_displayOn)
+        return;
+    if (!ensureRuntimeReady())
+        return;
+    if (m_backend)
+        m_backend->refreshGlances();
 }
 
 void FitnessShellHost::markWorkoutsViewReady()

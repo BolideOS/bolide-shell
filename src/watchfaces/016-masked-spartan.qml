@@ -118,24 +118,6 @@ Item {
                 renderType: Text.NativeRendering
                 anchors {
                     bottom: parent.verticalCenter
-                    bottomMargin: -parent.height * .05
-                    left: parent.horizontalCenter
-                    leftMargin: parent.height * .19
-                }
-                font {
-                    pixelSize: UiScale.textPx(parent.height * .24)
-                    letterSpacing: -parent.width * .025
-                    family: UiScale.fontFamily || "League Spartan"
-                }
-                color: Qt.rgba(1, 1, 1, 1)
-                visible: !displayAmbient
-                text: wallClock.time.toLocaleString(Qt.locale(), "<b>ss</b>").replace(/1/g,"&nbsp;1")
-            }
-
-            Text {
-                renderType: Text.NativeRendering
-                anchors {
-                    bottom: parent.verticalCenter
                     bottomMargin: parent.height * .25
                     left: parent.horizontalCenter
                     leftMargin: parent.height * .222

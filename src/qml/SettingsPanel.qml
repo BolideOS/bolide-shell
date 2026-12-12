@@ -6,7 +6,7 @@
 import QtQuick 2.9
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
-import org.bolide.ui 1.0
+import org.bolide.shellui 1.0
 
 Item {
     id: settingsPanel
@@ -21,6 +21,7 @@ Item {
     property bool workoutsFromSettings: false
     property bool displayOn: true
     property bool sourcePrepared: false
+    property bool preparationFailed: false
     property var preparedMainComponent: null
     readonly property bool preparedMainComponentReady:
         preparedMainComponent
@@ -28,6 +29,8 @@ Item {
     readonly property int physicalWakeHardCeilingMs: 770
     readonly property int wakePreloadDelayMs:
         physicalWakeHardCeilingMs + 130
+    readonly property bool settingsBackgroundSuspended:
+        !!settingsLoader.item && settingsLoader.item.backgroundSuspended
     property real showRequestedAtMs: 0
     property real preloadRequestedAtMs: 0
     property string pendingPage: ""
@@ -35,26 +38,31 @@ Item {
     function prepareMainComponent() {
         if (preparedMainComponent)
             return
+        preparationFailed = false
         var component = Qt.createComponent(
             "qrc:/qml/settings/main.qml",
             Component.Asynchronous)
         preparedMainComponent = component
         function reportPreparedStatus() {
-            if (component.status === Component.Ready)
+            if (component !== preparedMainComponent)
+                return
+            if (component.status === Component.Ready) {
+                preparationFailed = false
                 console.warn(
                     "[SHELL] Prepared Settings menu ready")
-            else if (component.status === Component.Error)
+            } else if (component.status === Component.Error) {
+                preparationFailed = true
                 console.warn(
                     "[SHELL] Failed to prepare Settings menu: "
                     + component.errorString())
+            }
         }
         component.statusChanged.connect(reportPreparedStatus)
         reportPreparedStatus()
     }
 
     function preload() {
-        if (displayOn && fitnessHost && !fitnessHost.ready)
-            fitnessHost.preload()
+        prepareMainComponent()
         if (settingsLoader.item || settingsLoader.status === Loader.Loading)
             return
         preloadRequestedAtMs = Date.now()
@@ -73,6 +81,8 @@ Item {
                 || showRequestedAtMs === 0
                 || !settingsLoader.item.menuReady)
             return
+        if (settingsLoader.item.resumeBackground)
+            settingsLoader.item.resumeBackground()
         console.warn("[SHELL] Settings content visible in "
                      + (Date.now() - showRequestedAtMs)
                      + "ms")
@@ -80,6 +90,7 @@ Item {
     }
 
     function show() {
+        wakePreloadTimer.stop()
         hideAnim.stop()
         leaveWorkouts()
         showRequestedAtMs = Date.now()
@@ -108,6 +119,8 @@ Item {
 
     function showWorkouts() {
         wakePreloadTimer.stop()
+        if (fitnessHost)
+            fitnessHost.preload()
         pendingPage = ""
         showRequestedAtMs = Date.now()
         var alreadyVisible = active && !hideAnim.running
@@ -154,15 +167,12 @@ Item {
         var oldComponent = preparedMainComponent
         settingsLoader.active = false
         settingsLoader.source = ""
+        preparationFailed = false
         preparedMainComponent = null
         if (oldComponent && oldComponent.destroy)
             oldComponent.destroy()
         prepareMainComponent()
-        settingsLoader.source = Qt.binding(function() {
-            return settingsPanel.preparedMainComponentReady
-                ? ""
-                : "qrc:/qml/settings/main.qml"
-        })
+        settingsLoader.source = ""
         settingsLoader.active = true
     }
 
@@ -198,9 +208,12 @@ Item {
         preloadRequestedAtMs = 0
         pendingPage = ""
         leaveWorkouts()
-        if (settingsLoader.item && settingsLoader.item.backToMainMenu)
-            settingsLoader.item.backToMainMenu()
-        settingsLoader.active = false
+        if (settingsLoader.item) {
+            if (settingsLoader.item.backToMainMenu)
+                settingsLoader.item.backToMainMenu()
+            if (settingsLoader.item.suspendBackground)
+                settingsLoader.item.suspendBackground()
+        }
     }
 
     function unload() {
@@ -293,7 +306,6 @@ Item {
     }
 
     Component.onCompleted: {
-        prepareMainComponent()
         if (fitnessHost)
             fitnessHost.setDisplayOn(displayOn)
     }
@@ -315,10 +327,7 @@ Item {
             settingsPanel.preparedMainComponentReady
             ? settingsPanel.preparedMainComponent
             : undefined
-        source:
-            settingsPanel.preparedMainComponentReady
-            ? ""
-            : "qrc:/qml/settings/main.qml"
+        source: ""
 
         onStatusChanged: {
             if (status === Loader.Ready) {
@@ -381,7 +390,8 @@ Item {
         id: loaderErrorState
         visible:
             settingsPanel.active
-            && ((settingsPanel.directWorkoutsActive
+            && (settingsPanel.preparationFailed
+                || (settingsPanel.directWorkoutsActive
                  && directWorkoutsLoader.status === Loader.Error)
                 || (!settingsPanel.directWorkoutsActive
                     && settingsLoader.status === Loader.Error))

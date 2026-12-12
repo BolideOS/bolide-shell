@@ -23,7 +23,7 @@ import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
 import org.bolide.theme 1.0
 import org.bolide.settings 1.0
-import org.bolide.ui 1.0
+import org.bolide.shellui 1.0
 import org.nemomobile.systemsettings 1.0
 import Nemo.Configuration 1.0
 import Nemo.DBus 2.0
@@ -162,7 +162,7 @@ Item {
                 valueArray: root.scaleValues
                 displayArray: root.scaleLabels
                 currentValue: UiScale.textSize
-                onValueChanged: UiScale.textSize = value
+                onValueChanged: UiScale.setTextSize(value)
             }
 
             RowSeparator {}
@@ -175,7 +175,7 @@ Item {
                 valueArray: root.scaleValues
                 displayArray: root.scaleLabels
                 currentValue: UiScale.controlSize
-                onValueChanged: UiScale.controlSize = value
+                onValueChanged: UiScale.setControlSize(value)
             }
 
             RowSeparator {}
@@ -188,7 +188,7 @@ Item {
                 valueArray: root.fontValues
                 displayArray: root.fontLabels
                 currentValue: UiScale.fontFamily
-                onValueChanged: UiScale.fontFamily = value
+                onValueChanged: UiScale.setFontFamily(value)
             }
 
             AdaptiveLabel {

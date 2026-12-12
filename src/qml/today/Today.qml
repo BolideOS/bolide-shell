@@ -30,11 +30,14 @@
 import QtQuick 2.9
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
-import org.bolide.ui 1.0
+import org.bolide.shellui 1.0
 import org.nemomobile.calendar 1.0
 import Nemo.Configuration 1.0
 import Nemo.Time 1.0
 import 'weathericons.js' as IconTools
+// Today.qml is flattened to qrc:/qml/ in resources.qrc, so these are absolute.
+import "qrc:/qml/GlanceCatalog.js" as GlanceCatalog
+import "qrc:/qml/desktop.js" as Desktop
 
 ListView {
     id: todayView
@@ -47,6 +50,28 @@ ListView {
         DeviceSpecs.hasRoundScreen
         ? Math.max(Dims.w(8), width * 0.1)
         : Dims.w(5)
+
+    // The launcher model (itemCount + get(i)) the Calendar is found in.
+    property var launcher: null
+
+    function pad(value) {
+        return (value < 10 ? "0" : "") + value
+    }
+
+    // Opens the Calendar. With an event, the app is first asked (one-shot
+    // dconf key, see bolide-calendar/docs/CALENDAR.md) to show that event on
+    // the day this page lists it; without one it opens in the saved mode.
+    function openCalendar(uid) {
+        if (uid) {
+            openRequest.value = JSON.stringify({
+                "date": year + "-" + pad(month + 1) + "-" + pad(day),
+                "uid": String(uid),
+                "ts": Date.now()
+            })
+        }
+        var item = GlanceCatalog.launcherItem(launcher, GlanceCatalog.calendarAppId)
+        return item ? Desktop.launchApplication(item) : false
+    }
 
     WallClock {
         id: todayClock
@@ -68,6 +93,12 @@ ListView {
         id: use12H
         key: "/org/bolideos/settings/use-12h-format"
         defaultValue: false
+    }
+
+    ConfigurationValue {
+        id: openRequest
+        key: "/org/bolideos/calendar/open-request"
+        defaultValue: ""
     }
 
     ConfigurationValue {
@@ -114,12 +145,14 @@ ListView {
     }
 
     footer: Item { height: Dims.h(25) }
-    header: Item {
+    header: MouseArea {
+        objectName: "todayHeader"
         width: parent.width
         height:
             Math.max(
                 Dims.h(35),
                 UiScale.textPx(Dims.l(6)) * 2 + Dims.h(22))
+        onClicked: todayView.openCalendar("")
 
         Icon {
             name: IconTools.getIconName(owmId.value)
@@ -127,7 +160,6 @@ ListView {
             width: height
             anchors.verticalCenter: parent.verticalCenter
             anchors.right: parent.horizontalCenter
-            opacity: 0.8
             visible: weatherAvailable
         }
 
@@ -141,7 +173,6 @@ ListView {
             anchors.rightMargin: todayView.safeInset
             anchors.top: parent.top
             text: convertTemp(minTemp.value) + "\n" + convertTemp(maxTemp.value)
-            opacity: 0.8
             horizontalAlignment: Text.AlignLeft
             verticalAlignment: Text.AlignVCenter
             font {
@@ -182,23 +213,31 @@ ListView {
     }
 
     delegate: Component {
-        Item {
+        MouseArea {
+            objectName: "todayEvent"
+            onClicked: todayView.openCalendar(model.event.uniqueId)
+
+            // The time sits above the title: beside it, a 12h time at the
+            // shell text scale would not fit the old fixed-width column.
             height:
                 Math.max(
                     Dims.h(15),
                     UiScale.controlPx(44),
-                    title.implicitHeight + Dims.h(4))
+                    hour.implicitHeight + title.implicitHeight + Dims.h(5))
             width: parent.width
 
             Label {
                 id: hour
                 text: model.occurrence.startTime.toLocaleString(Qt.locale(), use12H.value ? "hh:mm AP" : "hh:mm")
-                opacity: 0.8
-                horizontalAlignment: Text.AlignRight
-                anchors.verticalCenter: parent.verticalCenter
-                anchors.left: parent.left
-                anchors.leftMargin: todayView.safeInset
-                width: Math.min(Dims.w(30), parent.width * 0.3)
+                anchors {
+                    left: parent.left
+                    leftMargin: todayView.safeInset
+                    right: parent.right
+                    rightMargin: todayView.safeInset
+                    top: parent.top
+                    topMargin: Dims.h(2)
+                }
+                elide: Text.ElideRight
                 font {
                     pixelSize: UiScale.textPx(Dims.l(5))
                     family: UiScale.fontFamily
@@ -206,12 +245,14 @@ ListView {
             }
             Label {
                 id: title
-                anchors.left: hour.right
-                anchors.right: parent.right
-                anchors.rightMargin: todayView.safeInset
-                anchors.leftMargin: Dims.w(4)
+                anchors {
+                    left: parent.left
+                    leftMargin: todayView.safeInset
+                    right: parent.right
+                    rightMargin: todayView.safeInset
+                    top: hour.bottom
+                }
                 text: model.event.displayLabel
-                anchors.verticalCenter: parent.verticalCenter
                 font {
                     pixelSize: UiScale.textPx(Dims.l(6.5))
                     family: UiScale.fontFamily
@@ -223,6 +264,13 @@ ListView {
 
     property bool modelEmpty: agendaModel.count === 0
 
+    MouseArea {
+        objectName: "todayEmptyArea"
+        anchors.fill: parent
+        enabled: modelEmpty
+        onClicked: todayView.openCalendar("")
+    }
+
     Icon {
         id: emptyIndicator
         visible: modelEmpty
@@ -231,7 +279,6 @@ ListView {
         name: "ios-calendar-outline"
         anchors.centerIn: parent
         anchors.verticalCenterOffset: weatherAvailable ? Dims.h(1) : -Dims.h(9)
-        opacity: 0.8
     }
 
     Label {
@@ -250,6 +297,5 @@ ListView {
             pixelSize: UiScale.textPx(Dims.l(6))
             family: UiScale.fontFamily
         }
-        opacity: 0.8
     }
 }

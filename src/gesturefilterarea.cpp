@@ -29,9 +29,15 @@
 
 #include "gesturefilterarea.h"
 
+#include <QDebug>
 #include <QQuickWindow>
 #include <QScreen>
 #include <QtGlobal>
+
+// Press-and-hold diagnostics. Logged only when a hold fires or is blocked, so
+// ordinary taps and swipes never write to the journal.
+#define HOLD_LOG(fmt, ...) \
+    qWarning("[HOLD] " fmt, ##__VA_ARGS__)
 
 GestureFilterArea::GestureFilterArea(QQuickItem *parent) : QQuickItem(parent)
 {
@@ -43,32 +49,45 @@ GestureFilterArea::GestureFilterArea(QQuickItem *parent) : QQuickItem(parent)
     m_toTopAllowed = true;
 
     m_threshold = width()*0.01;
-    m_pressAndHoldThreshold = qMax(6.0, width() * 0.025);
     m_pressAndHoldTimer = new QTimer(this);
     m_pressAndHoldTimer->setSingleShot(true);
+    m_pressAndHoldTimer->setTimerType(Qt::PreciseTimer);
     connect(
         m_pressAndHoldTimer, &QTimer::timeout, this, [this]() {
             if (!m_pressAndHoldEnabled || !isEnabled() || !isVisible()
-                    || !m_pressed || !m_tracing || m_holdEmitted)
+                    || !m_pressed || !m_tracing || m_holdEmitted) {
+                HOLD_LOG("timer fired but blocked: enabled=%d itemEnabled=%d "
+                         "visible=%d pressed=%d tracing=%d emitted=%d",
+                         m_pressAndHoldEnabled, isEnabled(), isVisible(),
+                         m_pressed, m_tracing, m_holdEmitted);
                 return;
+            }
             m_holdEmitted = true;
+            HOLD_LOG("timer fired t=%lldms maxDrift=%.1f: emit pressAndHold",
+                     m_pressClock.isValid() ? m_pressClock.elapsed() : -1LL,
+                     m_maxDrift);
             grabMouse();
             emit pressAndHold(m_startPos.x(), m_startPos.y());
         });
 }
 
+void GestureFilterArea::stopHoldTimer(const char *why)
+{
+    Q_UNUSED(why)
+    m_pressAndHoldTimer->stop();
+}
+
 void GestureFilterArea::geometryChanged(const QRectF &newGeometry, const QRectF &oldGeometry)
 {
     m_threshold = newGeometry.width()*0.01;
-    m_pressAndHoldThreshold =
-        qMax(6.0, newGeometry.width() * 0.025);
     QQuickItem::geometryChanged(newGeometry, oldGeometry);
 }
 
 bool GestureFilterArea::childMouseEventFilter(QQuickItem *i, QEvent *e)
 {
-    if (!isVisible() || !isEnabled())
+    if (!isVisible() || !isEnabled()) {
         return QQuickItem::childMouseEventFilter(i, e);
+    }
 
     switch (e->type()) {
     case QEvent::MouseButtonPress:
@@ -76,6 +95,10 @@ bool GestureFilterArea::childMouseEventFilter(QQuickItem *i, QEvent *e)
     case QEvent::MouseButtonRelease:
         return filterMouseEvent(i, static_cast<QMouseEvent *>(e));
     case QEvent::UngrabMouse:
+        if (m_tracing && !m_holdEmitted) {
+            stopHoldTimer("child ungrab");
+            m_pressed = false;
+        }
         break;
     default:
         break;
@@ -98,6 +121,8 @@ void GestureFilterArea::mousePressEvent(QMouseEvent *event) {
         m_prevTimestamp = event->timestamp();
         m_counter = 0;
         m_holdEmitted = false;
+        m_maxDrift = 0;
+        m_pressClock.start();
         if (m_pressAndHoldEnabled)
             m_pressAndHoldTimer->start(m_pressAndHoldInterval);
     }
@@ -105,7 +130,7 @@ void GestureFilterArea::mousePressEvent(QMouseEvent *event) {
 
 void GestureFilterArea::mouseMoveEvent(QMouseEvent *event) {
     if (!isEnabled() || !m_pressed) {
-        m_pressAndHoldTimer->stop();
+        stopHoldTimer("move without press");
         QQuickItem::mouseMoveEvent(event);
         return;
     }
@@ -114,9 +139,12 @@ void GestureFilterArea::mouseMoveEvent(QMouseEvent *event) {
     qreal deltaX = event->localPos().x() - m_prevPos.x();
     qreal deltaY = event->localPos().y() - m_prevPos.y();
     const QPointF totalDelta = event->localPos() - m_startPos;
-    if (qMax(qAbs(totalDelta.x()), qAbs(totalDelta.y()))
-            > m_pressAndHoldThreshold)
-        m_pressAndHoldTimer->stop();
+    // Motion too small for a swipe must not cancel a hold.
+    const qreal dispThreshold = m_threshold * 5;
+    const qreal drift = qMax(qAbs(totalDelta.x()), qAbs(totalDelta.y()));
+    m_maxDrift = qMax(m_maxDrift, drift);
+    if (drift > dispThreshold)
+        stopHoldTimer("drift over threshold");
 
     // Use time-based velocity (px per ~16ms frame) to normalize across
     // different event frequencies (QEMU USB tablet ~1000Hz vs real touch ~60-120Hz)
@@ -139,9 +167,8 @@ void GestureFilterArea::mouseMoveEvent(QMouseEvent *event) {
     if(m_tracing && m_counter >= 3) {
         // Use total displacement from start for swipe direction detection,
         // not per-event velocity (which is too small with high-frequency events)
-        qreal totalDx = event->localPos().x() - m_startPos.x();
-        qreal totalDy = event->localPos().y() - m_startPos.y();
-        qreal dispThreshold = m_threshold * 5;  // ~16px on 320px
+        const qreal totalDx = totalDelta.x();
+        const qreal totalDy = totalDelta.y();
 
         if (abs(totalDx) > abs(totalDy)) {
             if(totalDx > dispThreshold) {
@@ -194,7 +221,7 @@ void GestureFilterArea::mouseMoveEvent(QMouseEvent *event) {
 }
 
 void GestureFilterArea::mouseReleaseEvent(QMouseEvent *event) {
-    m_pressAndHoldTimer->stop();
+    stopHoldTimer("release");
     if (!isEnabled() || !m_pressed) {
         QQuickItem::mouseReleaseEvent(event);
     } else {
@@ -220,11 +247,8 @@ void GestureFilterArea::mouseReleaseEvent(QMouseEvent *event) {
 
 bool GestureFilterArea::filterMouseEvent(QQuickItem *item, QMouseEvent *event) {
     QPointF localPos = mapFromScene(event->windowPos());
-    QQuickWindow *c = window();
-    QQuickItem *grabber = c ? c->mouseGrabberItem() : 0;
 
-    // Process events when: no dominant grabber, OR we're actively tracking a gesture
-    if (contains(localPos) && (m_pressed || !grabber || !grabber->keepMouseGrab())) {
+    if (contains(localPos)) {
         QMouseEvent mouseEvent(event->type(), localPos, event->windowPos(), event->screenPos(),
                                event->button(), event->buttons(), event->modifiers());
         mouseEvent.setAccepted(false);
@@ -247,11 +271,14 @@ bool GestureFilterArea::filterMouseEvent(QQuickItem *item, QMouseEvent *event) {
         }
         return holdRelease;
     }
+    stopHoldTimer("pointer left item");
+    if (event->type() == QEvent::MouseButtonRelease)
+        m_pressed = false;
     return false;
 }
 
 void GestureFilterArea::mouseUngrabEvent() {
-    m_pressAndHoldTimer->stop();
+    stopHoldTimer("ungrab");
     if (m_pressed && !m_tracing) {
         // Grab was stolen during an active panel swipe — still snap
         qreal currVel = m_horizontal ? m_velocityX : m_velocityY;
@@ -266,7 +293,7 @@ void GestureFilterArea::setPressAndHoldEnabled(bool enabled)
         return;
     m_pressAndHoldEnabled = enabled;
     if (!enabled)
-        m_pressAndHoldTimer->stop();
+        stopHoldTimer("hold disabled");
     emit pressAndHoldEnabledChanged();
 }
 

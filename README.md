@@ -32,14 +32,62 @@ text wraps, variable-height rows retain snapping and hit testing, scroll areas
 include their final action, and missing/failed QML or service data renders a
 recoverable state instead of a blank page. The adaptive conversion does not
 change the display wake/lifecycle path or the 770 ms physical wake ceiling.
-The wallpaper recovery prompt scrolls when the enlarged text and actions
-exceed the viewport. The watch-face picker clips previews to its scroll area,
-and glance values wrap or stack instead of truncating when space is limited.
-The home grid handles long presses only on the watch face; glance cards
-handle their own long press to open pin and reorder controls.
+The watch-face picker clips previews to its scroll area, and glance values
+wrap or stack instead of truncating when space is limited. Missing wallpaper
+sources recover automatically; they do not open a blocking retry dialog.
+Background references are normalized to the bundled shell wallpapers and
+missing legacy launcher paths recover to a packaged JPEG without an error
+dialog. Wallpaper settings also accept `solid:#RRGGBB` values; the Wallpaper
+page exposes persisted black, navy, midnight, forest, plum and charcoal
+choices. Home, Settings, watch-face and nightstand previews render image and
+solid backgrounds consistently.
+The home grid handles long presses only on the watch face; a long press on a
+glance card opens Settings -> Glances.
 Battery history scrolls below the measured header. The battery, health,
 Nightstand, and profile and automation editors size their vertical scroll
 content from the viewport so it stays visible after reopening.
+
+### Glances
+
+The glance list (`src/applauncher/006-glances.qml`) shows compact Garmin-style
+cards, about three per screen: a name line with a small icon, an optional thin
+graph line, and a value line (left, with an optional right-aligned value).
+`src/qml/GlanceCard.qml` draws one card and `src/qml/GlanceBar.qml` its graph
+(a thin full-goal line with a thicker progress line, or coloured segments with
+a notch on the active one). Name-only cards (Calculator, any installed app)
+and two-line cards (Weather, Workouts, Last Activity) use the same view.
+Long and scaled text wraps and the card grows; nothing is clipped.
+
+Every size, font, spacing and colour comes from the `GlanceStyle` singleton
+(`src/qml/GlanceStyle.qml`, module `org.bolide.glances`, registered in
+`src/main.cpp`). Foreground colours are opaque and fixed per metric. Changing
+one value there restyles every glance. The per-glance details (layout, bands,
+icon, accent, route) are data in `src/qml/GlanceCatalog.js`; `GlanceData.js`
+turns a catalogue entry and a Fitness record into the plain card model.
+
+The list is one persisted key, `/desktop/bolide/glances/list` (ordered ids).
+The default is Steps, Heart Rate, Calories, Calculator and Calendar, followed
+by a permanent Edit row that opens Settings -> Glances. An id is a catalogue
+glance (for example `steps`, `sleep`, `hrv-status`, `notifications`) or
+`app:<desktop file>`, a name-only card for an installed app.
+
+Settings -> Glances (`src/qml/settings/GlancesPage.qml`) shows the added
+glances with a drag handle and a remove button, a Reorder mode with up/down
+buttons, and an Add section with every glance and installed app that is not in
+the list yet. The page and the list share the catalogue and the key, so a
+change in either appears in the other. The page is created only when opened.
+
+Goals live in the Fitness runtime (Steps 10,000, Calories 2,500, Floors 10) and
+reach the shell as the record's `goal` field. Fitness publishes additive
+fields (`goal`, `metric`, `hasBaseline`, `score`, `durationMinutes`,
+`valueLeft`, `valueRight`, `items`) next to the existing ones.
+
+Calendar, Weather and Notifications are read from the system by
+`src/qml/glances/GlanceSource*.qml`. Each loads asynchronously, only when its
+glance is in the list and the list has been shown once, and then follows the
+source's change signals. There are no timers or polling, and nothing runs at
+startup or on the wake path. Hidden (removed) glances get no card; the Fitness
+runtime still publishes all of its glances.
 
 ## Battery and health settings
 
@@ -51,21 +99,82 @@ and applied/fault diagnostics are read and written through
 Beluga and are serialized as disabled.
 
 The settings menu root is asynchronously compiled while the resident shell is
-still display-off after boot. Display-off destroys the instantiated root after
-popping detail pages, but keeps its compiled Loader source ready for the next
-tap; a fresh runtime that starts display-on defers compilation until after the
-770 ms physical wake ceiling. Every detail page is compiled on demand with
-`Qt.createComponent`, so no detail page remains alive across a blank. The
+still display-off after boot. Display-off pops and destroys detail pages but
+keeps the instantiated root resident for the next tap; its wallpaper resource
+is suspended while blank to avoid background work. The Loader waits for the
+prepared root component instead of compiling the same source a second time.
+Reopening the menu first presents the resident root, then resumes the wallpaper
+through asynchronous Loader/Image work after the slide is visible. A fresh
+runtime that starts display-on defers compilation until after the 770 ms
+physical wake ceiling. Detail pages remain lazy and are incubated
+asynchronously from the prepared inline components, so no page remains alive
+across a blank and object construction does not monopolize the tap callback.
+Opening Settings does not preload the Fitness runtime; that work starts only
+when the Workouts route is requested. The
 Health page takes an explicit snapshot on
 navigation/refresh without polling while the display is off. Workout/Hike state
 comes from `GetCurrentState`; closing the shell or fitness UI is not a request
 to stop a daemon-owned workout.
 
-Holding the visible center watch face opens the same WatchfacePage/Selector used
+Holding the visible center watch face for five seconds opens the same WatchfacePage/Selector used
 by Settings. A normal tap or grid drag remains a tap/swipe, and the chooser is
 not instantiated while unused or in ambient/nightstand mode. Choosing a preview
 commits `/desktop/bolide/watchface` and returns to Home; Cancel, back, display
 blank, ambient and nightstand transitions restore the opening source.
+Small pointer motion does not cancel the hold unless it crosses the grid's
+swipe threshold. The selector hit target is above asynchronous preview QML,
+so bundled and fallback previews select consistently. Custom nightstand watch
+faces are instantiated only while that mode is active.
+
+Home and picker watch-face clocks use minute updates. Bundled faces have no
+seconds digits, second hands or continuously blinking decorations; the DOS
+cursor is static. Display-off clock gating is unchanged. This policy does not
+change workout timers, alarms or sensor schedules.
+
+Idle wakeups in the shell: the Nightstand AOD re-sync after a powerd restart
+uses the `powerdDisplay.serviceAvailable` signal (a filtered owner watch)
+instead of a system-bus `NameOwnerChanged` subscription that woke the shell for
+every transient bus client. The charging animations in the quick panel
+(`ValueMeter` wave/particles and the flash icon) run only while the compositor
+display is on and restart on display-on.
+
+The original Stride face (`020-stride.qml`) shows time, date, battery and today's
+persisted steps, with a round-safe layout and shared text/font preferences.
+It defaults to pure black independently of the system wallpaper. Select Stride
+in Settings > Watch face, then use Face background to choose a wallpaper or
+solid color; the choice persists at
+`/desktop/bolide/watchfaces/stride/background` without changing other faces.
+Ambient mode always uses black. Image/QML backgrounds are unloaded when the
+face is hidden or the display clock is stopped.
+Stride reads `GetHealthSummary` on activation and at minute changes of the
+existing shell clock while visible and awake. It never acquires a sensor lease
+or loads Fitness, and makes no health requests from picker previews, ambient
+mode or a blank display. Replies from an earlier activation/day are discarded;
+missing, invalid or unavailable data is shown as `--`, never a fabricated zero.
+Today's stored value can remain visible in ambient mode without a refresh.
+
+Seventeen static backgrounds are bundled in the image: Prism Tide (vivid
+cyan/magenta), Solar Ember (orange/gold), Polar Night (dark teal/indigo) and
+Obsidian (near-black monochrome), plus Astral Vanguard and Celestial Ascension
+(original AI-generated cosmic 3D artwork), Celestial Promise (an original
+AI-generated composition with a small standing figure), and ten original
+AI-generated fantasy scenes: Sword Mist, Star Gate, Lotus Tide, Azure Serpent,
+Summit Dawn, Violet Storm, Crimson Pagoda, Ember Rings, Frost Phoenix and
+Spirit Sea. They appear in the existing wallpaper picker, including Stride's
+Face background settings. Each has a 512 px image and 140/160/180/200/227 px
+picker thumbnails; the original artwork is preserved in `artwork/`
+(`stride-backgrounds.png`, `cosmic-backgrounds.png`, `celestial-promise.png`
+and one `<name>.png` per scene). The scenes keep a dark centre with the detail
+at the rim and bottom, so the central time and stats stay legible with the
+dark outline; Azure Serpent and Frost Phoenix have bright rings that reach the
+side margins of wide text rows.
+Brightness varies: Crimson Pagoda,
+Summit Dawn and Ember Rings are darkest and cheapest on an OLED panel; Frost
+Phoenix is the brightest and costs the most display power.
+None adds an animation or timer. Stride still
+defaults to pure black; brighter backgrounds illuminate more OLED pixels and
+use more display power than black. A thin dark outline keeps foreground text
+legible over artwork; solid backgrounds and ambient mode keep plain text.
 
 Profiles are not filtered by a shell-side list. Every profile returned by
 `GetProfiles`, including an installed `week` profile, is available in the
@@ -100,6 +209,9 @@ The UI expects these methods on service `org.bolideos.powerd`, object
   `hardware_revision`/`capacity_source` provenance.
 - `GetSensorDiagnostics` for backend readiness, leases, applied intervals,
   retained audit reasons, and last accepted HR/step source timestamps.
+- `GetHealthSummary` for one read-only, bounded on-demand glance snapshot of
+  persisted daily steps, latest genuine HR, recent movement and accepted sleep
+  phase totals. The call does not acquire sensor leases.
 - `GetProfiles`, `GetActiveProfile`, `GetProfile`, and
   `SetActiveProfile(QString) -> bool` for dynamic profile discovery and
   activation.
@@ -187,6 +299,20 @@ face. A Fitness glance opens its full route in the embedded Fitness view,
 not an enlarged summary card. Back closes the detail over the same list and
 keeps its scroll position. Workouts opened inside Settings returns to
 Settings instead.
+Fitness metric payloads remain memory-only in `GlanceRegistry`; only its
+desktop-to-provider mapping is persisted, so a prior HR/step/sleep value
+cannot survive a restart as if it were current. Scrolling the glance panel
+does not initialize or refresh the Fitness runtime; cached/default summaries
+stay lightweight until the user opens Workouts or a glance detail, whose
+asynchronous route owns the bounded `GetHealthSummary` refresh. This avoids
+database, plugin and publication work on the flick path and creates no sensor
+lease or standing poll timer. Burst D-Bus registrations are
+coalesced into one 50 ms model notification so a cold Fitness publish cannot
+rebuild every row once per card on the UI thread. A ListView prewarms the fixed
+Fitness card set while the launcher is resident off-screen, so the first scroll
+uses already-constructed rich delegates instead of loading row QML across the
+viewport. It avoids properties unavailable in the QtQuick 2.12 import used by
+the image.
 
 Only an explicit `false` health write result restores the previous settings.
 After a successful/unknown write outcome, malformed or unavailable read-back
@@ -208,6 +334,8 @@ Run the shell-only regressions without a device, build, or deploy:
 ```bash
 QT_QPA_PLATFORM=offscreen qmltestrunner \
   -input tests/tst_battery_ui.qml
+QT_QPA_PLATFORM=offscreen qmltestrunner \
+  -input tests/tst_glances.qml
 PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests \
   -p 'test_*.py'
 cmake -S . -B /tmp/bolide-shell-tests -DBUILD_TESTS=ON -G Ninja
@@ -223,7 +351,7 @@ removed inert quick controls, static profile ownership, and the absence of
 physical-device simulation or lifetime claims. Nightstand override mutation,
 read-back, and reversible profile state are covered as well.
 The host adaptive harness additionally instantiates the real Settings root and
-all 20 detail routes at 320x360, reopens them after back, loads nested profile
+all 21 detail routes at 320x360, reopens them after back, loads nested profile
 and automation editors at Extra Large, exercises persisted text/control/font
 selection, and verifies wrapping/RTL geometry with unavailable service replies.
 Battery profile tests cover the Settings route, real history normalization,

@@ -32,6 +32,7 @@ import org.bolide.launcher 1.0
 
 GestureFilterArea {
     id: panelsGrid
+    pressAndHoldInterval: 5000
 
     property real normalizedHorOffset: 0
     property real normalizedVerOffset: 0

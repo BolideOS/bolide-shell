@@ -694,7 +694,7 @@ Item {
                 transform: Rotation {
                     origin.x: handBox.width / 2
                     origin.y: handBox.height / 2
-                    angle: (wallClock.time.getMinutes() * 6) + (wallClock.time.getSeconds() * 6 / 60)
+                    angle: wallClock.time.getMinutes() * 6
                 }
 
                 layer {
@@ -713,46 +713,6 @@ Item {
                 }
             }
 
-            Image {
-                id: secondSVG
-
-                anchors.centerIn: handBox
-                width: handBox.width
-                height: handBox.height
-                source: imgPath + "second.svg"
-                antialiasing: true
-                smooth: true
-                visible: !displayAmbient && !dockMode.active
-
-                transform: Rotation {
-                    origin.x: handBox.width / 2
-                    origin.y: handBox.height / 2
-                    angle: wallClock.time.getSeconds() * 6
-
-                    Behavior on angle {
-                        enabled: !displayAmbient && !nightstand
-                        RotationAnimation {
-                            duration: 1000
-                            direction: RotationAnimation.Clockwise
-                        }
-                    }
-                }
-
-                layer {
-                    enabled: true
-                    samples: 4
-                    smooth: true
-                    textureSize: Qt.size(root.width * 2, root.height * 2)
-                    effect: DropShadow {
-                        transparentBorder: true
-                        horizontalOffset: 5
-                        verticalOffset: 5
-                        radius: 10.0
-                        samples: 21
-                        color: Qt.rgba(0, 0, 0, .2)
-                    }
-                }
-            }
         }
     }
 }

@@ -84,3 +84,9 @@ void FitnessRuntimeAdapter::setDisplayVisible(bool visible)
     if (m_runtime)
         m_runtime->setDisplayVisible(visible);
 }
+
+void FitnessRuntimeAdapter::refreshGlances()
+{
+    if (m_runtime)
+        m_runtime->refreshGlances();
+}

@@ -323,51 +323,6 @@ Item {
             }
         }
 
-        Canvas {
-            id: secondHand
-
-            property int second: 0
-
-            anchors.fill: parent
-            smooth: true
-            renderStrategy: Canvas.Cooperative
-            visible: !displayAmbient
-            onPaint: {
-                var ctx = getContext("2d")
-                ctx.reset()
-                ctx.shadowColor = Qt.rgba(0, 0, 0, .5)
-                ctx.shadowOffsetX = 4
-                ctx.shadowOffsetY = 4
-                ctx.shadowBlur = 3
-                ctx.strokeStyle = "red"
-                ctx.lineWidth = parent.height * .008
-                ctx.beginPath()
-                ctx.moveTo(parent.width / 2, parent.height / 2)
-                ctx.lineTo(parent.width / 2 + Math.cos((second - 45) / 60 * 2 * Math.PI) * width * .07,
-                        parent.height / 2 + Math.sin((second - 45) / 60 * 2 * Math.PI) * width * .07)
-                ctx.stroke()
-                ctx.closePath()
-                ctx.beginPath()
-                ctx.lineWidth = parent.height * .022
-                ctx.moveTo(parent.width / 2 + Math.cos((second - 45) / 60 * 2 * Math.PI) * width * .07,
-                           parent.height / 2 + Math.sin((second - 45) / 60 * 2 * Math.PI) * width * .07)
-                ctx.lineTo(parent.width / 2 + Math.cos((second - 45) / 60 * 2 * Math.PI) * width * .16,
-                        parent.height / 2 + Math.sin((second - 45) / 60 * 2 * Math.PI) * width * .16)
-                ctx.stroke()
-                ctx.closePath()
-                ctx.beginPath()
-                ctx.lineWidth = parent.height * .008
-                ctx.fillStyle = "red"
-                ctx.arc(parent.width / 2, parent.height / 2, parent.height * .012, 0, 2 * Math.PI, false)
-                ctx.fill()
-                ctx.moveTo(parent.width / 2, parent.height / 2)
-                ctx.lineTo(parent.width / 2 + Math.cos((second - 15) / 60 * 2 * Math.PI) * width * .32,
-                        parent.height / 2 + Math.sin((second - 15) / 60 * 2 * Math.PI) * width * .32)
-                ctx.stroke()
-                ctx.closePath()
-            }
-        }
-
         Connections {
             target: compositor
             function onDisplayAmbientChanged() {
@@ -382,11 +337,7 @@ Item {
             function onTimeChanged() {
                 var hour = wallClock.time.getHours()
                 var minute = wallClock.time.getMinutes()
-                var second = wallClock.time.getSeconds()
-                if(secondHand.second !== second) {
-                    secondHand.second = second
-                    secondHand.requestPaint()
-                }if(hourHand.hour !== hour) {
+                if(hourHand.hour !== hour) {
                     hourHand.hour = hour
                 }if(minuteHand.minute !== minute) {
                     minuteHand.minute = minute
@@ -399,12 +350,9 @@ Item {
          Component.onCompleted: {
             var hour = wallClock.time.getHours()
             var minute = wallClock.time.getMinutes()
-            var second = wallClock.time.getSeconds()
-            secondHand.second = second
-            secondHand.requestPaint()
             minuteHand.minute = minute
             minuteHand.requestPaint()
-            hourHand.hour = hournightstandMode
+            hourHand.hour = hour
             hourHand.requestPaint()
          }
     }

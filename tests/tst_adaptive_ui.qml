@@ -1,6 +1,7 @@
 import QtQuick 2.9
 import "../src/qml/settings"
 import org.bolide.ui 1.0
+import "qrc:/qml/Wallpaper.js" as Wallpaper
 
 Rectangle {
     id: harness
@@ -22,6 +23,16 @@ Rectangle {
     function fontFamily() { return UiScale.fontFamily }
     function currentSwitchState() { return harness.switchState }
     function setSliderValue(value) { harness.sliderValue = value }
+    function normalizedWallpaper(value) {
+        return Wallpaper.canonicalSource(value, Wallpaper.shellRoot)
+    }
+    function solidWallpaper(value) { return Wallpaper.solidSource(value) }
+    function bundledWallpaper(value) {
+        return Wallpaper.isBundledImage(value, Wallpaper.shellRoot)
+    }
+    function wallpaperPreview(value) {
+        return Wallpaper.previewSource(value, Wallpaper.shellRoot, 180)
+    }
 
     DisplayPage {
         id: displayPage

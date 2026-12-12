@@ -23,7 +23,7 @@ import Nemo.Configuration 1.0
 import org.asteroid.controls 1.0
 import QtQml.Models 2.12
 import org.bolide.theme 1.0
-import org.bolide.ui 1.0
+import org.bolide.shellui 1.0
 
 Item {
     id: root
@@ -98,7 +98,7 @@ Item {
         ListModel {
             id: launcherModel
             Component.onCompleted: {
-                append({object: {title: "Agenda", iconId: "ios-calendar-outline"}});
+                append({object: {title: "Calendar", iconId: "ios-calendar-outline"}});
                 append({object: {title: "Alarm Clock", iconId: "ios-alarm-outline"}});
                 append({object: {title: "Calculator", iconId: "ios-calculator-outline"}});
                 append({object: {title: "Compass", iconId: "ios-compass-outline"}});

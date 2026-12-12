@@ -24,6 +24,7 @@ import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
 import Nemo.Configuration 1.0
 import Nemo.Time 1.0
+import "../Wallpaper.js" as Wallpaper
 
 Item {
 
@@ -40,7 +41,7 @@ Item {
     ConfigurationValue {
         id: wallpaperSource
         key: "/desktop/bolide/background-filename"
-        defaultValue: "file:///usr/share/bolide-launcher/wallpapers/full/000-flatmesh.qml"
+        defaultValue: Wallpaper.defaultSource(Wallpaper.shellRoot)
     }
 
     ConfigurationValue {

@@ -23,13 +23,15 @@ import Qt.labs.folderlistmodel 2.1
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
 import org.bolide.theme 1.0
-import org.bolide.ui 1.0
+import org.bolide.shellui 1.0
+import "../Wallpaper.js" as Wallpaper
 import Nemo.Configuration 1.0
 import Nemo.Time 1.0
 
 Item {
     id: watchfaceSelector
     property bool nightstand: false
+    readonly property bool watchfacePreview: true
     signal selectionCommitted(string source)
     readonly property string previewRoot:
         "file:///usr/share/bolide-shell/watchfaces-preview"
@@ -70,6 +72,7 @@ Item {
         model: FolderListModel {
             id: folderModel
             folder: assetPath + "watchfaces"
+            showDirs: false
             nameFilters: ["*.qml"]
             onCountChanged: {
                 var i = 0
@@ -97,7 +100,7 @@ Item {
         WallClock {
             id: wallClock
             enabled: true
-            updateFrequency: WallClock.Second
+            updateFrequency: WallClock.Minute
         }
 
         QtObject {
@@ -178,6 +181,7 @@ Item {
                     }
 
                     MouseArea {
+                        z: 10
                         anchors.fill: parent
                         onClicked: watchfaceSelector.selectSource(
                             folderModel.folder + "/" + fileName)
@@ -191,17 +195,10 @@ Item {
                             + Math.round(Dims.w(50))
                             + "/"
                         property string wallpaperPreviewImg: {
-                            var source = String(
-                                wallpaperSource.value || "")
-                            var marker = "/wallpapers/full/"
-                            var markerIndex = source.indexOf(marker)
-                            if (markerIndex < 0)
-                                return ""
-                            var name = source.slice(
-                                markerIndex + marker.length).replace(
-                                    /\.qml$|\.png$|\.svg$/, "")
-                            return source.slice(0, markerIndex)
-                                + "/" + previewSizePath + name + ".jpg"
+                            return Wallpaper.previewSource(
+                                wallpaperSource.value,
+                                Wallpaper.shellRoot,
+                                Math.round(Dims.w(50)))
                         }
 
                         z: 0
@@ -213,6 +210,16 @@ Item {
                             && FileInfo.exists(wallpaperPreviewImg)
                             ? wallpaperPreviewImg : ""
                         Behavior on opacity { NumberAnimation { duration: 100 } }
+                    }
+
+                    Rectangle {
+                        z: 0
+                        anchors.fill: wallpaperBack
+                        radius: maskArea.radius
+                        color: Wallpaper.solidColor(wallpaperSource.value)
+                        visible:
+                            watchface === folderModel.folder + "/" + fileName
+                            && Wallpaper.isSolid(wallpaperSource.value)
                     }
 
                     layer.enabled: true

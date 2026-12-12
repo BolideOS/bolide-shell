@@ -41,6 +41,7 @@ import org.bolide.launcher 1.0
 import org.bolide.ui 1.0
 import "desktop.js" as Desktop
 import "settings/BatteryUi.js" as BatteryUi
+import "Wallpaper.js" as Wallpaper
 
 Item {
     id: desktop
@@ -86,15 +87,24 @@ Item {
 
     function canOpenWatchfaceChooser() {
         return !watchfaceChooserRequested
+            && desktop.visible && Lipstick.compositor.displayOn
+            && wallClock.enabled
             && !displayAmbient
-            && !nightstandMode.active
             && grid.currentHorizontalPos === 0
             && grid.currentVerticalPos === 0
     }
 
     function openWatchfaceChooser() {
-        if (!canOpenWatchfaceChooser())
+        if (!canOpenWatchfaceChooser()) {
+            console.warn("[HOLD] chooser blocked: requested=" + watchfaceChooserRequested
+                         + " visible=" + desktop.visible
+                         + " displayOn=" + Lipstick.compositor.displayOn
+                         + " wallClock=" + wallClock.enabled
+                         + " ambient=" + displayAmbient
+                         + " pos=" + grid.currentHorizontalPos + "," + grid.currentVerticalPos)
             return false
+        }
+        console.warn("[HOLD] chooser opened")
         watchfaceChooserRequested = true
         return true
     }
@@ -128,10 +138,6 @@ Item {
     }
     onDisplayAmbientChanged: {
         if (displayAmbient && watchfaceChooserRequested)
-            cancelWatchfaceChooser()
-    }
-    onNightstandChanged: {
-        if (nightstand && watchfaceChooserRequested)
             cancelWatchfaceChooser()
     }
 
@@ -236,7 +242,7 @@ Item {
     WallClock {
         id: wallClock
         enabled: desktop.visible && Lipstick.compositor.displayOn
-        updateFrequency: WallClock.Second
+        updateFrequency: WallClock.Minute
     }
 
     ConfigurationValue {
@@ -322,6 +328,13 @@ Item {
         defaultValue: 30
     }
 
+    // Brightness to return to when leaving nightstand mode; -1 when not dimmed.
+    ConfigurationValue {
+        id: nightstandSavedBrightness
+        key: "/desktop/bolide/nightstand/saved-brightness"
+        defaultValue: -1
+    }
+
     ConfigurationValue {
         id: nightstandDelay
         key: "/desktop/bolide/nightstand/delay"
@@ -402,16 +415,13 @@ Item {
         }
     }
 
-    DBusInterface {
-        id: systemDbusMonitor
-        bus: DBus.SystemBus
-        service: "org.freedesktop.DBus"
-        path: "/org/freedesktop/DBus"
-        iface: "org.freedesktop.DBus"
-        signalsEnabled: true
+    // powerdDisplay already watches only the org.bolideos.powerd owner, so
+    // this avoids waking the shell for every system-bus NameOwnerChanged.
+    Connections {
+        target: powerdDisplay
 
-        function nameOwnerChanged(name, oldOwner, newOwner) {
-            if (name === "org.bolideos.powerd" && newOwner)
+        function onServiceAvailableChanged() {
+            if (powerdDisplay.serviceAvailable)
                 nightstandAodController.sync()
         }
     }
@@ -423,7 +433,27 @@ Item {
             && powerdDisplay.serviceAvailable
             && powerdDisplay.telemetryKnown
             && powerdDisplay.chargerConnected
-        property int oldBrightness: 100
+        // The dimmed level is persisted by powerd, so the level to return to
+        // is kept in settings and survives a shell restart or reboot while
+        // docked.
+        function restoreBrightness() {
+            if (nightstandSavedBrightness.value >= 0) {
+                displaySettings.brightness = nightstandSavedBrightness.value
+                nightstandSavedBrightness.value = -1
+            }
+        }
+        function reconcile() {
+            if (powerdDisplay.serviceAvailable
+                    && powerdDisplay.telemetryKnown
+                    && !ready && !nightstandDelayTimer.running)
+                restoreBrightness()
+        }
+        Component.onCompleted: reconcile()
+        Connections {
+            target: powerdDisplay
+            function onTelemetryKnownChanged() { nightstandMode.reconcile() }
+            function onServiceAvailableChanged() { nightstandMode.reconcile() }
+        }
         onReadyChanged: {
             if (ready) {
                 if (nightstandDelayTimer.running) {
@@ -431,7 +461,10 @@ Item {
                     nightstandDelayTimer.stop()
                 } else {
                     // enter nightstand mode
-                    oldBrightness = displaySettings.brightness
+                    if (nightstandSavedBrightness.value < 0)
+                        nightstandSavedBrightness.value =
+                            displaySettings.brightness > 0
+                            ? displaySettings.brightness : 100
                     displaySettings.brightness = nightstandBrightness.value
                 }
             } else {
@@ -442,7 +475,7 @@ Item {
                     // mode disabled, so 
                     // exit nightstand mode immediately
                     nightstandDelayTimer.stop()
-                    displaySettings.brightness = oldBrightness
+                    restoreBrightness()
                 }
             }
             nightstandAodController.sync()
@@ -453,7 +486,7 @@ Item {
             repeat: false
             onTriggered: {
                 // timer expired, so restore brightness
-                displaySettings.brightness = nightstandMode.oldBrightness
+                nightstandMode.restoreBrightness()
             }
         }
     }
@@ -911,13 +944,20 @@ Item {
         }
     }
 
-    Component { id: topPanel;    QuickPanel      { } }
+    Component {
+        id: topPanel
+        QuickPanel { displayActive: Lipstick.compositor.displayOn }
+    }
     Component { id: leftPanel;   NotificationsPanel { panelsGrid: grid } }
-    Component { id: rightPanel;  Today              { } }
+    Component { id: rightPanel;  Today              { launcher: launcherModel } }
     Component {
         id: centerPanel;
         Item {
             id: centerPanelItem
+            readonly property bool watchfaceVisible:
+                !desktop.watchfaceChooserRequested
+                && grid.currentHorizontalPos === 0
+                && grid.currentVerticalPos === 0
             property bool nightstandWatchfaceActive: nightstandMode.active && nightstandUseCustomWatchface.value && watchfaceNightstandSource.value != watchFaceSource.value
             readonly property bool watchfaceLoadError:
                 nightstandWatchfaceActive
@@ -948,10 +988,11 @@ Item {
 
             Loader {
                 id: nightstandWatchfaceLoader
+                active: centerPanelItem.nightstandWatchfaceActive
                 opacity: nightstandWatchfaceActive ? 1.0 : 0.0
                 visible: opacity
                 anchors.fill: parent
-                source: watchfaceNightstandSource.value
+                source: active ? watchfaceNightstandSource.value : ""
                 Behavior on opacity { NumberAnimation { duration: 200; easing.type: Easing.InCirc } }
             }
             Loader {
@@ -1324,10 +1365,11 @@ Item {
         panelsGrid: grid
     }
 
-    Indicator { id: rightIndicator; edge: Qt.RightEdge }
-    Indicator { id: leftIndicator; edge: Qt.LeftEdge }
-    Indicator { id: topIndicator; edge: Qt.TopEdge }
-    Indicator { id: bottomIndicator; edge: Qt.BottomEdge }
+    // Muted so the edge hints never compete with the watchface or menus.
+    Indicator { id: rightIndicator; edge: Qt.RightEdge; opacity: 0.4 }
+    Indicator { id: leftIndicator; edge: Qt.LeftEdge; opacity: 0.4 }
+    Indicator { id: topIndicator; edge: Qt.TopEdge; opacity: 0.4 }
+    Indicator { id: bottomIndicator; edge: Qt.BottomEdge; opacity: 0.4 }
 
     Timer {
         id: lockscreenDelay
@@ -1349,17 +1391,40 @@ Item {
     ConfigurationValue {
         id: wallpaperSource
         key: "/desktop/bolide/background-filename"
-        defaultValue: ""
+        defaultValue: Wallpaper.defaultSource(Wallpaper.shellRoot)
 
         function updateWallpaper() {
-            var endsWithQml = /qml$/;
-            if (endsWithQml.test(wallpaperSource.value)) {
+            var configured = String(wallpaperSource.value || "")
+            var source = Wallpaper.canonicalSource(
+                configured, Wallpaper.shellRoot)
+            if (!Wallpaper.isSolid(source)
+                    && !Wallpaper.isBundledImage(source, Wallpaper.shellRoot)
+                    && !FileInfo.exists(source)) {
+                source = Wallpaper.defaultSource(Wallpaper.shellRoot)
+            }
+            if (source !== configured) {
+                wallpaperSource.value = source
+                return
+            }
+            if (Wallpaper.isSolid(source)) {
+                wallpaperLoader.source = ""
                 wallpaperLoader.sourceComponent = undefined
-                wallpaperLoader.source = wallpaperSource.value
+            } else if (/\.qml$/i.test(source)) {
+                wallpaperLoader.sourceComponent = undefined
+                wallpaperLoader.source = source
             } else {
                 wallpaperLoader.source = ""
                 wallpaperLoader.sourceComponent = imageWallpaper
             }
+        }
+
+        function useFallback() {
+            wallpaperSource.value =
+                Wallpaper.defaultSource(Wallpaper.shellRoot)
+        }
+
+        function selectSolid(color) {
+            wallpaperSource.value = Wallpaper.solidSource(color)
         }
 
         Component.onCompleted: updateWallpaper()
@@ -1378,18 +1443,37 @@ Item {
         Behavior on opacity { NumberAnimation { duration: 400 } }
 
         Rectangle {
+            id: solidWallpaper
             anchors.fill: parent
-            color: "black"
+            color: Wallpaper.solidColor(wallpaperSource.value)
+            visible: Wallpaper.isSolid(wallpaperSource.value)
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            color: "#000000"
+            visible: !solidWallpaper.visible
         }
 
         Component {
             id: imageWallpaper
-            Image { source: wallpaperSource.value }
+            Image {
+                source: wallpaperSource.value
+                fillMode: Image.PreserveAspectCrop
+                onStatusChanged: {
+                    if (status === Image.Error)
+                        wallpaperSource.useFallback()
+                }
+            }
         }
 
         Loader {
             id: wallpaperLoader
             anchors.fill: parent
+            onStatusChanged: {
+                if (status === Loader.Error)
+                    wallpaperSource.useFallback()
+            }
         }
 
         function hasImageFailure() {
@@ -1412,143 +1496,4 @@ Item {
         Behavior on opacity { NumberAnimation { id:wallpaperAnimation } }
     }
 
-    Rectangle {
-        id: wallpaperErrorState
-        visible:
-            wallpaper.hasImageFailure()
-            && grid.currentHorizontalPos === 0
-            && grid.currentVerticalPos === 0
-        anchors.centerIn: parent
-        width: Math.min(
-            parent.width
-            - 2 * (DeviceSpecs.hasRoundScreen
-                   ? Dims.w(12) : Dims.w(6)),
-            Dims.w(76))
-        height: Math.min(wallpaperErrorColumn.implicitHeight + Dims.h(8),
-                         parent.height - Dims.h(8))
-        radius: Dims.l(5)
-        color: "#E0181818"
-        border.color: "#55FFFFFF"
-        border.width: 1
-        z: 6
-
-        Flickable {
-            id: wallpaperErrorScroll
-            anchors {
-                fill: parent
-                leftMargin: Dims.w(4)
-                rightMargin: Dims.w(4)
-                topMargin: Dims.h(4)
-                bottomMargin: Dims.h(4)
-            }
-            clip: true
-            contentWidth: width
-            contentHeight: wallpaperErrorColumn.implicitHeight
-            flickableDirection: Flickable.VerticalFlick
-            interactive: contentHeight > height
-
-            Column {
-                id: wallpaperErrorColumn
-                width: wallpaperErrorScroll.width
-                spacing: Dims.h(2)
-
-                Label {
-                    width: parent.width
-                    text: qsTr("Wallpaper unavailable")
-                    horizontalAlignment: Text.AlignHCenter
-                    wrapMode: Text.Wrap
-                    elide: Text.ElideNone
-                    font {
-                        pixelSize: UiScale.textPx(Dims.l(7))
-                        family: UiScale.fontFamily
-                        bold: true
-                    }
-                }
-
-                Label {
-                    width: parent.width
-                    text: qsTr("Retry the selected background or continue with a solid background.")
-                    horizontalAlignment: Text.AlignHCenter
-                    wrapMode: Text.Wrap
-                    elide: Text.ElideNone
-                    color: "#B0FFFFFF"
-                    font {
-                        pixelSize: UiScale.textPx(Dims.l(5))
-                        family: UiScale.fontFamily
-                    }
-                }
-
-                Row {
-                    width: parent.width
-                    spacing: Dims.w(2)
-                    readonly property real actionHeight: Math.max(
-                        UiScale.controlPx(44),
-                        Math.max(retryLabel.implicitHeight, blackLabel.implicitHeight) + Dims.h(4))
-
-                    MouseArea {
-                        width: (parent.width - parent.spacing) / 2
-                        height: parent.actionHeight
-                        onClicked: {
-                            wallpaperLoader.source = ""
-                            wallpaperLoader.sourceComponent = undefined
-                            wallpaperSource.updateWallpaper()
-                        }
-
-                        Rectangle {
-                            anchors.fill: parent
-                            radius: height / 2
-                            color: parent.pressed ? "#803A7BD5" : "#603A7BD5"
-                            border.color: "#80FFFFFF"
-                        }
-
-                        Label {
-                            id: retryLabel
-                            anchors.centerIn: parent
-                            width: parent.width - Dims.w(4)
-                            text: qsTr("Retry")
-                            horizontalAlignment: Text.AlignHCenter
-                            wrapMode: Text.Wrap
-                            elide: Text.ElideNone
-                            font {
-                                pixelSize: UiScale.textPx(Dims.l(5))
-                                family: UiScale.fontFamily
-                                bold: true
-                            }
-                        }
-                    }
-
-                    MouseArea {
-                        width: (parent.width - parent.spacing) / 2
-                        height: parent.actionHeight
-                        onClicked: {
-                            wallpaperLoader.source = ""
-                            wallpaperLoader.sourceComponent = undefined
-                        }
-
-                        Rectangle {
-                            anchors.fill: parent
-                            radius: height / 2
-                            color: parent.pressed ? "#80333333" : "#60333333"
-                            border.color: "#60FFFFFF"
-                        }
-
-                        Label {
-                            id: blackLabel
-                            anchors.centerIn: parent
-                            width: parent.width - Dims.w(4)
-                            text: qsTr("Use black")
-                            horizontalAlignment: Text.AlignHCenter
-                            wrapMode: Text.Wrap
-                            elide: Text.ElideNone
-                            font {
-                                pixelSize: UiScale.textPx(Dims.l(5))
-                                family: UiScale.fontFamily
-                                bold: true
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
 }

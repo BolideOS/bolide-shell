@@ -104,77 +104,6 @@ Item {
             anchors.fill: root
 
             Image {
-                id: secondSVG
-
-                visible: !displayAmbient
-                source: imgPath + "second.svg"
-                anchors.fill: handBox
-
-                transform: Rotation {
-                    origin.x: handBox.width / 2
-                    origin.y: handBox.height / 2
-                    angle: (wallClock.time.getSeconds() * 6)
-
-                    Behavior on angle {
-                        enabled: !displayAmbient
-
-                        RotationAnimation {
-                            duration: 1000
-                            direction: RotationAnimation.Clockwise
-                        }
-                    }
-                }
-
-                layer {
-                    enabled: true
-                    effect: DropShadow {
-                        transparentBorder: true
-                        horizontalOffset: 0
-                        verticalOffset: 0
-                        radius: 10.0
-                        samples: 21
-                        color: Qt.rgba(0, 0, 0, .8)
-                    }
-                }
-            }
-
-            Text {
-                id: secondDisplay
-
-                property real rotM: ((wallClock.time.getSeconds() - 15) / 60)
-                property real centerX: parent.width / 2 - width / 1.9
-                property real centerY: parent.height / 2 - height / 2.06
-
-                visible: !displayAmbient
-
-                font{
-                    pixelSize: UiScale.textPx(parent.height * .082)
-                    family: UiScale.fontFamily || "Roboto Flex"
-                    letterSpacing: -parent.height * .005
-                }
-                color: "white"
-                x: centerX + Math.cos(rotM * 2 * Math.PI) * parent.width * .366
-                y: centerY + Math.sin(rotM * 2 * Math.PI) * parent.height * .366
-                text: wallClock.time.toLocaleString(Qt.locale(), "ss")
-
-                Behavior on x {
-                    enabled: !displayAmbient
-
-                    NumberAnimation {
-                        duration: 1000
-                    }
-                }
-
-                Behavior on y {
-                    enabled: !displayAmbient
-
-                    NumberAnimation {
-                        duration: 1000
-                    }
-                }
-            }
-
-            Image {
                 id: minuteSVG
 
                 source: imgPath + "minute.svg"
@@ -183,7 +112,7 @@ Item {
                 transform: Rotation {
                     origin.x: handBox.width / 2
                     origin.y: handBox.height / 2
-                    angle: (wallClock.time.getMinutes() * 6) + (wallClock.time.getSeconds() * 6 / 60)
+                    angle: wallClock.time.getMinutes() * 6
                 }
 
                 layer {
@@ -202,7 +131,7 @@ Item {
             Text {
                 id: minuteDisplay
 
-                property real rotM: ((wallClock.time.getMinutes() - 15 + (wallClock.time.getSeconds() / 60)) / 60)
+                property real rotM: (wallClock.time.getMinutes() - 15) / 60
                 property real centerX: parent.width / 2 - width / 1.92
                 property real centerY: parent.height / 2 - height / 2.04
 

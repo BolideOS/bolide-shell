@@ -3,7 +3,7 @@ import QtGraphicalEffects 1.0
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
 import org.bolide.theme 1.0
-import org.bolide.ui 1.0
+import org.bolide.shellui 1.0
 
 Item {
     id: root
@@ -50,6 +50,8 @@ Item {
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
             wrapMode: Text.WordWrap
+            maximumLineCount: 3
+            elide: Text.ElideRight
         }
 
         // Separator line directly under text

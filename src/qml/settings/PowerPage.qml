@@ -21,7 +21,7 @@ import QtQuick 2.9
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
 import org.bolide.theme 1.0
-import org.bolide.ui 1.0
+import org.bolide.shellui 1.0
 import Nemo.DBus 2.0
 
 Item {

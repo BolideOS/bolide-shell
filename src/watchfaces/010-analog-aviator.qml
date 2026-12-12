@@ -377,7 +377,7 @@ Item {
             transform: Rotation {
                 origin.x: root.width / 2;
                 origin.y: root.height / 2;
-                angle: (wallClock.time.getMinutes()*6)+(wallClock.time.getSeconds() * 6 / 60)
+                angle: wallClock.time.getMinutes() * 6
             }
             layer.enabled: true
             layer.effect: DropShadow {
@@ -397,48 +397,11 @@ Item {
             }
         }
 
-        Image {
-            id: secondSVG
-
-            property int toggle: 1
-
+        MouseArea {
+            objectName: "aviatorColorToggle"
             anchors.fill: root
-
-            visible: !displayAmbient
-            source: imgPath + "second-ambient.svg"
-            transform: Rotation {
-                origin.x: root.width / 2;
-                origin.y: root.height / 2;
-                angle: (wallClock.time.getSeconds() * 6)
-            }
-            layer.enabled: true
-            layer.effect: DropShadow {
-                transparentBorder: true
-                horizontalOffset: 8
-                verticalOffset: 8
-                radius: 9.0
-                samples: 12
-                color: "#22000000"
-            }
-            MouseArea {
-                anchors.fill: parent
-                onDoubleClicked: {
-                   if (secondSVG.toggle === 1) {
-                        currentColor = "black"
-                        secondSVG.toggle = 0
-                   } else {
-                        currentColor = ""
-                        secondSVG.toggle = 1
-                    }
-                }
-            }
-            state: currentColor
-            states: State { name: "black"
-                PropertyChanges {
-                    target: secondSVG
-                    source: imgPath + "second.svg"
-                }
-            }
+            enabled: !displayAmbient
+            onDoubleClicked: currentColor = currentColor === "black" ? "" : "black"
         }
     }
 

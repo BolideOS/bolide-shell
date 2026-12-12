@@ -29,10 +29,16 @@ GlanceRegistry::GlanceRegistry(QObject *parent)
 {
     s_instance = this;
 
-    // Deferred save — coalesce rapid updates into one disk write
+    // Persist only app/desktop discovery metadata. Live metric values stay
+    // in memory so health refreshes never wake storage.
     m_saveTimer.setSingleShot(true);
     m_saveTimer.setInterval(2000);
     connect(&m_saveTimer, &QTimer::timeout, this, &GlanceRegistry::saveToDisk);
+    m_changeTimer.setSingleShot(true);
+    m_changeTimer.setInterval(50);
+    connect(
+        &m_changeTimer, &QTimer::timeout,
+        this, &GlanceRegistry::glancesChanged);
 
     loadFromDisk();
 }
@@ -71,20 +77,24 @@ void GlanceRegistry::registerGlance(const QString &appId,
     g[QStringLiteral("appId")] = appId;
     g[QStringLiteral("glanceId")] = glanceId;
 
-    // Extract desktop file mapping if provided
+    bool mappingChanged = false;
     QString desktop = data.value("desktopFile").toString();
     if (!desktop.isEmpty()) {
         // Store mapping: basename without extension → appId
         // e.g. "bolide-fitness.desktop" → "org.bolide.fitness"
         QString base = QFileInfo(desktop).completeBaseName();
-        m_desktopToAppId[base] = appId;
+        if (m_desktopToAppId.value(base) != appId) {
+            m_desktopToAppId[base] = appId;
+            mappingChanged = true;
+        }
     }
 
     m_glances[key] = g;
-    m_saveTimer.start();
+    if (mappingChanged)
+        m_saveTimer.start();
 
     emit glanceUpdated(appId, glanceId, g);
-    emit glancesChanged();
+    m_changeTimer.start();
 }
 
 void GlanceRegistry::removeGlance(const QString &appId,
@@ -92,8 +102,7 @@ void GlanceRegistry::removeGlance(const QString &appId,
 {
     QString key = appId + "/" + glanceId;
     if (m_glances.remove(key)) {
-        m_saveTimer.start();
-        emit glancesChanged();
+        m_changeTimer.start();
     }
 }
 
@@ -110,8 +119,7 @@ void GlanceRegistry::removeApp(const QString &appId)
         }
     }
     if (changed) {
-        m_saveTimer.start();
-        emit glancesChanged();
+        m_changeTimer.start();
     }
 }
 
@@ -205,14 +213,8 @@ void GlanceRegistry::loadFromDisk()
     for (auto it = mapping.constBegin(); it != mapping.constEnd(); ++it)
         m_desktopToAppId[it.key()] = it.value().toString();
 
-    // Load glance data
-    QJsonArray glances = root.value("glances").toArray();
-    for (const QJsonValue &v : glances) {
-        QJsonObject obj = v.toObject();
-        QString key = obj.value("appId").toString() + "/"
-                    + obj.value("glanceId").toString();
-        m_glances[key] = obj.toVariantMap();
-    }
+    // Metric snapshots are deliberately not restored. Their owner must
+    // republish live or explicitly unavailable values after startup.
 }
 
 void GlanceRegistry::saveToDisk()
@@ -225,12 +227,6 @@ void GlanceRegistry::saveToDisk()
          it != m_desktopToAppId.constEnd(); ++it)
         mapping[it.key()] = it.value();
     root["desktopMapping"] = mapping;
-
-    // Save glance data
-    QJsonArray glances;
-    for (auto it = m_glances.constBegin(); it != m_glances.constEnd(); ++it)
-        glances.append(QJsonObject::fromVariantMap(it.value()));
-    root["glances"] = glances;
 
     QFile f(glanceFilePath());
     if (f.open(QIODevice::WriteOnly | QIODevice::Truncate))

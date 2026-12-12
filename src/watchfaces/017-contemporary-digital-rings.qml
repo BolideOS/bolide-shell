@@ -66,28 +66,6 @@ Item {
         }
 
         Canvas {
-            id: secondCanvas
-
-            property int second: 0
-
-            anchors.fill: parent
-            smooth: true
-            renderStrategy: Canvas.Cooperative
-            visible: !displayAmbient && !nightstandMode.active
-            onPaint: {
-                var ctx = getContext("2d")
-                var rot = (wallClock.time.getSeconds() - 15) * 6
-                var rot_half = (wallClock.time.getSeconds() - 22) * 6
-                prepareContext(ctx)
-                ctx.beginPath()
-                ctx.arc(parent.width / 2, parent.height / 2, width / 2.2, -89.5 * radian, rot* radian, false);
-                ctx.lineWidth = parent.width * .009375
-                ctx.strokeStyle = Qt.rgba(.871, .165, .102, .95)
-                ctx.stroke()
-            }
-        }
-
-        Canvas {
             id: minuteCanvas
 
             property int minute: 0
@@ -175,29 +153,6 @@ Item {
             style: Text.Outline
             styleColor: Qt.rgba(0, 0, 0, .5)
             text: wallClock.time.toLocaleString(Qt.locale(), "mm")
-        }
-
-        Text {
-            id: secondDisplay
-
-            anchors {
-                bottom: hourDisplay.bottom;
-                bottomMargin: parent.height * .059375
-                leftMargin: parent.width * .025
-                left: hourDisplay.right;
-            }
-            font {
-                pixelSize: UiScale.textPx(parent.height * .1375)
-                family: UiScale.fontFamily || "Titillium"
-                styleName: 'Thin'
-                letterSpacing: -1
-            }
-            color: Qt.rgba(1, 1, 1, 1)
-            style: Text.Outline
-            styleColor: Qt.rgba(0, 0, 0, .5)
-            horizontalAlignment: Text.AlignHCenter
-            text: wallClock.time.toLocaleString(Qt.locale(), "ss")
-            visible: !displayAmbient
         }
 
         Text {
@@ -363,11 +318,7 @@ Item {
                 if (displayAmbient) return
                 var hour = wallClock.time.getHours()
                 var minute = wallClock.time.getMinutes()
-                var second = wallClock.time.getSeconds()
-                if(secondCanvas.second !== second) {
-                    secondCanvas.second = second
-                    secondCanvas.requestPaint()
-                } if(hourCanvas.hour !== hour) {
+                if(hourCanvas.hour !== hour) {
                     hourCanvas.hour = hour
                 }if(minuteCanvas.minute !== minute) {
                     minuteCanvas.minute = minute
@@ -380,9 +331,6 @@ Item {
         Component.onCompleted: {
             var hour = wallClock.time.getHours()
             var minute = wallClock.time.getMinutes()
-            var second = wallClock.time.getSeconds()
-            secondCanvas.second = second
-            secondCanvas.requestPaint()
             minuteCanvas.minute = minute
             minuteCanvas.requestPaint()
             hourCanvas.hour = hour

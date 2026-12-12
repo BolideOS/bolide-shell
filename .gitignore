@@ -3,3 +3,4 @@ oe-workdir
 *.o
 *.moc
 build/
+__pycache__/

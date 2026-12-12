@@ -216,6 +216,9 @@ Item {
                 console.warn("[SHELL] Opening inline settings")
                 settingsPanel.show()
             }
+            Desktop.showSettingsPage = function(key) {
+                settingsPanel.showPage(key)
+            }
             Desktop.showWorkouts = function() {
                 console.warn("[SHELL] Opening inline workouts")
                 if (fitnessHost)

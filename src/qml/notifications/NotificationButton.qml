@@ -29,7 +29,7 @@
 
 import QtQuick 2.9
 import org.asteroid.controls 1.0
-import org.bolide.ui 1.0
+import org.bolide.shellui 1.0
 
 MouseArea {
     id: button
@@ -54,6 +54,9 @@ MouseArea {
             family: UiScale.fontFamily
             bold: true
         }
+        // Short labels such as "10m" must fit the square snooze cells.
+        fontSizeMode: Text.HorizontalFit
+        minimumPixelSize: 12
         anchors.fill: parent
         anchors.margins: Dims.l(3)
         horizontalAlignment: Text.AlignHCenter

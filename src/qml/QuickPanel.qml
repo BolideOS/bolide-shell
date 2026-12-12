@@ -52,6 +52,9 @@ Item {
 
     property bool forbidLeft: true
     property bool forbidRight: true
+    // Bound to the compositor display state by MainScreen so the charging
+    // animations stop while the display is off.
+    property bool displayActive: true
     readonly property real panelSafeInset:
         DeviceSpecs.hasRoundScreen
         ? Math.max(Dims.w(7), width * 0.085)
@@ -317,6 +320,7 @@ Item {
                 isIncreasing: valueMeter.state == "" ? isCharging : false
                 enableAnimations: batteryChargePercentage.known
                     && options.value.batteryAnimation
+                    && rootitem.displayActive
                     && valueMeter.state == ""
                 particleDesign: options.value.particleDesign
 
@@ -389,6 +393,7 @@ Item {
 
                 SequentialAnimation on opacity {
                     running: isCharging && options.value.batteryAnimation
+                        && rootitem.displayActive
                     loops: Animation.Infinite
                     NumberAnimation { to: 0.7; duration: 1500; easing.type: Easing.InOutQuad }
                     NumberAnimation { to: 1.0; duration: 1500; easing.type: Easing.InOutQuad }

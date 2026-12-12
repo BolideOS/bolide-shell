@@ -606,7 +606,7 @@ Item {
                 transform: Rotation {
                     origin.x: handBox.width / 2
                     origin.y: handBox.height / 2
-                    angle: (wallClock.time.getMinutes() * 6) + (wallClock.time.getSeconds() * 6 / 60)
+                    angle: wallClock.time.getMinutes() * 6
                     Behavior on angle {
                         RotationAnimation {
                             duration: 1000
@@ -629,34 +629,6 @@ Item {
                 }
             }
 
-            Image {
-                id: secondSVG
-
-                anchors.centerIn: handBox
-                source: imgPath + "second.svg"
-                antialiasing: true
-                visible: !displayAmbient
-                width: handBox.width
-                height: handBox.height
-                transform: Rotation {
-                    origin.x: handBox.width / 2
-                    origin.y: handBox.height / 2
-                    angle: (wallClock.time.getSeconds() * 6)
-                }
-                layer {
-                    enabled: true
-                    samples: 2
-                    textureSize: Qt.size(root.width * 2, root.height * 2)
-                    effect: DropShadow {
-                        transparentBorder: true
-                        horizontalOffset: 7
-                        verticalOffset: 7
-                        radius: 10.0
-                        samples: 21
-                        color: Qt.rgba(0, 0, 0, .2)
-                    }
-                }
-            }
         }
         Item {
             id: nightstandMode

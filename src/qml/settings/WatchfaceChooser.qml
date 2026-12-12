@@ -2,7 +2,7 @@ import QtQuick 2.9
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
 import org.bolide.theme 1.0
-import org.bolide.ui 1.0
+import org.bolide.shellui 1.0
 
 Item {
     id: root
@@ -47,6 +47,7 @@ Item {
         id: watchfacePage
         objectName: "chooserWatchfacePage"
         anchors.fill: parent
+        backgroundSettingsEnabled: false
         topInset: title.height
         bottomInset: cancelButton.height + Dims.h(5)
         onSelectionCommitted: root.selected(source)

@@ -1,4 +1,5 @@
 #include <QtTest>
+#include <QQmlEngine>
 
 #include "fitnessruntimebackend.h"
 #include "fitnessshellhost.h"
@@ -11,6 +12,7 @@ class FakeFitnessRuntimeBackend final
 public:
     int initializeCalls = 0;
     int attachCalls = 0;
+    int glanceRefreshCalls = 0;
     QList<bool> visibilityCalls;
     bool initializeResult = true;
 
@@ -44,6 +46,11 @@ public:
     {
         visibilityCalls.append(visible);
     }
+
+    void refreshGlances() override
+    {
+        ++glanceRefreshCalls;
+    }
 };
 
 class TestFitnessShellHost : public QObject
@@ -52,6 +59,8 @@ class TestFitnessShellHost : public QObject
 
 private slots:
     void displayOffDefersInitialization();
+    void glanceRefreshDoesNotPrepareFullView();
+    void glanceNavigationDefersRuntimeRefresh();
     void readyLifecycleGatesRuntimeVisibility();
     void initializationFailureIsExplicit();
 };
@@ -64,6 +73,41 @@ void TestFitnessShellHost::displayOffDefersInitialization()
     QVERIFY(!host.preload());
     QCOMPARE(backend->initializeCalls, 0);
     QVERIFY(!host.ready());
+}
+
+void TestFitnessShellHost::glanceRefreshDoesNotPrepareFullView()
+{
+    auto *backend = new FakeFitnessRuntimeBackend;
+    FitnessShellHost host(backend);
+    QQmlEngine engine;
+
+    host.setDisplayOn(true);
+    host.prepareFitnessComponent(&engine);
+    host.refreshGlances();
+
+    QVERIFY(host.ready());
+    QCOMPARE(backend->initializeCalls, 1);
+    QCOMPARE(backend->glanceRefreshCalls, 1);
+    QVERIFY(!host.preparedFitnessComponent());
+
+    QVERIFY(host.preload());
+    QVERIFY(host.preparedFitnessComponent());
+    QCOMPARE(backend->initializeCalls, 1);
+}
+
+void TestFitnessShellHost::glanceNavigationDefersRuntimeRefresh()
+{
+    auto *backend = new FakeFitnessRuntimeBackend;
+    FitnessShellHost host(backend);
+    QSignalSpy requested(
+        &host, &FitnessShellHost::glancesPageRequested);
+
+    host.setDisplayOn(true);
+    host.requestGlancesPage();
+
+    QCOMPARE(requested.count(), 1);
+    QCOMPARE(backend->initializeCalls, 0);
+    QCOMPARE(backend->glanceRefreshCalls, 0);
 }
 
 void TestFitnessShellHost::readyLifecycleGatesRuntimeVisibility()
@@ -93,9 +137,15 @@ void TestFitnessShellHost::readyLifecycleGatesRuntimeVisibility()
     host.closeGlance();
     QVERIFY(host.activeGlance().isEmpty());
 
+    host.refreshGlances();
+    QCOMPARE(backend->glanceRefreshCalls, 1);
+
     host.setDisplayOn(false);
     QVERIFY(!host.viewActive());
     QVERIFY(!backend->visibilityCalls.last());
+
+    host.refreshGlances();
+    QCOMPARE(backend->glanceRefreshCalls, 1);
     QVERIFY(host.preload());
     QCOMPARE(backend->initializeCalls, 1);
 }

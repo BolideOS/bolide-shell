@@ -195,31 +195,6 @@ Item {
                 }
             }
 
-            Canvas {
-                id: secondCanvas
-
-                anchors.fill: parent
-                antialiasing: true
-                smooth: true
-                renderStrategy: Canvas.Cooperative
-                visible: !use12H.value && !displayAmbient && !nightstandMode.active
-
-                property int second: 0
-
-                onPaint: {
-                    var ctx = getContext("2d")
-                    prepareContext(ctx)
-                    ctx.shadowBlur = parent.height * .00625
-                    ctx.textAlign = "right"
-                    ctx.textBaseline = "right"
-                    ctx.font = "60 " + UiScale.textPx(parent.height * .08) +
-                               "px " + (UiScale.fontFamily || "Roboto")
-                    ctx.fillText(twoDigits(second),
-                                 parent.width / 10 * 8.1,
-                                 parent.height * .506);
-                }
-            }
-
             Connections {
                 target: UiScale
                 function onTextSizeChanged() {
@@ -228,7 +203,6 @@ Item {
                     dateCanvas.requestPaint()
                     monthCanvas.requestPaint()
                     amPmCanvas.requestPaint()
-                    secondCanvas.requestPaint()
                 }
                 function onFontFamilyChanged() {
                     hourCanvas.requestPaint()
@@ -236,7 +210,6 @@ Item {
                     dateCanvas.requestPaint()
                     monthCanvas.requestPaint()
                     amPmCanvas.requestPaint()
-                    secondCanvas.requestPaint()
                 }
             }
         }
@@ -306,7 +279,6 @@ Item {
         Component.onCompleted: {
             var hour = wallClock.time.getHours()
             var minute = wallClock.time.getMinutes()
-            var second = wallClock.time.getSeconds()
             var month = wallClock.time.getMonth()
             var date = wallClock.time.getDate()
             var am = hour < 12
@@ -318,8 +290,6 @@ Item {
             hourCanvas.requestPaint()
             minuteCanvas.minute = minute
             minuteCanvas.requestPaint()
-            secondCanvas.second = second
-            secondCanvas.requestPaint()
             dateCanvas.date = date
             dateCanvas.month = month
             dateCanvas.requestPaint()
@@ -336,7 +306,6 @@ Item {
             function onTimeChanged() {
                 var hour = wallClock.time.getHours()
                 var minute = wallClock.time.getMinutes()
-                var second = wallClock.time.getSeconds()
                 var month = wallClock.time.getMonth()
                 var date = wallClock.time.getDate()
                 var am = hour < 12
@@ -350,9 +319,6 @@ Item {
                 } if(minuteCanvas.minute !== minute) {
                     minuteCanvas.minute = minute
                     minuteCanvas.requestPaint()
-                } if(secondCanvas.second !== second) {
-                    secondCanvas.second = second
-                    secondCanvas.requestPaint()
                 } if(dateCanvas.date !== date || dateCanvas.month !== month) {
                     dateCanvas.month = month
                     dateCanvas.date = date
@@ -372,7 +338,6 @@ Item {
             function onChangesObserverChanged() {
                 hourCanvas.requestPaint()
                 minuteCanvas.requestPaint()
-                secondCanvas.requestPaint()
                 dateCanvas.requestPaint()
                 monthCanvas.requestPaint()
                 amPmCanvas.requestPaint()

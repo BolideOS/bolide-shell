@@ -27,5 +27,6 @@ var raiseAppFunc = null
 
 // bolide-shell: inline settings panel function (set by compositor.qml)
 var showSettings = null
+var showSettingsPage = null
 var showWorkouts = null
 var showFitnessGlance = null

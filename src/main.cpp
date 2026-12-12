@@ -117,6 +117,8 @@ int main(int argc, char **argv)
     qmlRegisterType<SysInfo>("org.bolide.settings", 1, 0, "SysInfo");
     qmlRegisterType<FontCatalog>("org.bolide.settings", 1, 0, "FontCatalog");
     qmlRegisterSingletonType(QUrl("qrc:/qml/settings/Theme.qml"), "org.bolide.theme", 1, 0, "Theme");
+    qmlRegisterSingletonType(QUrl("qrc:/qml/settings/ShellUiScale.qml"), "org.bolide.shellui", 1, 0, "UiScale");
+    qmlRegisterSingletonType(QUrl("qrc:/qml/GlanceStyle.qml"), "org.bolide.glances", 1, 0, "GlanceStyle");
 
     // setCompositorPath creates the compositor QML synchronously, so every
     // compositor-visible context object must be registered first.

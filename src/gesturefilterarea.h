@@ -30,6 +30,7 @@
 #ifndef GESTUREFILTERAREA_H
 #define GESTUREFILTERAREA_H
 
+#include <QElapsedTimer>
 #include <QObject>
 #include <QQuickItem>
 #include <QTimer>
@@ -113,8 +114,11 @@ private:
     qreal m_velocityY = 0;
     qreal m_threshold = 0;
     int m_pressAndHoldInterval = 650;
-    qreal m_pressAndHoldThreshold = 8.0;
     QTimer *m_pressAndHoldTimer = nullptr;
+    QElapsedTimer m_pressClock;
+    qreal m_maxDrift = 0;
+
+    void stopHoldTimer(const char *why);
 
 protected:
     virtual bool childMouseEventFilter(QQuickItem *, QEvent *);
