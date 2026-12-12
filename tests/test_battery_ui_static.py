@@ -1011,6 +1011,18 @@ class BatteryUiStaticTests(unittest.TestCase):
         self.assertIn("settingsPanel.suspend()", compositor)
         self.assertIn("settingsLoader.item.backToMainMenu()", panel)
 
+    def test_ambient_refresh_does_not_latch_display_on(self):
+        compositor = self.read(QML / "compositor.qml")
+        about = compositor.split("onDisplayAboutToBeOn: {", 1)[1].split(
+            "onDisplayOn: {", 1
+        )[0]
+        self.assertRegex(
+            about,
+            r"if \(!comp\.displayAmbient\)\s*comp\.displayOn = true",
+        )
+        on = compositor.split("onDisplayOn: {", 1)[1].split("}", 1)[0]
+        self.assertIn("comp.displayOn = true", on)
+
     def test_workout_state_is_observed_but_never_stopped_by_shell(self):
         health = self.read(SETTINGS / "HealthPage.qml")
         shell_qml = "\n".join(

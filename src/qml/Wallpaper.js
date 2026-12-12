@@ -5,6 +5,23 @@ var launcherRoot = "file:///usr/share/bolide-launcher/wallpapers/"
 var asteroidRoot = "file:///usr/share/asteroid-launcher/wallpapers/"
 var solidPrefix = "solid:"
 
+// Bundled wallpapers that were renamed. A saved selection under the old name
+// is migrated to the new one instead of falling back to the default.
+var renamedImages = {
+    "full/009-xu-xin-celestial-promise.jpg": "full/009-celestial-promise.jpg"
+}
+
+function renamedSource(value) {
+    var roots = [shellRoot, launcherRoot, asteroidRoot]
+    for (var i = 0; i < roots.length; ++i) {
+        if (value.indexOf(roots[i]) === 0) {
+            var renamed = renamedImages[value.substring(roots[i].length)]
+            return renamed ? roots[i] + renamed : value
+        }
+    }
+    return value
+}
+
 function defaultSource(root) {
     return (root || shellRoot) + "full/000-flatmesh.jpg"
 }
@@ -41,7 +58,7 @@ function solidSource(color) {
 }
 
 function canonicalSource(source, root) {
-    var value = String(source || "")
+    var value = renamedSource(String(source || ""))
     if (isSolid(value))
         return value
     if (value.length === 0)

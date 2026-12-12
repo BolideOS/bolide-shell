@@ -183,7 +183,8 @@ Item {
                 // radius of arc is scalefactor * height or width
                 property real arcStrokeWidth: .04
                 property real scalefactor: .49 - (arcStrokeWidth / 2)
-                property real chargecolor: Math.floor(batteryChargePercentage.percent / 33.35)
+                property int chargecolor: Math.max(0, Math.min(2,
+                    Math.floor((batteryChargePercentage.percent || 0) / 33.35)))
                 readonly property var colorArray: [ "red", "yellow", Qt.rgba(.318, 1, .051, .9)]
 
                 anchors.fill: parent

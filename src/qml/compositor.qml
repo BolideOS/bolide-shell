@@ -326,11 +326,17 @@ Item {
             delayTimer.start()
         }
         onDisplayAboutToBeOn: {
-            comp.displayOn = true
+            // Lipstick also emits this for ambient refreshes (delayTimer's
+            // setAmbientUpdatesEnabled) while the panel stays off; latching
+            // displayOn there kept charging animations running at 60 Hz with
+            // the display off. A real wake sets it here or in onDisplayOn.
+            if (!comp.displayAmbient)
+                comp.displayOn = true
             delayTimer.stop()
             // No preloading needed — settings is in-process
         }
         onDisplayOn: {
+            comp.displayOn = true
             // Starts 900 ms after the display is actually on, after the
             // 770 ms physical-wake ceiling.
             settingsPanel.schedulePreload()

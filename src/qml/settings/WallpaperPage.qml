@@ -197,6 +197,10 @@ Item {
                             + "/" + fileName
                         source: FileInfo.exists(scaledPreview)
                             ? scaledPreview : folderModel.folder + "/" + fileName
+                        // Bound the decode when the full-size image is the
+                        // only source available.
+                        sourceSize.width: grid.cellWidth
+                        sourceSize.height: grid.cellHeight
                         asynchronous: true
                     }
                 }

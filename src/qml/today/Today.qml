@@ -224,7 +224,7 @@ ListView {
                     Dims.h(15),
                     UiScale.controlPx(44),
                     hour.implicitHeight + title.implicitHeight + Dims.h(5))
-            width: parent.width
+            width: todayView.width
 
             Label {
                 id: hour

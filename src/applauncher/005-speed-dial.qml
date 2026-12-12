@@ -140,10 +140,10 @@ Item {
         }
 
         onCurrentItemChanged: {
-            root.selectedLauncherItem = launcherModel.get(getAtOffset(pv.currentIndex))
-            if (root.selectedLauncherItem.object !== undefined) {
-                root.selectedLauncherItem = root.selectedLauncherItem.object
-            }
+            var entry = launcherModel.get(getAtOffset(pv.currentIndex))
+            if (!entry)
+                return
+            root.selectedLauncherItem = entry.object !== undefined ? entry.object : entry
         }
         onOffsetChanged: {
             var movedDifference = Math.abs(prevOffset - offset)
@@ -284,7 +284,8 @@ Item {
         font.styleName: "SemiCondensed Bold"
         wrapMode: Text.WrapAtWordBoundaryOrAnywhere
         style: Text.Normal
-        text: root.selectedLauncherItem.title + localeManager.changesObserver
+        text: (root.selectedLauncherItem ? root.selectedLauncherItem.title : "")
+              + localeManager.changesObserver
         opacity: currentAppMouseArea.pressed ? 0.5 : 1.0
         MouseArea {
             id: currentAppMouseArea
@@ -319,7 +320,10 @@ Item {
 
         pv.positionViewAtIndex(-itemIndexOffset, PathView.Beginning)
 
-        launcherCenterColor = alb.centerColor(launcherModel.get(getAtOffset(pv.currentIndex)).filePath);
-        launcherOuterColor = alb.outerColor(launcherModel.get(getAtOffset(pv.currentIndex)).filePath);
+        var entry = launcherModel.get(getAtOffset(pv.currentIndex))
+        if (entry) {
+            launcherCenterColor = alb.centerColor(entry.filePath);
+            launcherOuterColor = alb.outerColor(entry.filePath);
+        }
     }
 }

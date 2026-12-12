@@ -72,9 +72,10 @@ void VolumeControl::setSteps(uint stepCount, uint currentStep)
     /* The pulseaudio API reports the step count (starting from 0), 
      * so the maximum volume is stepCount - 1
      */
-    maximumVolume = stepCount-1;
+    maximumVolume = stepCount > 1 ? stepCount - 1 : 0;
     quint32 clampedVolume = qMin(currentStep, maximumVolume);
-    int newVolumePercentage = 100.0 * clampedVolume / maximumVolume;
+    int newVolumePercentage = maximumVolume
+        ? int(100.0 * clampedVolume / maximumVolume) : 0;
 
     if (volumePercentage != newVolumePercentage) {
         volumePercentage = newVolumePercentage;
@@ -91,10 +92,13 @@ void VolumeControl::setVolume(int volume)
         emit volumeChanged();
         if (m_volIface->isValid()) {
             m_volIface->setCurrentStep(newVolume);
-            if(effect != NULL)
-                effect->stop();
-            effect = new QMediaPlayer(this);
-            effect->setMedia(QUrl::fromLocalFile("/usr/share/sounds/notification.wav"));
+            // One reusable player: a new one per step leaked a media
+            // pipeline for every slider change in the long-lived process.
+            if (!effect) {
+                effect = new QMediaPlayer(this);
+                effect->setMedia(QUrl::fromLocalFile("/usr/share/sounds/notification.wav"));
+            }
+            effect->stop();
             effect->play();
         }
     }

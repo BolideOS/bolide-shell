@@ -1399,6 +1399,22 @@ void TestAdaptiveUi::wallpaperPolicyNormalizesLegacyAndSolidSources()
     QCOMPARE(preview.toString(), QStringLiteral(
         "file:///usr/share/bolide-shell/wallpapers/180/"
         "002-pulse-gradient.jpg"));
+
+    // A selection saved under a renamed bundled file keeps the same image.
+    QVERIFY(QMetaObject::invokeMethod(
+        m_root, "normalizedWallpaper",
+        Q_RETURN_ARG(QVariant, normalized),
+        Q_ARG(QVariant, QStringLiteral(
+            "file:///usr/share/bolide-shell/wallpapers/full/"
+            "009-xu-xin-celestial-promise.jpg"))));
+    QCOMPARE(normalized.toString(), QStringLiteral(
+        "file:///usr/share/bolide-shell/wallpapers/full/"
+        "009-celestial-promise.jpg"));
+    QVERIFY(QMetaObject::invokeMethod(
+        m_root, "bundledWallpaper",
+        Q_RETURN_ARG(QVariant, bundled),
+        Q_ARG(QVariant, normalized)));
+    QVERIFY(bundled.toBool());
 }
 
 void TestAdaptiveUi::wallpaperPageCanPersistSolidColors()
