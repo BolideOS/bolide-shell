@@ -3619,7 +3619,11 @@ void TestAdaptiveUi::settingsDeepLinkKeepsBackNavigationAndFallsBackToTheMenu()
     panel->setProperty("displayOn", true);
 
     QVERIFY(QMetaObject::invokeMethod(panel.get(), "show"));
-    QVERIFY(incubation.run([&] { return settingsRootMenu(panel.get()) != nullptr; }, [] {}));
+    // The root menu exists before the async Loader publishes its item; a
+    // request made in between is queued, not started.
+    QVERIFY(incubation.run(
+        [&] { return settingsRootMenu(panel.get()) != nullptr && incubation.incubatingObjectCount() == 0; },
+        [] {}));
     QVERIFY(settingsRootMenu(panel.get())->isVisible());
     auto *stack = settingsLayerStack(panel.get());
     QVERIFY(stack);

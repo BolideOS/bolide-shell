@@ -201,7 +201,14 @@ ListView {
                 Desktop.showWorkouts()
             break
         case "glance":
-            if (record && Desktop.showFitnessGlance)
+            // The registry is empty after a boot until Fitness has run once;
+            // WorkoutsPage routes a bare id through its fallback pages.
+            if (!record)
+                record = {
+                    "id": glanceEntry.fitnessId,
+                    "glanceId": glanceEntry.fitnessId
+                }
+            if (Desktop.showFitnessGlance)
                 Desktop.showFitnessGlance(record)
             else
                 console.warn("[SHELL] Fitness navigation unavailable")

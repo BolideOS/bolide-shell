@@ -367,6 +367,11 @@ class BatteryUiStaticTests(unittest.TestCase):
         self.assertNotIn('glancesChanged() &&', registry)
         self.assertIn("Desktop.showWorkouts()", glance_layout)
         self.assertIn("Desktop.showFitnessGlance(record)", glance_layout)
+        # A tap before Fitness has published (empty registry after boot)
+        # still routes by the catalogue's fitness id.
+        self.assertIn("if (!record)", glance_layout)
+        self.assertIn('"glanceId": glanceEntry.fitnessId', glance_layout)
+        self.assertNotIn("record && Desktop.showFitnessGlance", glance_layout)
         self.assertIn('Desktop.showSettingsPage("glances")', glance_layout)
         self.assertIn("contentY = originY", glance_layout)
         self.assertIn("function onGlancesPageRequested()", glance_layout)
