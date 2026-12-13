@@ -16,7 +16,7 @@ public:
             QString soPath = QStringLiteral("/usr/lib/%1.so").arg(appName);
             qWarning("[LAUNCH] Re-preloading %s via invoker", qPrintable(appName));
             QProcess::startDetached(QStringLiteral("invoker"),
-                QStringList() << "--single-instance" << "--type=qt5" << soPath);
+                QStringList() << "--single-instance" << "--type=qtcomponents-qt5" << soPath);
         });
     }
 };

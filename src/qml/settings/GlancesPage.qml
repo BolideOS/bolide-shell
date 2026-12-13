@@ -45,6 +45,15 @@ Item {
         ? appsLoader.item.apps : null
     onInstalledAppsChanged: syncModels()
 
+    // Set once, when the page is first shown. The installed apps and the
+    // Add rows are created after that, so opening the page only costs the
+    // rows that are on screen.
+    property bool contentReady: false
+    onVisibleChanged: {
+        if (visible)
+            contentReady = true
+    }
+
     ListModel { id: addedModel }
     ListModel { id: availableModel }
 
@@ -57,6 +66,8 @@ Item {
 
     Loader {
         id: appsLoader
+        active: root.contentReady
+        asynchronous: true
         source: "../glances/GlanceInstalledApps.qml"
     }
 
@@ -67,45 +78,44 @@ Item {
         return ids
     }
 
-    // Brings both sections in line with the stored list. An edit of this
-    // page updates the rows first, so this only rebuilds when something else
-    // changed the key or the installed apps.
+    // Brings a model in line with `ids` in place, so the rows that stay are
+    // kept and only the ones that changed are created or destroyed.
+    function patchModel(model, ids) {
+        for (var i = 0; i < ids.length; i++) {
+            if (i >= model.count || model.get(i).glanceId !== ids[i]) {
+                var from = -1
+                for (var j = i + 1; from < 0 && j < model.count; j++) {
+                    if (model.get(j).glanceId === ids[i])
+                        from = j
+                }
+                if (from >= 0) {
+                    model.move(from, i, 1)
+                } else {
+                    model.insert(i, {
+                        "glanceId": ids[i],
+                        "glanceTitle": GlanceCatalog.title(
+                            ids[i], installedApps)
+                    })
+                }
+            }
+            // The apps can finish loading after the rows were built from ids
+            // alone, so refresh any title that was a fallback.
+            var title = GlanceCatalog.title(ids[i], installedApps)
+            if (model.get(i).glanceTitle !== title)
+                model.setProperty(i, "glanceTitle", title)
+        }
+        if (model.count > ids.length)
+            model.remove(ids.length, model.count - ids.length)
+    }
+
+    // Brings both sections in line with the stored list.
     function syncModels() {
         if (dragActive)
             return
-        var added = GlanceCatalog.normalizedList(
-            glanceList.value, installedApps)
-        var matches = addedModel.count === added.length
-        for (var i = 0; matches && i < added.length; i++)
-            matches = addedModel.get(i).glanceId === added[i]
-        if (matches) {
-            // The apps can finish loading after the rows were built from ids
-            // alone, so refresh any title that was a fallback.
-            for (var t = 0; t < added.length; t++) {
-                var title = GlanceCatalog.title(added[t], installedApps)
-                if (addedModel.get(t).glanceTitle !== title)
-                    addedModel.setProperty(t, "glanceTitle", title)
-            }
-        } else {
-            addedModel.clear()
-            for (var j = 0; j < added.length; j++) {
-                addedModel.append({
-                    "glanceId": added[j],
-                    "glanceTitle": GlanceCatalog.title(
-                        added[j], installedApps)
-                })
-            }
-        }
-        availableModel.clear()
-        var available = GlanceCatalog.availableIds(
-            glanceList.value, installedApps)
-        for (var k = 0; k < available.length; k++) {
-            availableModel.append({
-                "glanceId": available[k],
-                "glanceTitle": GlanceCatalog.title(
-                    available[k], installedApps)
-            })
-        }
+        patchModel(addedModel, GlanceCatalog.normalizedList(
+            glanceList.value, installedApps))
+        patchModel(availableModel, GlanceCatalog.availableIds(
+            glanceList.value, installedApps))
     }
 
     function save(list) {
@@ -217,57 +227,65 @@ Item {
                     font.bold: true
                 }
 
+                // Each row is made asynchronously, a few at a time between
+                // frames, so the rows below the screen never hold up a frame.
                 Repeater {
-                    model: availableModel
+                    model: root.contentReady ? availableModel : null
 
-                    delegate: Item {
-                        id: addRow
-                        objectName: "glanceAddRow"
-                        readonly property string rowGlanceId: glanceId
-
-                        LayoutMirroring.enabled:
-                            Qt.application.layoutDirection === Qt.RightToLeft
-                        LayoutMirroring.childrenInherit: true
+                    delegate: Loader {
                         width: addedList.width
-                        height: Math.max(
-                            root.rowHeight,
-                            addTitle.implicitHeight + Dims.h(4))
+                        height: item ? item.height : 0
+                        asynchronous: true
 
-                        Icon {
-                            id: addIcon
-                            width: Math.max(
-                                Dims.l(5), UiScale.textPx(Dims.l(5)))
-                            height: width
-                            anchors {
-                                left: parent.left
-                                leftMargin: Dims.w(6)
-                                verticalCenter: parent.verticalCenter
+                        sourceComponent: Item {
+                            id: addRow
+                            objectName: "glanceAddRow"
+                            readonly property string rowGlanceId: glanceId
+
+                            LayoutMirroring.enabled:
+                                Qt.application.layoutDirection
+                                === Qt.RightToLeft
+                            LayoutMirroring.childrenInherit: true
+                            height: Math.max(
+                                root.rowHeight,
+                                addTitle.implicitHeight + Dims.h(4))
+
+                            Icon {
+                                id: addIcon
+                                width: Math.max(
+                                    Dims.l(5), UiScale.textPx(Dims.l(5)))
+                                height: width
+                                anchors {
+                                    left: parent.left
+                                    leftMargin: Dims.w(6)
+                                    verticalCenter: parent.verticalCenter
+                                }
+                                name: "ios-add-circle-outline"
+                                color: Theme.textPrimary
                             }
-                            name: "ios-add-circle-outline"
-                            color: Theme.textPrimary
-                        }
 
-                        AdaptiveLabel {
-                            id: addTitle
-                            anchors {
-                                left: addIcon.right
-                                right: parent.right
-                                verticalCenter: parent.verticalCenter
-                                leftMargin: Dims.w(3)
-                                rightMargin: Dims.w(6)
+                            AdaptiveLabel {
+                                id: addTitle
+                                anchors {
+                                    left: addIcon.right
+                                    right: parent.right
+                                    verticalCenter: parent.verticalCenter
+                                    leftMargin: Dims.w(3)
+                                    rightMargin: Dims.w(6)
+                                }
+                                text: glanceTitle
+                                wrapMode: Text.WordWrap
+                                horizontalAlignment: Text.AlignLeft
+                                color: Theme.textPrimary
+                                font.pixelSize: UiScale.textPx(Dims.l(5.2))
+                                font.family: Theme.fontFamily
                             }
-                            text: glanceTitle
-                            wrapMode: Text.WordWrap
-                            horizontalAlignment: Text.AlignLeft
-                            color: Theme.textPrimary
-                            font.pixelSize: UiScale.textPx(Dims.l(5.2))
-                            font.family: Theme.fontFamily
-                        }
 
-                        MouseArea {
-                            objectName: "glanceAdd"
-                            anchors.fill: parent
-                            onClicked: root.addGlance(addRow.rowGlanceId)
+                            MouseArea {
+                                objectName: "glanceAdd"
+                                anchors.fill: parent
+                                onClicked: root.addGlance(addRow.rowGlanceId)
+                            }
                         }
                     }
                 }

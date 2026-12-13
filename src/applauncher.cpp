@@ -27,7 +27,7 @@ bool AppLauncher::launchApp(const QString &appName)
     QString soPath = QStringLiteral("/usr/lib/%1.so").arg(appName);
     QStringList args;
     args << QStringLiteral("--single-instance")
-         << QStringLiteral("--type=qt5")
+         << QStringLiteral("--type=qtcomponents-qt5")
          << soPath;
 
     // Set env vars that the shell script would normally set
