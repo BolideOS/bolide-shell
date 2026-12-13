@@ -34,6 +34,23 @@ Item {
         "sensors-lab": "sensors-lab-detail"
     })
 
+    // The Fitness UI is created already pointed at the requested page (see
+    // syncFitnessView) so it never builds or shows its default page first.
+    property string armedPageId: ""
+
+    function glancePageId(data) {
+        if (!data || Object.keys(data).length === 0)
+            return ""
+        var route = data.route || {}
+        var id = data.id || data.glanceId
+        var pageId = data.pageId || route.screenId || route.folderId
+        // A saved registry entry may still point the two history cards at the
+        // old general Health detail until Fitness publishes its fresh data.
+        if (!pageId || (pageId === "body-metrics" && (id === "heart-rate" || id === "steps")))
+            pageId = fallbackGlancePages[id]
+        return typeof pageId === "string" ? pageId : ""
+    }
+
     function openActiveGlance() {
         if (!routeActive || !fitnessView.item)
             return
@@ -44,17 +61,45 @@ Item {
             glanceRouteFailed = false
             return
         }
-        var route = data.route || {}
-        var id = data.id || data.glanceId
-        var pageId = data.pageId || route.screenId || route.folderId
-        // A saved registry entry may still point the two history cards at the
-        // old general Health detail until Fitness publishes its fresh data.
-        if (!pageId || (pageId === "body-metrics" && (id === "heart-rate" || id === "steps")))
-            pageId = fallbackGlancePages[id]
-        glanceRouteFailed = typeof pageId !== "string" || pageId.length === 0
+        var pageId = glancePageId(data)
+        glanceRouteFailed = pageId.length === 0
             || fitnessView.item.openGlance(pageId, true) === false
         if (glanceRouteFailed)
             console.warn("[SHELL] Unknown Fitness detail route: " + pageId)
+    }
+
+    // A view that was created on the requested page is already there; only a
+    // view that missed it (changed request, unknown page) is routed.
+    function landOnActiveGlance() {
+        var item = fitnessView.item
+        if (item && armedPageId.length > 0
+                && item.navState === "l2"
+                && glancePageId(fitnessHost.activeGlance) === armedPageId) {
+            glanceRouteFailed = false
+            return
+        }
+        openActiveGlance()
+    }
+
+    readonly property bool fitnessViewWanted: fitnessHost.ready
+        && root.routeActive
+        && !root.reloadBlocked
+    onFitnessViewWantedChanged: syncFitnessView()
+
+    function syncFitnessView() {
+        if (!fitnessViewWanted) {
+            fitnessView.active = false
+            return
+        }
+        if (fitnessView.active)
+            return
+        armedPageId = glancePageId(fitnessHost.activeGlance)
+        fitnessView.setSource(
+            fitnessHost.qmlEntryUrl,
+            armedPageId.length > 0
+                ? { "initialPageId": armedPageId, "initialReturnToHost": true }
+                : {})
+        fitnessView.active = true
     }
 
     function updateRouteActivity() {
@@ -80,6 +125,7 @@ Item {
     Component.onCompleted: {
         console.warn(
             "[SHELL] Workouts page created at " + Date.now())
+        syncFitnessView()
         updateRouteActivity()
     }
     onRouteActiveChanged: updateRouteActivity()
@@ -104,15 +150,12 @@ Item {
         id: fitnessView
         anchors.fill: parent
         asynchronous: true
-        active: fitnessHost.ready
-            && root.routeActive
-            && !root.reloadBlocked
-        source: active ? fitnessHost.qmlEntryUrl : ""
+        active: false
         onStatusChanged: {
             if (status === Loader.Ready) {
                 if (root.routeActive) {
                     fitnessHost.setViewActive(true)
-                    root.openActiveGlance()
+                    root.landOnActiveGlance()
                     if (!root.glanceRouteFailed) {
                         fitnessHost.markWorkoutsViewReady()
                         console.warn("[SHELL] Fitness view ready at " + Date.now())

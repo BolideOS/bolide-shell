@@ -151,7 +151,9 @@ Item {
     function openPendingPage() {
         if (!settingsLoader.item || pendingPage === "")
             return
-        if (settingsLoader.item.openPage)
+        if (settingsLoader.item.openPageDirect)
+            settingsLoader.item.openPageDirect(pendingPage)
+        else if (settingsLoader.item.openPage)
             settingsLoader.item.openPage(pendingPage)
         pendingPage = ""
     }

@@ -217,6 +217,9 @@ Application {
         property var pendingIncubator: null
         property string pendingPageKey: ""
         property real pageRequestedAtMs: 0
+        // True while a page requested from outside the Settings menu is
+        // being created: the menu it is stacked on must not be shown.
+        property bool directPagePending: false
         readonly property var currentLayer:
             layers.length > 0
             ? layers[layers.length - 1]
@@ -247,6 +250,12 @@ Application {
             return result
         }
 
+        function updateRootVisibility() {
+            if (firstPageItem)
+                firstPageItem.visible =
+                    layers.length === 0 && !directPagePending
+        }
+
         function createFirstPage() {
             if (firstPageItem || !firstPage
                     || firstPage.status !== Component.Ready)
@@ -259,7 +268,7 @@ Application {
                     + firstPage.errorString())
                 return
             }
-            firstPageItem.visible = layers.length === 0
+            updateRootVisibility()
         }
 
         function clearPendingIncubator() {
@@ -267,6 +276,8 @@ Application {
             pendingIncubator = null
             pendingPageKey = ""
             pageRequestedAtMs = 0
+            directPagePending = false
+            updateRootVisibility()
             if (incubator && incubator.clear)
                 incubator.clear()
         }
@@ -293,6 +304,7 @@ Application {
             pendingIncubator = null
             pendingPageKey = ""
             pageRequestedAtMs = 0
+            directPagePending = false
             if (firstPageItem)
                 firstPageItem.visible = false
             for (var i = 0; i < layers.length; i++)
@@ -360,8 +372,7 @@ Application {
             layers = next
             for (var i = 0; i < layers.length; i++)
                 layers[i].visible = i === layers.length - 1
-            if (firstPageItem)
-                firstPageItem.visible = layers.length === 0
+            updateRootVisibility()
             return true
         }
 
@@ -413,6 +424,19 @@ Application {
             return false
         }
         return true
+    }
+
+    // Entry point for pages requested from outside the Settings menu
+    // (the Glances editor, the D-Bus settingsPageRequested path). The root
+    // menu stays hidden until the requested page is ready, so the user never
+    // sees a menu they did not ask for while the page is being created.
+    function openPageDirect(key) {
+        var opened = openPage(key)
+        if (opened && layerStack.pageCreationPending) {
+            layerStack.directPagePending = true
+            layerStack.updateRootVisibility()
+        }
+        return opened
     }
 
     Component {

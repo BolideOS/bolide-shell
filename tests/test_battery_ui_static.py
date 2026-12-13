@@ -148,6 +148,19 @@ class BatteryUiStaticTests(unittest.TestCase):
         )
         self.assertIn("property var pendingIncubator: null", main)
         self.assertIn("pageCreationPending", main)
+        # A deep link hides the root menu while its page incubates; menu
+        # taps keep using openPage and leave the menu showing.
+        self.assertIn("function openPageDirect(key)", main)
+        self.assertIn("property bool directPagePending: false", main)
+        self.assertIn(
+            "firstPageItem.visible =\n"
+            "                    layers.length === 0 && !directPagePending",
+            main,
+        )
+        self.assertIn(
+            "settingsLoader.item.openPageDirect(pendingPage)",
+            self.read(ROOT / "src" / "qml" / "SettingsPanel.qml"),
+        )
         self.assertIn(
             "[SHELL] Settings page \" + key + \" ready in ",
             main,
@@ -261,9 +274,14 @@ class BatteryUiStaticTests(unittest.TestCase):
         self.assertIn("GlanceRegistry::glancesRequested", main)
         self.assertIn("Desktop.panelsGrid.moveTo(0, 1)",
                       self.read(QML / "compositor.qml"))
-        self.assertIn("active: fitnessHost.ready", workouts)
+        self.assertIn("readonly property bool fitnessViewWanted: fitnessHost.ready", workouts)
         self.assertIn("&& root.routeActive", workouts)
-        self.assertIn("? fitnessHost.qmlEntryUrl", workouts)
+        self.assertIn("fitnessView.setSource(\n            fitnessHost.qmlEntryUrl", workouts)
+        # The view is created on the requested page via initial properties; a
+        # creation-then-route sequence shows the default page first.
+        self.assertIn('"initialPageId": armedPageId', workouts)
+        self.assertIn("root.landOnActiveGlance()", workouts)
+        self.assertNotIn("source: active", workouts)
         self.assertIn("fitnessHost.setViewActive(true)", workouts)
         self.assertIn("fitnessHost.setViewActive(false)", workouts)
         self.assertNotIn("viewFramePresented", workouts)

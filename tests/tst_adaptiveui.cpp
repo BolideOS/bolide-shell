@@ -807,6 +807,9 @@ private slots:
     void actualGlanceSwipeReturnsToWatchFaceFromBeginning_data();
     void actualGlanceSwipeReturnsToWatchFaceFromBeginning();
     void glanceOpensFullDetailAndBackRespectsOrigin();
+    void glanceOpensFitnessDirectlyOnTheRequestedPage();
+    void settingsDeepLinkNeverShowsTheRootMenuWhileLoading();
+    void settingsDeepLinkKeepsBackNavigationAndFallsBackToTheMenu();
 
 private:
     void applyScale(
@@ -3437,6 +3440,230 @@ void TestAdaptiveUi::glanceOpensFullDetailAndBackRespectsOrigin()
     QVERIFY(!panel->property("directWorkoutsActive").toBool());
     QVERIFY(panel->property("active").toBool());
     QVERIFY(panel->findChild<QObject *>(QStringLiteral("settingsRootList")));
+}
+
+void TestAdaptiveUi::glanceOpensFitnessDirectlyOnTheRequestedPage()
+{
+    QQmlComponent component(m_engine, QUrl(QStringLiteral("qrc:/qml/SettingsPanel.qml")));
+    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+    const std::unique_ptr<QQuickItem> panel(qobject_cast<QQuickItem *>(component.create()));
+    QVERIFY2(panel, qPrintable(component.errorString()));
+    panel->setParentItem(m_settingsWindow->contentItem());
+    panel->setZ(10);
+
+    // Steps, calories and heart rate publish a card that resolves through the
+    // fallback table; the view must be created on that page, not on its
+    // default page and routed afterwards.
+    const QVector<QPair<QVariantMap, QString>> requests = {
+        {{{"id", "steps"}}, QStringLiteral("steps-history")},
+        {{{"id", "heart-rate"}}, QStringLiteral("heart-rate-history")},
+        {{{"glanceId", "heart-rate"}, {"pageId", "body-metrics"}},
+         QStringLiteral("heart-rate-history")},
+        {{{"id", "sleep"}}, QStringLiteral("sleep-overview")},
+        {{{"id", "training-readiness"}, {"pageId", "readiness"}},
+         QStringLiteral("readiness")},
+    };
+    for (const auto &request : requests) {
+        emit m_glanceRegistry.glanceActivationRequested(request.first);
+        QTRY_VERIFY(panel->findChild<QObject *>(QStringLiteral("mockFitnessView")));
+        const QPointer<QObject> fitness =
+            panel->findChild<QObject *>(QStringLiteral("mockFitnessView"));
+        QTRY_VERIFY(fitness->property("navStates").toList().size() > 0);
+        QCOMPARE(fitness->property("navStates").toStringList(),
+                 QStringList{QStringLiteral("l2")});
+        QCOMPARE(fitness->property("pageId").toString(), request.second);
+        QCOMPARE(fitness->property("initialPageId").toString(), request.second);
+        QVERIFY(fitness->property("returnToHost").toBool());
+        QCOMPARE(fitness->property("openGlanceCalls").toInt(), 0);
+
+        QVERIFY(QMetaObject::invokeMethod(panel.get(), "goBack"));
+        QTRY_VERIFY(fitness.isNull());
+    }
+
+    // A request the view cannot land on is still reported, not hidden.
+    emit m_glanceRegistry.glanceActivationRequested({{"id", "calories"}});
+    QTRY_VERIFY(panel->findChild<QObject *>(QStringLiteral("mockFitnessView")));
+    const QPointer<QObject> unknown =
+        panel->findChild<QObject *>(QStringLiteral("mockFitnessView"));
+    QTRY_COMPARE(unknown->property("openGlanceCalls").toInt(), 1);
+    QCOMPARE(unknown->property("navState").toString(), QStringLiteral("l1"));
+    QVERIFY(QMetaObject::invokeMethod(panel.get(), "goBack"));
+    QTRY_VERIFY(unknown.isNull());
+
+    // A view that is already live is routed, not recreated.
+    emit m_glanceRegistry.glanceActivationRequested({{"id", "steps"}});
+    QTRY_VERIFY(panel->findChild<QObject *>(QStringLiteral("mockFitnessView")));
+    const QPointer<QObject> live =
+        panel->findChild<QObject *>(QStringLiteral("mockFitnessView"));
+    QTRY_COMPARE(live->property("pageId").toString(), QStringLiteral("steps-history"));
+    emit m_glanceRegistry.glanceActivationRequested({{"id", "sleep"}});
+    QTRY_COMPARE(live->property("pageId").toString(), QStringLiteral("sleep-overview"));
+    QCOMPARE(live->property("openGlanceCalls").toInt(), 1);
+    QVERIFY(QMetaObject::invokeMethod(panel.get(), "goBack"));
+    QTRY_VERIFY(live.isNull());
+}
+
+namespace {
+// The device compositor incubates pages a slice per frame, which is why a
+// Settings page takes a visible amount of time; a bare test engine completes
+// them synchronously. This controller makes the creation window observable.
+class ManualIncubation : public QQmlIncubationController
+{
+public:
+    explicit ManualIncubation(QQmlEngine *engine) : m_engine(engine)
+    {
+        m_engine->setIncubationController(this);
+    }
+    ~ManualIncubation() override { m_engine->setIncubationController(nullptr); }
+
+    void step()
+    {
+        if (incubatingObjectCount() > 0)
+            incubateFor(1);
+    }
+
+    // Runs one incubation slice and one event-loop turn per iteration and
+    // calls sample() after each, until done() or a 10 s limit.
+    template <typename Done, typename Sample>
+    bool run(Done done, Sample sample)
+    {
+        QElapsedTimer timer;
+        timer.start();
+        while (!done() && timer.elapsed() < 10000) {
+            step();
+            QTest::qWait(1);
+            sample();
+        }
+        return done();
+    }
+
+private:
+    QQmlEngine *m_engine;
+};
+
+QQuickItem *settingsRootMenu(QQuickItem *panel)
+{
+    return panel->findChild<QQuickItem *>(QStringLiteral("settingsRootList"));
+}
+
+QObject *settingsLayerStack(QQuickItem *panel)
+{
+    return panel->findChild<QObject *>(QStringLiteral("settingsLayerStack"));
+}
+
+int settingsLayerCount(QQuickItem *panel)
+{
+    auto *stack = settingsLayerStack(panel);
+    return stack ? stack->property("layers").toList().size() : 0;
+}
+}
+
+void TestAdaptiveUi::settingsDeepLinkNeverShowsTheRootMenuWhileLoading()
+{
+    ManualIncubation incubation(m_engine);
+    QQmlComponent component(m_engine, QUrl(QStringLiteral("qrc:/qml/SettingsPanel.qml")));
+    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+    const std::unique_ptr<QQuickItem> panel(qobject_cast<QQuickItem *>(component.create()));
+    QVERIFY2(panel, qPrintable(component.errorString()));
+    panel->setParentItem(m_settingsWindow->contentItem());
+    panel->setProperty("displayOn", true);
+
+    // Cold: the Settings content is not loaded when the editor is requested,
+    // which is how the Glances list reaches it right after a wake.
+    QVERIFY(!settingsRootMenu(panel.get()));
+    QVERIFY(QMetaObject::invokeMethod(panel.get(), "showPage", Q_ARG(QVariant, QStringLiteral("glances"))));
+
+    bool rootMenuEverVisible = false;
+    bool sawPendingPage = false;
+    const auto sample = [&] {
+        auto *root = settingsRootMenu(panel.get());
+        rootMenuEverVisible |= root && root->isVisible();
+        auto *stack = settingsLayerStack(panel.get());
+        sawPendingPage |= stack && stack->property("pageCreationPending").toBool();
+    };
+    QVERIFY(incubation.run([&] { return settingsLayerCount(panel.get()) > 0; }, sample));
+    QCOMPARE(settingsLayerCount(panel.get()), 1);
+    QVERIFY2(sawPendingPage, "the page was never observed while being created");
+    QVERIFY2(!rootMenuEverVisible,
+             "the Settings menu was visible while the requested page loaded");
+    QVERIFY(!settingsRootMenu(panel.get())->isVisible());
+    auto *layer = qvariant_cast<QQuickItem *>(
+        settingsLayerStack(panel.get())->property("currentLayer"));
+    QVERIFY(layer);
+    QVERIFY(layer->isVisible());
+
+    // Warm: the Settings content is already loaded and showing its menu.
+    QVERIFY(QMetaObject::invokeMethod(panel.get(), "suspend"));
+    QVERIFY(QMetaObject::invokeMethod(panel.get(), "show"));
+    QVERIFY(settingsRootMenu(panel.get())->isVisible());
+    QCOMPARE(settingsLayerCount(panel.get()), 0);
+
+    QVERIFY(QMetaObject::invokeMethod(panel.get(), "showPage", Q_ARG(QVariant, QStringLiteral("glances"))));
+    QVERIFY(settingsLayerStack(panel.get())->property("pageCreationPending").toBool());
+    QVERIFY(!settingsRootMenu(panel.get())->isVisible());
+    rootMenuEverVisible = false;
+    QVERIFY(incubation.run([&] { return settingsLayerCount(panel.get()) > 0; }, sample));
+    QCOMPARE(settingsLayerCount(panel.get()), 1);
+    QVERIFY(!rootMenuEverVisible);
+    QVERIFY(!settingsRootMenu(panel.get())->isVisible());
+}
+
+void TestAdaptiveUi::settingsDeepLinkKeepsBackNavigationAndFallsBackToTheMenu()
+{
+    ManualIncubation incubation(m_engine);
+    QQmlComponent component(m_engine, QUrl(QStringLiteral("qrc:/qml/SettingsPanel.qml")));
+    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+    const std::unique_ptr<QQuickItem> panel(qobject_cast<QQuickItem *>(component.create()));
+    QVERIFY2(panel, qPrintable(component.errorString()));
+    panel->setParentItem(m_settingsWindow->contentItem());
+    panel->setProperty("displayOn", true);
+
+    QVERIFY(QMetaObject::invokeMethod(panel.get(), "show"));
+    QVERIFY(incubation.run([&] { return settingsRootMenu(panel.get()) != nullptr; }, [] {}));
+    QVERIFY(settingsRootMenu(panel.get())->isVisible());
+    auto *stack = settingsLayerStack(panel.get());
+    QVERIFY(stack);
+    const auto pageReady = [&] { return settingsLayerCount(panel.get()) > 0; };
+
+    // A request the Settings menu does not know leaves the menu usable.
+    QVERIFY(QMetaObject::invokeMethod(panel.get(), "showPage", Q_ARG(QVariant, QStringLiteral("no-such-page"))));
+    QVERIFY(settingsRootMenu(panel.get())->isVisible());
+    QVERIFY(!stack->property("directPagePending").toBool());
+
+    // Backing out while the page is still being created restores the menu
+    // instead of leaving the panel blank.
+    QVERIFY(QMetaObject::invokeMethod(panel.get(), "showPage", Q_ARG(QVariant, QStringLiteral("glances"))));
+    QVERIFY(stack->property("pageCreationPending").toBool());
+    QVERIFY(!settingsRootMenu(panel.get())->isVisible());
+    QVariant wentBack;
+    QVERIFY(QMetaObject::invokeMethod(panel.get(), "goBack", Q_RETURN_ARG(QVariant, wentBack)));
+    QVERIFY(wentBack.toBool());
+    QVERIFY(!stack->property("pageCreationPending").toBool());
+    QVERIFY(!stack->property("directPagePending").toBool());
+    QVERIFY(settingsRootMenu(panel.get())->isVisible());
+    QCOMPARE(settingsLayerCount(panel.get()), 0);
+    // The engine finishes (and discards) the cancelled page in the background.
+    QVERIFY(incubation.run([&] { return incubation.incubatingObjectCount() == 0; }, [] {}));
+    QCOMPARE(settingsLayerCount(panel.get()), 0);
+    QVERIFY(settingsRootMenu(panel.get())->isVisible());
+    m_engine->collectGarbage();
+
+    // Once the page is up, back pops one layer to the menu as before.
+    QVERIFY(QMetaObject::invokeMethod(panel.get(), "showPage", Q_ARG(QVariant, QStringLiteral("glances"))));
+    QVERIFY(incubation.run(pageReady, [] {}));
+    QVERIFY(!settingsRootMenu(panel.get())->isVisible());
+    QVERIFY(QMetaObject::invokeMethod(panel.get(), "goBack", Q_RETURN_ARG(QVariant, wentBack)));
+    QVERIFY(wentBack.toBool());
+    QCOMPARE(settingsLayerCount(panel.get()), 0);
+    QVERIFY(settingsRootMenu(panel.get())->isVisible());
+
+    // A page opened from the menu itself keeps the menu showing meanwhile.
+    QVERIFY(QMetaObject::invokeMethod(
+        stack->parent(), "openPage", Q_ARG(QVariant, QStringLiteral("glances"))));
+    QVERIFY(stack->property("pageCreationPending").toBool());
+    QVERIFY(settingsRootMenu(panel.get())->isVisible());
+    QVERIFY(incubation.run(pageReady, [] {}));
+    QVERIFY(incubation.run([&] { return incubation.incubatingObjectCount() == 0; }, [] {}));
 }
 
 void registerAdaptiveTypes()
