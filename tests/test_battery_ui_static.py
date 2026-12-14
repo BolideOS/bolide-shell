@@ -1593,6 +1593,39 @@ class BatteryUiStaticTests(unittest.TestCase):
             self.read(ROOT / "tests" / "tst_adaptiveui.cpp"),
         )
 
+    def test_relative_script_imports_resolve_inside_the_qrc(self):
+        # The qrc aliases files away from the source layout, so a relative
+        # import that works in the source tree (and in host tests) can be
+        # missing on the device, where the whole detail renders blank.
+        import posixpath
+        import xml.etree.ElementTree as ET
+
+        resources = ET.parse(ROOT / "src" / "resources.qrc").getroot()
+        shipped = {}
+        for group in resources.findall("qresource"):
+            prefix = group.get("prefix", "/")
+            for entry in group.findall("file"):
+                alias = entry.get("alias") or entry.text
+                shipped[posixpath.normpath(prefix + "/" + alias)] = entry.text
+        missing = []
+        for alias, source in shipped.items():
+            if not source.endswith((".qml", ".js")):
+                continue
+            text = self.read(ROOT / "src" / source)
+            refs = re.findall(r'\.import\s+"([^"]+)"', text)
+            refs += re.findall(
+                r"^import\s+['\"]([^'\"]+\.(?:js|qml))['\"]", text, re.M
+            )
+            for ref in refs:
+                if ref.startswith(("qrc:", "/")):
+                    continue
+                target = posixpath.normpath(
+                    posixpath.join(posixpath.dirname(alias), ref)
+                )
+                if target not in shipped:
+                    missing.append("%s -> %s" % (alias, ref))
+        self.assertEqual(missing, [])
+
 
 if __name__ == "__main__":
     unittest.main()
