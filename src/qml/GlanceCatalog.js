@@ -28,6 +28,9 @@ var appPrefix = "app:"
 var calculatorId = "app:bolide-calculator.desktop"
 var calendarAppId = "app:bolide-calendar.desktop"
 var weatherAppId = "app:asteroid-weather.desktop"
+// The alarm glance keeps the id the Alarm app had as a plain app entry, so a
+// stored list that has it keeps it.
+var alarmAppId = "app:asteroid-alarmclock.desktop"
 
 // Shown when the list has never been edited.
 var defaultList = [
@@ -40,8 +43,9 @@ var defaultList = [
 
 // The card layouts of GLANCES_SPEC.md section 4.
 var layouts = [
-    "progress", "quality", "scale", "sleep-stages", "status", "value-pair",
-    "dual-icon", "counts", "timeline", "name-only"
+    "progress", "quality", "scale", "spark", "sleep-stages", "status",
+    "value-pair",
+    "dual-icon", "counts", "timeline", "sun", "alarm", "name-only"
 ]
 
 // Desktop files that have their own glance (or are Fitness) and so are not
@@ -51,17 +55,24 @@ var layouts = [
 var excludedApps = [
     "bolide-fitness.desktop",
     "bolide-calendar.desktop",
-    "asteroid-weather.desktop"
+    "asteroid-weather.desktop",
+    "asteroid-alarmclock.desktop"
 ]
 
 // Scale bands. `w` is the share of the bar, `lo`/`hi` the value range the
 // band covers; the notch moves linearly inside the band it is in.
-var heartRateBands = [
-    { "w": 1, "lo": 0, "hi": 60, "color": "blue", "label": "Rest" },
-    { "w": 1, "lo": 60, "hi": 70, "color": "green", "label": "Light" },
-    { "w": 1, "lo": 70, "hi": 80, "color": "yellow", "label": "Moderate" },
-    { "w": 1, "lo": 80, "hi": 90, "color": "orange", "label": "Hard" },
-    { "w": 1, "lo": 90, "hi": 100, "color": "red", "label": "Maximum" }
+//
+// Training Effect, 0-5 (Firstbeat's published scale and band names). Both the
+// aerobic and the anaerobic score are read against it; the last band is the
+// "5.0" a very hard workout reaches.
+var trainingEffectBands = [
+    { "w": 1, "lo": 0, "hi": 1, "color": "grey", "label": "No benefit" },
+    { "w": 1, "lo": 1, "hi": 2, "color": "blue", "label": "Minor" },
+    { "w": 1, "lo": 2, "hi": 3, "color": "green", "label": "Maintaining" },
+    { "w": 1, "lo": 3, "hi": 4, "color": "yellow", "label": "Improving" },
+    { "w": 1, "lo": 4, "hi": 5, "color": "orange",
+      "label": "Highly improving" },
+    { "w": 1, "lo": 5, "hi": 5.5, "color": "red", "label": "Overreaching" }
 ]
 var readinessBands = [
     { "w": 1, "lo": 0, "hi": 25, "color": "red", "label": "Poor" },
@@ -76,13 +87,16 @@ var stressBands = [
     { "w": 1, "lo": 50, "hi": 75, "color": "orange", "label": "Medium" },
     { "w": 1, "lo": 75, "hi": 100, "color": "red", "label": "High" }
 ]
-var enduranceBands = [
-    { "w": 1, "lo": 0, "hi": 35, "color": "blue", "label": "Novice" },
-    { "w": 1, "lo": 35, "hi": 42, "color": "green",
-      "label": "Intermediate" },
-    { "w": 1, "lo": 42, "hi": 50, "color": "yellow", "label": "Trained" },
-    { "w": 1, "lo": 50, "hi": 58, "color": "orange", "label": "Expert" },
-    { "w": 1, "lo": 58, "hi": 70, "color": "purple", "label": "Elite" }
+// VO2 max, six fitness bands. The ranges are the person's own (age and
+// sex), published by Fitness in the record's `bands`; these are the
+// ranges for a 30-39 year old man, shown only until a record arrives.
+var vo2maxBands = [
+    { "w": 1, "lo": 15, "hi": 34, "color": "red", "label": "Very poor" },
+    { "w": 1, "lo": 34, "hi": 38, "color": "orange", "label": "Poor" },
+    { "w": 1, "lo": 38, "hi": 43, "color": "yellow", "label": "Fair" },
+    { "w": 1, "lo": 43, "hi": 48, "color": "green", "label": "Good" },
+    { "w": 1, "lo": 48, "hi": 53, "color": "blue", "label": "Excellent" },
+    { "w": 1, "lo": 53, "hi": 65, "color": "purple", "label": "Superior" }
 ]
 // HRV is a ratio to the 30-day baseline: a wide "Balanced" band in the
 // middle, a short orange band on each side and red for a low reading.
@@ -110,35 +124,57 @@ var qualityGrades = [
 // the value; `noDataText` is the third line when there is no reading.
 var fitness = {
     "workouts": {
-        "title": "Workouts", "layout": "value-pair",
+        "title": "Last Activity", "layout": "value-pair",
         "icon": "ios-run", "accent": "workouts",
-        "fitnessId": "recent-activity", "target": "workouts",
+        "fitnessId": "recent-activity",
+        "target": "detail", "detail": "last-activity-detail",
         "noDataText": "No workouts yet"
     },
     "readiness": {
-        "title": "Training Readiness", "layout": "scale",
+        "title": "Readiness", "layout": "scale",
         "icon": "ios-pulse-outline", "accent": "readiness",
         "fitnessId": "training-readiness", "bands": readinessBands,
-        "showUnit": false
+        "showUnit": false, "target": "detail",
+        "detail": "readiness-detail", "baselineText": "No sleep yet"
+    },
+    "vo2max": {
+        "title": "VO2 Max", "layout": "scale",
+        "icon": "ios-pulse-outline", "accent": "vo2max",
+        "bands": vo2maxBands, "bandsFromRecord": true,
+        "leftFrom": "predictionText", "gradeInTitle": true,
+        "showUnit": false, "target": "detail", "detail": "vo2-detail",
+        "baselineText": "No workouts yet"
     },
     "training-status": {
         "title": "Training Status", "layout": "status",
         "icon": "ios-trending-up", "accent": "training-status",
-        "fitnessAliases": ["training_status"], "textFrom": "value"
+        "fitnessAliases": ["training_status"], "textFrom": "value",
+        "target": "detail", "detail": "training-detail"
+    },
+    "training-effect": {
+        "title": "Training Effect", "layout": "scale",
+        "icon": "ios-flash-outline", "accent": "training-effect",
+        "bands": trainingEffectBands, "leftFrom": "aerobicText",
+        "rightFrom": "anaerobicText",
+        "showUnit": false, "target": "detail",
+        "detail": "training-effect-detail",
+        "baselineText": "No workouts yet"
     },
     "sleep": {
         "title": "Sleep", "layout": "sleep-stages",
-        "icon": "ios-moon-outline", "accent": "sleep"
+        "icon": "ios-moon-outline", "accent": "sleep",
+        "target": "detail", "detail": "sleep-detail"
     },
     "steps": {
         "title": "Steps", "layout": "progress",
-        "icon": "ios-walk", "accent": "steps", "showUnit": false
+        "icon": "ios-walk", "accent": "steps", "showUnit": false,
+        "target": "detail", "detail": "steps-detail"
     },
     "heart-rate": {
-        "title": "Heart Rate", "layout": "scale",
+        "title": "Heart Rate", "layout": "spark",
         "icon": "ios-heart-outline", "accent": "heart-rate",
-        "bands": heartRateBands, "showUnit": true,
-        "baselineText": "No data"
+        "showUnit": true, "noDataText": "No data",
+        "target": "detail", "detail": "heart-rate-detail"
     },
     "hrv-status": {
         "title": "HRV Status", "layout": "scale",
@@ -151,17 +187,9 @@ var fitness = {
         "bands": stressBands, "showUnit": false,
         "baselineText": "No data"
     },
-    "pulse-ox": {
-        "title": "Pulse Ox", "layout": "value-pair",
-        "icon": "ios-water-outline", "accent": "pulse-ox"
-    },
     "respiration": {
         "title": "Respiration", "layout": "value-pair",
         "icon": "ios-pulse-outline", "accent": "respiration"
-    },
-    "temperature": {
-        "title": "Temperature", "layout": "value-pair",
-        "icon": "ios-thermometer-outline", "accent": "temperature"
     },
     "sensors-lab": {
         "title": "Sensors Lab", "layout": "status",
@@ -171,42 +199,21 @@ var fitness = {
     "calories": {
         "title": "Calories", "layout": "progress",
         "icon": "ios-flame-outline", "accent": "calories",
-        "showUnit": true
+        "showUnit": true, "target": "detail", "detail": "calories-detail"
     },
     "distance": {
         "title": "Distance", "layout": "value-pair",
         "icon": "ios-navigate-outline", "accent": "distance"
     },
     "endurance": {
-        "title": "Endurance", "layout": "scale",
+        "title": "Endurance", "layout": "value-pair",
         "icon": "ios-ribbon-outline", "accent": "endurance",
-        "bands": enduranceBands, "showUnit": false
-    },
-    "altitude": {
-        "title": "Altimeter", "layout": "value-pair",
-        "icon": "ios-trending-up", "accent": "altitude"
-    },
-    "floors-climbed": {
-        "title": "Floors Climbed", "layout": "progress",
-        "icon": "ios-stats", "accent": "floors", "showUnit": false,
-        "noDataText": "No floors data"
-    },
-    "body-battery": {
-        "title": "Body Battery", "layout": "progress",
-        "icon": "ios-battery-charging", "accent": "body-battery",
-        "showUnit": false, "rightFromUnit": true
+        "target": "detail", "detail": "endurance-detail",
+        "noDataText": "No hikes yet"
     },
     "recovery-time": {
         "title": "Recovery Time", "layout": "value-pair",
         "icon": "ios-timer", "accent": "recovery"
-    },
-    "health": {
-        "title": "Health", "layout": "dual-icon",
-        "icon": "ios-body-outline", "accent": "health",
-        "items": [
-            { "icon": "ios-run" },
-            { "icon": "ios-moon-outline" }
-        ]
     }
 }
 
@@ -222,22 +229,34 @@ var system = {
         "title": "Notifications", "layout": "counts",
         "icon": "ios-notifications-outline", "accent": "notifications",
         "source": "notifications", "target": "notifications",
-        "noDataText": "No notifications", "fallbackIcon": "ios-mail-outline"
+        "noDataText": "No notifications today"
+    },
+    "app:asteroid-alarmclock.desktop": {
+        "title": "Alarm", "layout": "alarm", "icon": "ios-alarm-outline",
+        "accent": "alarm", "source": "alarm", "target": alarmAppId,
+        "noDataText": "No alarms"
+    },
+    "sun": {
+        "title": "Sun", "layout": "sun", "icon": "ios-sunny-outline",
+        "accent": "sun", "source": "sun", "target": "detail",
+        "detail": "sun-detail", "noDataText": "No location"
     },
     "weather": {
         "title": "Weather", "layout": "value-pair",
         "icon": "ios-partly-sunny-outline", "accent": "weather",
-        "source": "weather", "target": weatherAppId
+        "source": "weather", "target": "detail",
+        "detail": "weather-detail", "appId": weatherAppId
     }
 }
 
 // The order of the "Add" section of Settings -> Glances.
 var ids = [
     "steps", "heart-rate", "calories", "calendar", "notifications",
-    "weather", "health", "workouts", "readiness", "training-status",
-    "sleep", "hrv-status", "stress", "pulse-ox", "respiration",
-    "temperature", "sensors-lab", "distance", "endurance", "altitude",
-    "floors-climbed", "body-battery", "recovery-time"
+    "weather", "sun", "app:asteroid-alarmclock.desktop", "workouts",
+    "vo2max", "readiness", "training-status", "training-effect", "sleep",
+    "hrv-status",
+    "stress", "respiration", "sensors-lab", "distance", "endurance",
+    "recovery-time"
 ]
 
 // The permanent last row; it opens Settings -> Glances.

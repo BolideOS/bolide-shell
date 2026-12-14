@@ -14,7 +14,7 @@
  * by GlanceCard, whose look comes from GlanceStyle. Nothing here is a layout
  * or style value.
  *
- * Battery: no timers or polling. The calendar, notification and weather
+ * Battery: no timers or polling. The calendar, notification, weather and sun
  * sources are lazily loaded on the first visit of this page, only while a
  * glance in the list uses them, and update from their own signals.
  *
@@ -147,11 +147,29 @@ ListView {
         source: "qrc:/qml/glances/GlanceSourceWeather.qml"
     }
 
+    Loader {
+        id: sunSource
+        asynchronous: true
+        active: glanceList.everShown
+                && glanceList.neededSources.sun === true
+        source: "qrc:/qml/glances/GlanceSourceSun.qml"
+    }
+
+    Loader {
+        id: alarmSource
+        asynchronous: true
+        active: glanceList.everShown
+                && glanceList.neededSources.alarm === true
+        source: "qrc:/qml/glances/GlanceSourceAlarm.qml"
+    }
+
     function patchFor(source) {
         var loader =
             source === "calendar" ? calendarSource
             : source === "notifications" ? notificationsSource
             : source === "weather" ? weatherSource
+            : source === "sun" ? sunSource
+            : source === "alarm" ? alarmSource
             : null
         return loader && loader.item ? loader.item.patch : null
     }
@@ -170,6 +188,12 @@ ListView {
             calendarSource.item.refresh()
         if (weatherSource.item)
             weatherSource.item.refresh()
+        if (sunSource.item)
+            sunSource.item.refresh()
+        if (alarmSource.item)
+            alarmSource.item.refresh()
+        if (notificationsSource.item)
+            notificationsSource.item.refresh()
     }
 
     function openEditor() {
@@ -212,6 +236,12 @@ ListView {
                 Desktop.showFitnessGlance(record)
             else
                 console.warn("[SHELL] Fitness navigation unavailable")
+            break
+        case "detail":
+            // The glance's own detail screen, a settings-layer page that
+            // builds its pages only once it is opened.
+            if (Desktop.showSettingsPage)
+                Desktop.showSettingsPage(glanceEntry.detail)
             break
         case "app":
             launchInstalledApp(glanceEntry.id)

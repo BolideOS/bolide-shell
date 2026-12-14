@@ -345,16 +345,11 @@ class BatteryUiStaticTests(unittest.TestCase):
             "steps",
             "hrv-status",
             "stress",
-            "pulse-ox",
             "respiration",
-            "temperature",
             "sensors-lab",
             "calories",
             "distance",
             "endurance",
-            "altitude",
-            "floors-climbed",
-            "body-battery",
             "recovery-time",
         ):
             self.assertIn('"' + glance_id + '": {', catalog)
@@ -397,15 +392,15 @@ class BatteryUiStaticTests(unittest.TestCase):
         self.assertIn("onPressAndHold: card.longPressed()", glance_card)
         self.assertIn("function onLongPressed()", glance_layout)
 
-        # Calendar, notifications and weather load lazily, after the first
-        # visit and only while a glance of the list needs them.
-        for source in ("calendar", "notifications", "weather"):
+        # Calendar, notifications, weather and sun load lazily, after the
+        # first visit and only while a glance of the list needs them.
+        for source in ("calendar", "notifications", "weather", "sun", "alarm"):
             self.assertIn(
                 "glanceList.neededSources.%s === true" % source,
                 glance_layout,
             )
-        self.assertEqual(3, glance_layout.count("asynchronous: true"))
-        self.assertEqual(3, glance_layout.count("active: glanceList.everShown"))
+        self.assertEqual(5, glance_layout.count("asynchronous: true"))
+        self.assertEqual(5, glance_layout.count("active: glanceList.everShown"))
 
     def test_glances_settings_page_shares_the_glance_list_catalogue(self):
         catalog = self.read(QML / "GlanceCatalog.js")
@@ -418,18 +413,18 @@ class BatteryUiStaticTests(unittest.TestCase):
         )
 
         catalog_ids = re.findall(
-            r'"([a-z-]+)"',
+            r'"([a-z0-9:.-]+)"',
             catalog.split("var ids = [", 1)[1].split("]", 1)[0],
         )
         defined = set(
             re.findall(
-                r'^    "([a-z-]+)": \{$',
+                r'^    "([a-z0-9:.-]+)": \{$',
                 catalog.split("var fitness = {", 1)[1].split(
                     "// The order of the", 1)[0],
                 re.MULTILINE,
             )
         )
-        self.assertEqual(23, len(catalog_ids))
+        self.assertEqual(21, len(catalog_ids))
         self.assertEqual(len(catalog_ids), len(set(catalog_ids)))
         self.assertEqual(set(catalog_ids), defined)
         # Daily Activity is gone; nothing is pinned or mandatory.
@@ -437,7 +432,10 @@ class BatteryUiStaticTests(unittest.TestCase):
         self.assertNotIn("mandatoryId", catalog + page + glance_layout)
         self.assertNotIn("/desktop/bolide/glances/order", page + glance_layout)
         self.assertNotIn("/desktop/bolide/glances/hidden", page + glance_layout)
-        for glance_id in ("floors-climbed", "workouts"):
+        for removed in ("health", "altitude", "floors-climbed", "body-battery",
+                        "pulse-ox", "temperature"):
+            self.assertNotIn('"' + removed + '"', catalog)
+        for glance_id in ("recovery-time", "workouts"):
             self.assertNotIn(
                 '"' + glance_id + '",',
                 catalog.split("var defaultList = [", 1)[1].split("]", 1)[0],
@@ -495,6 +493,7 @@ class BatteryUiStaticTests(unittest.TestCase):
             ("GlanceStyle.qml", "qml/GlanceStyle.qml"),
             ("GlanceBar.qml", "qml/GlanceBar.qml"),
             ("GlanceCard.qml", "qml/GlanceCard.qml"),
+            ("GlanceSpark.qml", "qml/GlanceSpark.qml"),
             ("glances/GlanceInstalledApps.qml",
              "qml/glances/GlanceInstalledApps.qml"),
             ("glances/GlanceSourceCalendar.qml",
@@ -503,6 +502,13 @@ class BatteryUiStaticTests(unittest.TestCase):
              "qml/glances/GlanceSourceNotifications.qml"),
             ("glances/GlanceSourceWeather.qml",
              "qml/glances/GlanceSourceWeather.qml"),
+            ("glances/GlanceSourceSun.qml",
+             "qml/glances/GlanceSourceSun.qml"),
+            ("glances/SunGlance.js", "qml/glances/SunGlance.js"),
+            ("glances/Solar.js", "qml/glances/Solar.js"),
+            ("glances/GlanceSourceAlarm.qml",
+             "qml/glances/GlanceSourceAlarm.qml"),
+            ("glances/AlarmGlance.js", "qml/glances/AlarmGlance.js"),
         ):
             self.assertIn(
                 '<file alias="%s">%s</file>' % (alias, path), qrc
@@ -514,6 +520,7 @@ class BatteryUiStaticTests(unittest.TestCase):
         # and the catalogue, never in the card, the bar or the list.
         card = self.read(QML / "GlanceCard.qml")
         bar = self.read(QML / "GlanceBar.qml")
+        spark = self.read(QML / "GlanceSpark.qml")
         data = self.read(QML / "GlanceData.js")
         layout = self.read(
             ROOT / "src" / "applauncher" / "006-glances.qml"
@@ -525,6 +532,7 @@ class BatteryUiStaticTests(unittest.TestCase):
         for name, source in (
             ("GlanceCard.qml", card),
             ("GlanceBar.qml", bar),
+            ("GlanceSpark.qml", spark),
             ("GlanceData.js", data),
             ("006-glances.qml", layout),
         ):
@@ -547,16 +555,111 @@ class BatteryUiStaticTests(unittest.TestCase):
         for path in (
             QML / "GlanceCard.qml",
             QML / "GlanceBar.qml",
+            QML / "GlanceSpark.qml",
             QML / "glances" / "GlanceInstalledApps.qml",
             QML / "glances" / "GlanceSourceCalendar.qml",
             QML / "glances" / "GlanceSourceNotifications.qml",
             QML / "glances" / "GlanceSourceWeather.qml",
+            QML / "glances" / "GlanceSourceSun.qml",
+            QML / "glances" / "SunGlance.js",
+            QML / "glances" / "Solar.js",
+            QML / "glances" / "GlanceSourceAlarm.qml",
+            QML / "glances" / "AlarmGlance.js",
+            QML / "details" / "DetailsSun.js",
+            QML / "details" / "SunDetail.qml",
+            QML / "details" / "DetailsHikes.js",
+            QML / "details" / "DetailsVo2.js",
+            QML / "details" / "Vo2Detail.qml",
+            QML / "details" / "DetailsTraining.js",
+            QML / "details" / "TrainingDetail.qml",
+            QML / "details" / "DetailsTrainingEffect.js",
+            QML / "details" / "TrainingEffectDetail.qml",
+            QML / "details" / "DetailsEndurance.js",
+            QML / "details" / "EnduranceDetail.qml",
+            QML / "details" / "DetailsLastActivity.js",
+            QML / "details" / "LastActivityDetail.qml",
+            QML / "details" / "DetailsDaily.js",
+            QML / "details" / "DetailsSteps.js",
+            QML / "details" / "StepsDetail.qml",
+            QML / "details" / "DetailsHeartRate.js",
+            QML / "details" / "HeartRateDetail.qml",
+            QML / "details" / "DetailsSleep.js",
+            QML / "details" / "SleepDetail.qml",
+            QML / "details" / "DetailHypnogram.qml",
+            QML / "details" / "DetailsCalories.js",
+            QML / "details" / "CaloriesDetail.qml",
+            QML / "details" / "DetailsReadiness.js",
+            QML / "details" / "ReadinessDetail.qml",
             ROOT / "src" / "applauncher" / "006-glances.qml",
         ):
             source = self.read(path)
             for forbidden in (r"\bTimer\b", r"callLater",
                               r"\bAnimation\b", r"\bBehavior\s+on\b"):
                 self.assertIsNone(re.search(forbidden, source), (path, forbidden))
+
+    def test_glance_details_are_light_demand_gated_and_style_only(self):
+        # GLANCE_DETAILS.md: a detail is built only when it is opened, holds
+        # no timer, polls nothing, and takes every size and colour from
+        # GlanceStyle like the glance cards do.
+        sources = sorted((QML / "details").glob("*"))
+        sources.append(SETTINGS / "GlanceDetailPage.qml")
+        self.assertGreaterEqual(len(sources), 12)
+        for path in sources:
+            source = self.read(path)
+            name = path.name
+            self.assertIsNone(re.search(r"#[0-9a-fA-F]{3,8}\b", source), name)
+            self.assertIsNone(
+                re.search(r"Qt\.rgba|Qt\.(darker|lighter|tint)", source), name
+            )
+            self.assertIsNone(re.search(r"\bopacity\s*:", source), name)
+            self.assertIsNone(re.search(r"font\.pixelSize\s*:\s*\d", source), name)
+            for forbidden in (r"\bTimer\b", r"callLater", r"\bAnimation\b",
+                              r"\bBehavior\s+on\b", r"\bTransition\b",
+                              r"XMLHttpRequest", r"\bWorkerScript\b"):
+                self.assertIsNone(re.search(forbidden, source), (name, forbidden))
+        # Every detail file ships in the resource file.
+        qrc = self.read(ROOT / "src" / "resources.qrc")
+        for path in sources:
+            if path.parent == QML / "details":
+                self.assertIn("details/" + path.name, qrc, path.name)
+        self.assertIn("settings/GlanceDetailPage.qml", qrc)
+        # A page is created by the settings layer on demand, as a Component.
+        main = self.read(SETTINGS / "main.qml")
+        self.assertIn(
+            'Component { id: weatherDetailLayer; '
+            'GlanceDetailPage { detailKey: "weather" } }', main
+        )
+        self.assertIn('"weather-detail": weatherDetailLayer', main)
+        for key in ("sun", "vo2", "training", "training-effect",
+                    "endurance", "last-activity", "steps", "heart-rate",
+                    "sleep", "calories", "readiness"):
+            head, *tail = key.split("-")
+            layer = head + "".join(word.capitalize() for word in tail)
+            self.assertIn(
+                'Component { id: %sDetailLayer; '
+                'GlanceDetailPage { detailKey: "%s" } }' % (layer, key), main
+            )
+            self.assertIn('"%s-detail": %sDetailLayer' % (key, layer), main)
+
+    def test_glance_tap_does_no_work_before_it_launches(self):
+        # A tap hands over to the launcher or the detail page at once: the
+        # handler is a switch of direct calls, with no loader, model rebuild
+        # or file access in front of them (under 500 ms to a visible app).
+        layout = self.read(ROOT / "src" / "applauncher" / "006-glances.qml")
+        start = layout.index("function activate(glanceEntry, record)")
+        end = layout.index("anchors.fill: parent", start)
+        handler = layout[start:end]
+        for forbidden in (r"Loader", r"\.source\s*=", r"\.active\s*=",
+                          r"XMLHttpRequest", r"setTimeout", r"Qt\.createComponent",
+                          r"refreshSources", r"\.sync\(", r"incubate"):
+            self.assertIsNone(re.search(forbidden, handler), forbidden)
+        self.assertIn("Desktop.showSettingsPage(glanceEntry.detail)", handler)
+        self.assertIn("launchInstalledApp(glanceEntry.target)", handler)
+        launch = layout[layout.index("function launchInstalledApp"):start]
+        self.assertIn("Desktop.launchApplication(", launch)
+        for forbidden in (r"Loader", r"XMLHttpRequest", r"Qt\.createComponent",
+                          r"incubate"):
+            self.assertIsNone(re.search(forbidden, launch), forbidden)
 
     def test_watchface_selection_is_clickable_across_launchers(self):
         glance_layout = self.read(

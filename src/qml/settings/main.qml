@@ -203,6 +203,18 @@ Application {
     Component { id: powerLayer; PowerPage {} }
     Component { id: powerManagerLayer; PowerManagerPage {} }
     Component { id: healthLayer; HealthPage {} }
+    Component { id: weatherDetailLayer; GlanceDetailPage { detailKey: "weather" } }
+    Component { id: sunDetailLayer; GlanceDetailPage { detailKey: "sun" } }
+    Component { id: vo2DetailLayer; GlanceDetailPage { detailKey: "vo2" } }
+    Component { id: trainingDetailLayer; GlanceDetailPage { detailKey: "training" } }
+    Component { id: trainingEffectDetailLayer; GlanceDetailPage { detailKey: "training-effect" } }
+    Component { id: enduranceDetailLayer; GlanceDetailPage { detailKey: "endurance" } }
+    Component { id: lastActivityDetailLayer; GlanceDetailPage { detailKey: "last-activity" } }
+    Component { id: stepsDetailLayer; GlanceDetailPage { detailKey: "steps" } }
+    Component { id: heartRateDetailLayer; GlanceDetailPage { detailKey: "heart-rate" } }
+    Component { id: sleepDetailLayer; GlanceDetailPage { detailKey: "sleep" } }
+    Component { id: caloriesDetailLayer; GlanceDetailPage { detailKey: "calories" } }
+    Component { id: readinessDetailLayer; GlanceDetailPage { detailKey: "readiness" } }
     Component { id: aboutLayer; AboutPage {} }
     Component { id: themeLayer; ThemePage {} }
 
@@ -406,6 +418,18 @@ Application {
             "power": powerLayer,
             "powermanager": powerManagerLayer,
             "health": healthLayer,
+            "weather-detail": weatherDetailLayer,
+            "sun-detail": sunDetailLayer,
+            "vo2-detail": vo2DetailLayer,
+            "training-detail": trainingDetailLayer,
+            "training-effect-detail": trainingEffectDetailLayer,
+            "endurance-detail": enduranceDetailLayer,
+            "last-activity-detail": lastActivityDetailLayer,
+            "steps-detail": stepsDetailLayer,
+            "heart-rate-detail": heartRateDetailLayer,
+            "sleep-detail": sleepDetailLayer,
+            "calories-detail": caloriesDetailLayer,
+            "readiness-detail": readinessDetailLayer,
             "about": aboutLayer,
             "theme": themeLayer
         }

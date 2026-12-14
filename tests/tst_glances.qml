@@ -38,11 +38,32 @@ TestCase {
         compare(JSON.stringify(GlanceCatalog.defaultList), JSON.stringify([
             "steps", "heart-rate", "calories",
             "app:bolide-calculator.desktop", "calendar"]))
-        verify(GlanceCatalog.ids.indexOf("floors-climbed") >= 0)
+        verify(GlanceCatalog.ids.indexOf("recovery-time") >= 0)
         verify(GlanceCatalog.ids.indexOf("workouts") >= 0)
         verify(GlanceCatalog.ids.indexOf("activity") < 0)
         verify(GlanceCatalog.defaultList.indexOf("workouts") < 0)
-        verify(GlanceCatalog.defaultList.indexOf("floors-climbed") < 0)
+        verify(GlanceCatalog.defaultList.indexOf("recovery-time") < 0)
+    }
+
+    // Health, Altimeter, Floors Climbed, Body Battery, Pulse Ox and
+    // Temperature were removed on request: stored lists that still name them
+    // lose them silently.
+    function test_removed_glances_are_dropped_from_stored_lists() {
+        var removed = ["health", "altitude", "floors-climbed", "body-battery",
+                       "pulse-ox", "temperature"]
+        for (var i = 0; i < removed.length; i++) {
+            compare(GlanceCatalog.entry(removed[i], apps), null)
+            verify(GlanceCatalog.ids.indexOf(removed[i]) < 0)
+            verify(!GlanceCatalog.isKnown(removed[i], apps))
+        }
+        var stored = ["steps", "health", "altitude", "calories",
+                      "floors-climbed", "pulse-ox", "body-battery",
+                      "temperature", "calendar"]
+        compare(JSON.stringify(GlanceCatalog.normalizedList(stored, apps)),
+                JSON.stringify(["steps", "calories", "calendar"]))
+        compare(JSON.stringify(GlanceCatalog.rows(stored, apps)),
+                JSON.stringify(["steps", "calories", "calendar", "edit"]))
+        compare(GlanceCatalog.withAdded(["steps"], apps, "health"), null)
     }
 
     function test_every_catalogue_id_resolves_to_a_known_layout() {
@@ -104,7 +125,7 @@ TestCase {
         verify(available.indexOf("steps") < 0)
         verify(available.indexOf("app:stopwatch.desktop") < 0)
         verify(available.indexOf("workouts") >= 0)
-        verify(available.indexOf("floors-climbed") >= 0)
+        verify(available.indexOf("recovery-time") >= 0)
         verify(available.indexOf("app:bolide-calculator.desktop") >= 0)
         compare(available.length,
                 GlanceCatalog.ids.length - 1 + apps.length - 1)
@@ -126,7 +147,8 @@ TestCase {
         { filePath: "/usr/share/applications/bolide-calendar.desktop", title: "Calendar", iconId: "ios-calendar-outline" },
         { filePath: "/usr/share/applications/bolide-calculator.desktop", title: "Calculator", iconId: "ios-calculator-outline" },
         { filePath: "/usr/share/applications/asteroid-stopwatch.desktop", title: "Stopwatch", iconId: "ios-stopwatch" },
-        { filePath: "/usr/share/applications/asteroid-weather.desktop", title: "Weather", iconId: "ios-sunny" }
+        { filePath: "/usr/share/applications/asteroid-weather.desktop", title: "Weather", iconId: "ios-sunny" },
+        { filePath: "/usr/share/applications/asteroid-alarmclock.desktop", title: "Alarm Clock", iconId: "ios-alarm-outline" }
     ]
 
     function launcherOf(items) {
@@ -163,10 +185,12 @@ TestCase {
     function test_glance_targets_resolve_to_shipped_launcher_items() {
         var launcher = launcherOf(shippedLauncher)
         compare(entryFor("calendar").target, "app:bolide-calendar.desktop")
-        compare(entryFor("weather").target, "app:asteroid-weather.desktop")
+        compare(entryFor("weather").target, "detail")
+        compare(entryFor("weather").detail, "weather-detail")
+        compare(entryFor("weather").appId, "app:asteroid-weather.desktop")
         compare(GlanceCatalog.launcherItem(launcher, entryFor("calendar").target)
                 .title, "Calendar")
-        compare(GlanceCatalog.launcherItem(launcher, entryFor("weather").target)
+        compare(GlanceCatalog.launcherItem(launcher, entryFor("weather").appId)
                 .title, "Weather")
         compare(GlanceCatalog.launcherItem(
             launcher, GlanceCatalog.calendarAppId).filePath,
@@ -242,21 +266,49 @@ TestCase {
         compare(card.items.length, 0)
     }
 
-    function test_notifications_show_the_top_three_sources_with_capped_counts() {
+    function test_notifications_count_only_todays() {
+        var now = new Date(2026, 5, 1, 10, 0, 0).getTime()
+        var midnight = new Date(2026, 5, 1, 0, 0, 0).getTime()
         var card = model("notifications", null, {
             state: "ready",
-            counts: [
-                { app: "Mail", icon: "ios-mail", count: 4 },
-                { app: "Chat", icon: "ios-chatbubbles", count: 250 },
-                { app: "Calls", icon: "ios-call", count: 2 },
-                { app: "Other", icon: "ios-apps", count: 1 }
-            ]
-        })
+            times: [now - 60000, midnight, midnight - 1, now - 86400000, null]
+        }, { now: now })
         compare(card.layout, "counts")
-        compare(card.items.length, 3)
-        compare(card.items[0].text, "99+")
-        compare(card.items[1].text, "4")
-        compare(card.items[2].text, "2")
+        compare(card.noData, false)
+        compare(card.items.length, 0)
+        // 1 min ago and exactly midnight count; yesterday does not; a
+        // notification without a time counts.
+        compare(card.textLeft, "3 today")
+        compare(GlanceData.notificationsToday([midnight - 1], now), 0)
+        compare(GlanceData.notificationsToday([midnight], now), 1)
+    }
+
+    function test_notifications_cap_and_empty_state() {
+        var now = new Date(2026, 5, 1, 10, 0, 0).getTime()
+        var many = []
+        for (var i = 0; i < 250; i++)
+            many.push(now - 1000)
+        compare(model("notifications", null,
+                      { state: "ready", times: many },
+                      { now: now }).textLeft, "99+ today")
+
+        var none = model("notifications", null,
+                         { state: "ready", times: [now - 90000000] },
+                         { now: now })
+        compare(none.noData, true)
+        compare(none.textLeft, "No notifications today")
+        compare(model("notifications", null, { state: "ready", times: [] },
+                      { now: now }).textLeft, "No notifications today")
+        // The next day's list drops yesterday's notifications.
+        compare(model("notifications", null,
+                      { state: "ready", times: [now - 1000] },
+                      { now: now + 86400000 }).noData, true)
+    }
+
+    function test_notifications_tap_opens_the_notification_panel_not_an_app() {
+        var entry = entryFor("notifications")
+        compare(entry.target, "notifications")
+        compare(entry.detail, undefined)
     }
 
     function test_calendar_timeline_marks_now_and_names_the_next_event() {
@@ -288,6 +340,225 @@ TestCase {
         verify(card.textLeft.indexOf("2:30") >= 0)
     }
 
+    // ---- VO2 Max row: prediction on the left, value on the right ----
+
+    function vo2Record(extra) {
+        var r = { value: "52", unit: "ml/kg/min", metric: 52, available: true,
+                  hasBaseline: true, predictionText: "5k 21:22" }
+        for (var k in extra)
+            r[k] = extra[k]
+        return r
+    }
+
+    function test_vo2_row_shows_the_prediction_and_the_value() {
+        var card = model("vo2max", vo2Record({}))
+        compare(card.layout, "scale")
+        compare(card.noData, false)
+        compare(card.title, "VO2 Max \u00b7 Excellent")
+        compare(card.textLeft, "5k 21:22")
+        compare(card.textRight, "52")
+        compare(card.bar.segments.length, 6)
+        verify(card.bar.marker > 0 && card.bar.marker < 1)
+    }
+
+    function test_vo2_personal_bands_replace_the_default_ranges() {
+        // The same reading sits in a lower band when the ranges move up.
+        var bands = []
+        var base = GlanceCatalog.vo2maxBands
+        for (var i = 0; i < base.length; i++)
+            bands.push({ lo: base[i].lo + 10, hi: base[i].hi + 10,
+                         label: "Band " + i })
+        var card = model("vo2max", vo2Record({ bands: bands }))
+        compare(card.title, "VO2 Max \u00b7 Band 2")
+        // Wrong count or a reversed range: the catalogue's bands are kept.
+        compare(model("vo2max", vo2Record({ bands: bands.slice(1) })).title,
+                "VO2 Max \u00b7 Excellent")
+        bands[2] = { lo: 40, hi: 30, label: "Bad" }
+        compare(model("vo2max", vo2Record({ bands: bands })).title,
+                "VO2 Max \u00b7 Excellent")
+    }
+
+    function test_vo2_without_a_prediction_falls_back_to_the_grade() {
+        var card = model("vo2max", vo2Record({ predictionText: "" }))
+        compare(card.textLeft, "Excellent")
+        compare(card.textRight, "52")
+    }
+
+    function test_vo2_without_workouts_is_a_no_data_card() {
+        var none = model("vo2max", null)
+        compare(none.noData, true)
+        compare(none.title, "VO2 Max")
+        var unknown = model("vo2max", { value: "--", metric: -1,
+                                        available: false, hasBaseline: false })
+        compare(unknown.noData, true)
+        compare(unknown.textLeft, "No workouts yet")
+        compare(unknown.textRight, "")
+        compare(unknown.title, "VO2 Max")
+    }
+
+    function test_vo2_opens_its_detail_page() {
+        var e = entryFor("vo2max")
+        compare(e.target, "detail")
+        compare(e.detail, "vo2-detail")
+    }
+
+    // ---- alarm ----
+
+    function alarmPatch(times, offset, use12h) {
+        var base = new Date(2026, 2, 11, 0, 0, 0, 0)
+        return {
+            state: "ready", use12h: !!use12h, nextDayOffset: offset || 0,
+            alarms: times.map(function(t) {
+                return { nextMs: new Date(2026, 2, 11 + (t[2] || 0),
+                                          t[0], t[1], 0, 0).getTime() }
+            })
+        }
+    }
+
+    // The old plain Alarm app entry keeps its id, so a stored list that has
+    // it still shows the glance, which launches the same app.
+    function test_alarm_keeps_the_app_id_and_launches_the_alarm_app() {
+        var e = entryFor("app:asteroid-alarmclock.desktop")
+        compare(e.layout, "alarm")
+        compare(e.source, "alarm")
+        compare(e.target, "app:asteroid-alarmclock.desktop")
+        compare(e.title, "Alarm")
+        verify(GlanceCatalog.ids.indexOf("app:asteroid-alarmclock.desktop") >= 0)
+        var stored = ["steps", "app:asteroid-alarmclock.desktop", "calendar"]
+        compare(JSON.stringify(GlanceCatalog.normalizedList(stored, apps)),
+                JSON.stringify(stored))
+        // It is offered once: not again as a plain app of the launcher.
+        var found = GlanceCatalog.installedApps(launcherOf(shippedLauncher))
+        compare(found.filter(function(app) {
+            return app.id === "app:asteroid-alarmclock.desktop"
+        }).length, 0)
+        var available = GlanceCatalog.availableIds(["steps"], found)
+        compare(available.filter(function(id) {
+            return id === "app:asteroid-alarmclock.desktop"
+        }).length, 1)
+    }
+
+    function test_alarm_shows_the_times_that_are_set_soonest_first() {
+        var card = model("app:asteroid-alarmclock.desktop", null,
+                         alarmPatch([[11, 15], [22, 0]]))
+        compare(card.layout, "alarm")
+        compare(card.noData, false)
+        compare(card.textLeft, "11:15  22:00")
+        compare(card.textRight, "Today")
+        compare(card.bar, null)
+    }
+
+    function test_alarm_names_the_day_of_the_soonest_alarm() {
+        compare(model("app:asteroid-alarmclock.desktop", null,
+                      alarmPatch([[6, 30, 1]], 1)).textRight, "Tomorrow")
+        // Friday 2026-03-13.
+        compare(model("app:asteroid-alarmclock.desktop", null,
+                      alarmPatch([[6, 30, 2]], 2)).textRight, "Fri")
+    }
+
+    function test_alarm_lists_three_times_and_counts_the_rest() {
+        var card = model("app:asteroid-alarmclock.desktop", null,
+                         alarmPatch([[6, 0], [7, 0], [8, 0], [9, 0], [10, 0]]))
+        compare(card.textLeft, "06:00  07:00  08:00  +2")
+    }
+
+    function test_alarm_in_the_12_hour_clock_lists_two_to_stay_on_one_line() {
+        var card = model("app:asteroid-alarmclock.desktop", null,
+                         alarmPatch([[6, 5], [13, 30], [21, 0]], 0, true))
+        compare(card.textLeft, "06:05 AM  01:30 PM  +1")
+    }
+
+    function test_alarm_without_a_set_alarm_says_so() {
+        var none = model("app:asteroid-alarmclock.desktop", null,
+                         { state: "ready", alarms: [] })
+        compare(none.noData, true)
+        compare(none.textLeft, "No alarms")
+        compare(none.textRight, "")
+        var pending = model("app:asteroid-alarmclock.desktop", null, null)
+        compare(pending.noData, true)
+        compare(pending.textLeft, "No data")
+        var failed = model("app:asteroid-alarmclock.desktop", null,
+                           { state: "failed" })
+        compare(failed.layout, "name-only")
+    }
+
+    function test_heart_rate_shows_the_last_reading_with_its_history() {
+        var line = [0, 58, 62, 71, 96, 0, 64, 61]
+        var m = model("heart-rate", { value: "62", unit: "bpm",
+                                      available: true, sparkline: line,
+                                      sparkMin: 50, sparkMax: 130 })
+        compare(m.layout, "spark")
+        compare(m.noData, false)
+        compare(m.textLeft, "62 bpm")
+        compare(m.textRight, "")
+        compare(m.bar, null)
+        compare(m.spark.values.length, 8)
+        compare(m.spark.values[0], 0)
+        compare(m.spark.values[4], 96)
+        compare(m.spark.min, 50)
+        compare(m.spark.max, 130)
+        // The caller's range never clips a reading outside it.
+        var wide = model("heart-rate", { value: "62", unit: "bpm",
+                                         sparkline: [40, 190],
+                                         sparkMin: 50, sparkMax: 130 })
+        compare(wide.spark.min, 40)
+        compare(wide.spark.max, 190)
+        // Without a range the slots' own extremes are used.
+        var own = model("heart-rate", { value: "62", unit: "bpm",
+                                        sparkline: [60, 0, 90] })
+        compare(own.spark.min, 60)
+        compare(own.spark.max, 90)
+    }
+
+    function test_heart_rate_without_history_or_data_draws_no_graph() {
+        var plain = model("heart-rate", { value: "62", unit: "bpm" })
+        compare(plain.textLeft, "62 bpm")
+        compare(plain.spark, null)
+        var gaps = model("heart-rate", { value: "62", unit: "bpm",
+                                         sparkline: [0, 0, 0] })
+        compare(gaps.spark, null)
+        var none = model("heart-rate", null)
+        compare(none.noData, true)
+        compare(none.textLeft, "No data")
+        compare(none.spark, null)
+        var gone = model("heart-rate", { value: "--", available: false,
+                                         sparkline: [60, 70] })
+        compare(gone.noData, true)
+        compare(gone.spark, null)
+        var longLine = []
+        for (var i = 0; i < 200; i++)
+            longLine.push(60 + i % 5)
+        compare(model("heart-rate", { value: "62", sparkline: longLine })
+                    .spark.values.length, GlanceData.maxSparkSlots)
+    }
+
+    function test_sleep_shows_the_time_asleep_first_then_the_score() {
+        var bars = [{ stage: "deep", width: 60 }, { stage: "light", width: 200 },
+                    { stage: "rem", width: 90 }, { stage: "awake", width: 20 }]
+        var m = model("sleep", { available: true, score: 90,
+                                 durationMinutes: 404, barSegments: bars })
+        compare(m.noData, false)
+        compare(m.textLeft, "6h 44m")
+        compare(m.textRight, "90")
+        compare(m.bar.segments.length, 4)
+        compare(m.bar.segments[0].color, "stage:deep")
+        // No score yet: the time stays, the right side stays empty.
+        var plain = model("sleep", { available: true, durationMinutes: 45 })
+        compare(plain.textLeft, "45m")
+        compare(plain.textRight, "")
+        var none = model("sleep", null)
+        compare(none.noData, true)
+        compare(none.textLeft, "No data")
+        compare(model("sleep", { available: false, score: 80,
+                                 durationMinutes: 400 }).noData, true)
+    }
+
+    function test_sleep_opens_its_detail_page() {
+        var entry = entryFor("sleep")
+        compare(entry.target, "detail")
+        compare(entry.detail, "sleep-detail")
+    }
+
     function test_every_layout_builds_with_and_without_data() {
         var seen = {}
         for (var i = 0; i < GlanceCatalog.ids.length; i++) {
@@ -302,6 +573,6 @@ TestCase {
         }
         verify(seen["progress"] && seen["scale"] && seen["status"]
                && seen["counts"] && seen["timeline"] && seen["value-pair"]
-               && seen["sleep-stages"])
+               && seen["sleep-stages"] && seen["spark"])
     }
 }

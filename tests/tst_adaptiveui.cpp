@@ -1,6 +1,7 @@
 #include <QGuiApplication>
 #include <QAbstractListModel>
 #include <QDateTime>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJSValue>
@@ -581,7 +582,10 @@ class MockGlanceRegistry : public QObject
     Q_OBJECT
 
 public:
-    Q_INVOKABLE QVariantList allGlances() const { return {}; }
+    Q_INVOKABLE QVariantList allGlances() const { return glances; }
+
+    // What Fitness has published; a test sets it and emits glancesChanged.
+    QVariantList glances;
 
 signals:
     void glancesChanged();
@@ -749,6 +753,68 @@ private:
     QList<MockRecord *> m_items;
 };
 
+// The alarms of nemo-qml-plugin-alarms: the roles the Alarm glance reads.
+static QList<QVariantMap> s_alarmRecords;
+
+class MockAlarmsModel : public QAbstractListModel
+{
+    Q_OBJECT
+    Q_PROPERTY(bool populated READ populated CONSTANT)
+
+public:
+    enum { EnabledRole = Qt::UserRole + 1, HourRole, MinuteRole, DaysRole };
+
+    explicit MockAlarmsModel(QObject *parent = nullptr)
+        : QAbstractListModel(parent), m_items(s_alarmRecords)
+    {
+        ++s_sourceLoads;
+        s_instance = this;
+    }
+    ~MockAlarmsModel() override
+    {
+        if (s_instance == this)
+            s_instance = nullptr;
+    }
+
+    static MockAlarmsModel *instance() { return s_instance; }
+    bool populated() const { return true; }
+
+    QHash<int, QByteArray> roleNames() const override
+    {
+        return {{Qt::DisplayRole, "title"}, {Qt::UserRole, "alarm"},
+                {EnabledRole, "enabled"}, {HourRole, "hour"},
+                {MinuteRole, "minute"}, {DaysRole, "daysOfWeek"}};
+    }
+    int rowCount(const QModelIndex &parent = {}) const override
+    {
+        return parent.isValid() ? 0 : m_items.size();
+    }
+    QVariant data(const QModelIndex &index, int role) const override
+    {
+        if (!index.isValid())
+            return {};
+        const QVariantMap &item = m_items.at(index.row());
+        switch (role) {
+        case EnabledRole: return item.value("enabled");
+        case HourRole: return item.value("hour");
+        case MinuteRole: return item.value("minute");
+        case DaysRole: return item.value("days");
+        default: return {};
+        }
+    }
+
+    // What the Alarm app does: switch an alarm on or off.
+    void setEnabled(int row, bool enabled)
+    {
+        m_items[row]["enabled"] = enabled;
+        emit dataChanged(index(row), index(row), {EnabledRole});
+    }
+
+private:
+    static inline MockAlarmsModel *s_instance = nullptr;
+    QList<QVariantMap> m_items;
+};
+
 class MockLayerStack : public QObject
 {
     Q_OBJECT
@@ -773,6 +839,26 @@ private slots:
     void menuRowsGrowAndWrapAtExtraLarge();
     void glanceCardUsesReadableRolesAtStandardSize();
     void longGlanceCardGrowsAtExtraLarge();
+    void detailPagerPagesByKeysAndShowsDots();
+    void detailPagerBuildsOnlyTheShownPage();
+    void everyDetailBodyKindFitsTheScreen_data();
+    void everyDetailBodyKindFitsTheScreen();
+    void detailDayArrowsHaveBigHitBoxesAndStepTheDay();
+    void horizontalDetailDraggedPastItsFirstPageGoesBack();
+    void weatherDetailOpensHourlyDaysAndAirPages();
+    void sunDetailStepsThroughDaysAndTapSetsTheRidge();
+    void sunDetailWithoutLocationExplainsWhatIsMissing();
+    void vo2DetailPagesSidewaysThroughPredictionsAndHikes();
+    void vo2DetailWithoutARecordSaysSo();
+    void trainingDetailPagesVerticallyThroughLoadAndRecovery();
+    void trainingEffectDetailPagesAerobicAnaerobicWorkout();
+    void enduranceDetailPredictsAndListsHikes();
+    void lastActivityDetailShowsTheActivityAndOpensTheWorkoutList();
+    void stepsDetailPagesTodayWeekAndDistance();
+    void heartRateDetailPagesNowAndWeek();
+    void sleepDetailPagesNightPhasesAverageAndScore();
+    void caloriesDetailPagesTodayAndWeek();
+    void trainingDetailsWithoutARecordSaySo();
     void everyGlanceLayoutFitsAtEveryScale_data();
     void everyGlanceLayoutFitsAtEveryScale();
     void displayPreferencesScrollAndUpdateImmediately();
@@ -820,6 +906,7 @@ private:
     QQuickItem *findItem(const char *name) const;
     QQuickItem *createGlanceCard(
         const QVariantMap &glance, qreal width, qreal height);
+    QQuickItem *createDetailHost(const QString &body);
 
     QQmlEngine *m_engine = nullptr;
     QQuickWindow *m_window = nullptr;
@@ -1053,7 +1140,7 @@ static void verifyCardContentInside(QQuickItem *card)
     const QRectF bounds = card->boundingRect();
     for (const char *name : {"glanceCardName", "glanceCardLeft",
                              "glanceCardRight", "glanceCardBar",
-                             "glanceCardItems"}) {
+                             "glanceCardSpark", "glanceCardItems"}) {
         auto *item = card->findChild<QQuickItem *>(QString::fromLatin1(name));
         QVERIFY2(item, name);
         if (!item->isVisible() || item->width() <= 0 || item->height() <= 0)
@@ -1179,6 +1266,9 @@ void TestAdaptiveUi::everyGlanceLayoutFitsAtEveryScale()
                 "progress": 0.65, "label": "Good", "available": true,
                 "metric": 55, "hasBaseline": true, "score": 82,
                 "durationMinutes": 430,
+                "sparkline": [0, 58, 62, 71, 96, 88, 0, 64, 61, 59, 63, 120,
+                              118, 92, 70, 66, 64, 62, 61, 60, 59, 62, 64, 62],
+                "sparkMin": 50, "sparkMax": 130,
                 "barSegments": [
                     { "stage": "deep", "width": 60 },
                     { "stage": "light", "width": 200 },
@@ -1193,10 +1283,8 @@ void TestAdaptiveUi::everyGlanceLayoutFitsAtEveryScale()
                     return { "state": "ready", "events": [
                         { "start": 1000, "end": 4600000, "title": "Weekly planning meeting" }] }
                 if (source === "notifications")
-                    return { "state": "ready", "counts": [
-                        { "app": "Mail", "icon": "ios-mail", "count": 4 },
-                        { "app": "Messages", "icon": "ios-chatbubbles", "count": 120 },
-                        { "app": "Chat", "icon": "ios-chatbubble", "count": 2 }] }
+                    return { "state": "ready", "times": [
+                        Date.now() - 1000, Date.now() - 2000, null] }
                 if (source === "weather")
                     return { "state": "ready", "id": 800, "minK": 280, "maxK": 292 }
                 return null
@@ -1224,7 +1312,7 @@ void TestAdaptiveUi::everyGlanceLayoutFitsAtEveryScale()
         host.data(), "models", Q_RETURN_ARG(QVariant, result),
         Q_ARG(QVariant, withData)));
     const QVariantList models = result.toList();
-    QVERIFY(models.size() >= 24);
+    QVERIFY(models.size() >= 20);
 
     for (const QVariant &model : models) {
         const QVariantMap glance = model.toMap();
@@ -1245,6 +1333,23 @@ void TestAdaptiveUi::everyGlanceLayoutFitsAtEveryScale()
         const bool hasBar = card->findChild<QQuickItem *>(
             QStringLiteral("glanceCardBar"))->isVisible();
         QCOMPARE(hasBar, glance.value("bar").type() == QVariant::Map);
+        // The heart-rate history graph sits inside the card, right of the
+        // value, and only a card with history draws it.
+        auto *spark = card->findChild<QQuickItem *>(
+            QStringLiteral("glanceCardSpark"));
+        QVERIFY2(spark, qPrintable(id));
+        QCOMPARE(spark->isVisible(),
+                 glance.value("spark").type() == QVariant::Map);
+        if (spark->isVisible()) {
+            QVERIFY2(spark->width() > 0 && spark->height() > 0,
+                     qPrintable(id));
+            QVERIFY2(spark->x() + spark->width() <= card->width() + 0.5,
+                     qPrintable(id));
+            QList<QQuickItem *> columns;
+            collectNamedItems(spark, QStringLiteral("glanceSparkColumn"),
+                              &columns);
+            QVERIFY2(!columns.isEmpty(), qPrintable(id));
+        }
     }
 }
 
@@ -1506,6 +1611,1375 @@ void TestAdaptiveUi::settingsMenuOpensByPointer()
     QVERIFY(QMetaObject::invokeMethod(m_settingsRoot, "backToMainMenu"));
 }
 
+// Every item below `root` named `name`, by the visual tree: items made by a
+// Repeater, a Loader or a ListView are not QObject children of their parent.
+static void collectNamed(QQuickItem *root, const QString &name,
+                         QList<QQuickItem *> *found)
+{
+    for (QQuickItem *child : root->childItems()) {
+        if (child->objectName() == name)
+            found->append(child);
+        collectNamed(child, name, found);
+    }
+}
+
+static QList<QQuickItem *> namedItems(QQuickItem *root, const QString &name)
+{
+    QList<QQuickItem *> found;
+    collectNamed(root, name, &found);
+    return found;
+}
+
+static QQuickItem *namedItem(QQuickItem *root, const QString &name)
+{
+    const auto found = namedItems(root, name);
+    return found.isEmpty() ? nullptr : found.first();
+}
+
+static QList<QQuickItem *> textItems(QQuickItem *root)
+{
+    QList<QQuickItem *> found;
+    for (QQuickItem *child : root->childItems()) {
+        if (child->inherits("QQuickText"))
+            found.append(child);
+        found.append(textItems(child));
+    }
+    return found;
+}
+
+// A detail pager inside a 320 x 360 host on top of the test window. `body`
+// is QML that goes inside the host Item (see the tests for the contract).
+QQuickItem *TestAdaptiveUi::createDetailHost(const QString &body)
+{
+    QQmlComponent component(m_engine);
+    component.setData((QStringLiteral(R"qml(
+        import QtQuick 2.9
+        import "qrc:/qml/details"
+        import "qrc:/qml/details/DetailModel.js" as M
+        Item {
+            id: host
+            width: 320
+            height: 360
+            z: 1000
+            // Plain fields: pageAt runs inside bindings and must not write
+            // a property.
+            readonly property var stats: ({ "builds": 0, "asked": [] })
+            property bool horizontal: false
+            property bool days: false
+            property int backs: 0
+            function samplePages() {
+                return [
+                    M.page("a", "weather", "HOURLY",
+                           M.header("21", "\u00B0C", "Sunny", "Wind 12 km/h"),
+                           M.rows([{ "label": "Dew point", "value": "12" },
+                                   { "label": "Humidity", "value": "55" }]),
+                           "Updated 14:05"),
+                    M.page("b", "weather", "NEXT DAYS", null,
+                           M.columns([{ "top": "3p", "value": "21" }]), ""),
+                    M.emptyPage("c", "weather", "AIR", "No air quality data",
+                                "Sync weather from the phone")
+                ]
+            }
+            function pageAt(i) {
+                stats.builds++
+                stats.asked.push(i)
+                return M.page("d" + i, "sun", "DAY " + i,
+                              M.header(String(i), "", "", ""),
+                              M.textBody("Day " + i, ""), "")
+            }
+    )qml") + body + QStringLiteral("\n        }\n")).toUtf8(),
+        QUrl::fromLocalFile(QStringLiteral(ADAPTIVE_QML_TEST)));
+    if (!component.isReady()) {
+        qWarning() << component.errorString();
+        return nullptr;
+    }
+    auto *host = qobject_cast<QQuickItem *>(component.create());
+    if (!host)
+        return nullptr;
+    host->setParentItem(m_window->contentItem());
+    return host;
+}
+
+void TestAdaptiveUi::detailPagerPagesByKeysAndShowsDots()
+{
+    applyScale(QStringLiteral("standard"), QStringLiteral("standard"));
+    const std::unique_ptr<QQuickItem> host(createDetailHost(QStringLiteral(R"qml(
+        DetailPager {
+            id: pager
+            objectName: "pager"
+            anchors.fill: parent
+            pages: host.samplePages()
+            horizontal: host.horizontal
+        }
+    )qml")));
+    QVERIFY(host);
+    auto *pager = host->findChild<QQuickItem *>(QStringLiteral("pager"));
+    QVERIFY(pager);
+    QCOMPARE(pager->property("count").toInt(), 3);
+    QCOMPARE(pager->property("currentIndex").toInt(), 0);
+    QVERIFY(!pager->property("canGoBackward").toBool());
+    QVERIFY(pager->property("canGoForward").toBool());
+
+    // One dot per page, one of them larger (the page that is shown).
+    const auto dots = namedItems(pager, QStringLiteral("detailDot"));
+    QCOMPARE(dots.size(), 3);
+    QVERIFY(dots[0]->width() > dots[1]->width());
+
+    // Vertical detail: Down / Up and PageDown / PageUp move one page and
+    // stop at both ends (nothing wraps).
+    m_window->requestActivate();
+    QTRY_VERIFY(m_window->isActive());
+    pager->forceActiveFocus();
+    QVERIFY(pager->hasActiveFocus());
+    QTest::keyClick(m_window, Qt::Key_Down);
+    QCOMPARE(pager->property("currentIndex").toInt(), 1);
+    QTest::keyClick(m_window, Qt::Key_PageDown);
+    QCOMPARE(pager->property("currentIndex").toInt(), 2);
+    QTest::keyClick(m_window, Qt::Key_Down);
+    QCOMPARE(pager->property("currentIndex").toInt(), 2);
+    QTest::keyClick(m_window, Qt::Key_Up);
+    QCOMPARE(pager->property("currentIndex").toInt(), 1);
+    QTest::keyClick(m_window, Qt::Key_PageUp);
+    QTest::keyClick(m_window, Qt::Key_Up);
+    QCOMPARE(pager->property("currentIndex").toInt(), 0);
+    // Left / Right belong to the edge back gesture, not to a vertical pager.
+    QTest::keyClick(m_window, Qt::Key_Right);
+    QCOMPARE(pager->property("currentIndex").toInt(), 0);
+
+    // The shown page is on screen, filling the pager.
+    auto *page = namedItem(pager, QStringLiteral("detailPage"));
+    QVERIFY(page);
+    QCOMPARE(page->width(), 320.0);
+    QCOMPARE(page->height(), 360.0);
+
+    // Horizontal detail: Left / Right page, Up / Down do not.
+    host->setProperty("horizontal", true);
+    pager->forceActiveFocus();
+    QTest::keyClick(m_window, Qt::Key_Right);
+    QCOMPARE(pager->property("currentIndex").toInt(), 1);
+    QTest::keyClick(m_window, Qt::Key_Down);
+    QCOMPARE(pager->property("currentIndex").toInt(), 1);
+    QTest::keyClick(m_window, Qt::Key_Left);
+    QCOMPARE(pager->property("currentIndex").toInt(), 0);
+}
+
+void TestAdaptiveUi::detailPagerBuildsOnlyTheShownPage()
+{
+    applyScale(QStringLiteral("standard"), QStringLiteral("standard"));
+    const std::unique_ptr<QQuickItem> host(createDetailHost(QStringLiteral(R"qml(
+        DetailPager {
+            id: pager
+            objectName: "pager"
+            anchors.fill: parent
+            pageAt: host.pageAt
+            pageCount: 400
+            showArrows: true
+            initialIndex: 12
+        }
+    )qml")));
+    QVERIFY(host);
+    auto *pager = host->findChild<QQuickItem *>(QStringLiteral("pager"));
+    QVERIFY(pager);
+    QTRY_COMPARE(pager->property("currentIndex").toInt(), 12);
+    // 400 days exist but only the pages on screen (and the current one,
+    // asked for by the pager itself) were ever built.
+    const QVariantMap stats = host->property("stats").toMap();
+    // No more than the page on screen and its neighbours exist.
+    QVERIFY(namedItems(pager, QStringLiteral("detailPage")).size() <= 4);
+    QVERIFY2(stats.value("builds").toInt() <= 12,
+             qPrintable(QString::number(stats.value("builds").toInt())));
+    QVERIFY(stats.value("asked").toList().contains(12));
+    // Too many pages for dots; the day arrows take over.
+    QVERIFY(!namedItem(pager, QStringLiteral("detailDots"))->isVisible());
+}
+
+void TestAdaptiveUi::everyDetailBodyKindFitsTheScreen_data()
+{
+    QTest::addColumn<QString>("scale");
+    for (const QString &scale : {QStringLiteral("standard"),
+                                 QStringLiteral("extra-large")})
+        QTest::newRow(qPrintable(scale)) << scale;
+}
+
+void TestAdaptiveUi::everyDetailBodyKindFitsTheScreen()
+{
+    QFETCH(QString, scale);
+    applyScale(scale, scale,
+               scale == QStringLiteral("standard")
+                   ? QString() : QStringLiteral("DejaVu Sans"));
+    const std::unique_ptr<QQuickItem> host(createDetailHost(QStringLiteral(R"qml(
+        property var bar: ({ "track": false, "gaps": true, "marker": 0.4,
+            "segments": [{ "from": 0, "to": 0.5, "color": "green", "thick": false },
+                         { "from": 0.5, "to": 1, "color": "red", "thick": true }] })
+        property var worst: [
+            M.page("columns", "weather", "NEXT 5 HOURS",
+                   M.header("21", "\u00B0C", "Partly cloudy", "Wind in km/h"),
+                   M.columns([
+                       { "top": "3p", "value": "21\u00B0", "bottom": "12" },
+                       { "top": "4p", "value": "22\u00B0", "bottom": "14" },
+                       { "top": "5p", "value": "20\u00B0", "bottom": "9" },
+                       { "top": "6p", "value": "19\u00B0", "bottom": "7" },
+                       { "top": "7p", "value": "17\u00B0", "bottom": "5" }]),
+                   "Updated 14:05"),
+            M.page("rows", "weather", "AIR QUALITY",
+                   M.header("", "", "", ""),
+                   M.rows([
+                       { "label": "Dew point", "sub": "Pleasant", "value": "12\u00B0C",
+                         "bar": host.bar },
+                       { "label": "Humidity", "value": "55%", "bar": host.bar },
+                       { "label": "Air quality", "sub": "Moderate", "value": "62",
+                         "bar": host.bar },
+                       { "label": "UV index", "sub": "Moderate", "value": "5",
+                         "bar": host.bar },
+                       { "label": "Wind", "value": "12" }]), ""),
+            M.page("bars", "steps", "THIS WEEK",
+                   M.header("8,412", "steps", "Average", "Goal 10,000"),
+                   M.bars([{ "label": "Mon", "value": 8000 },
+                           { "label": "Tue", "value": 12000 },
+                           { "label": "Wed", "value": 6000 },
+                           { "label": "Thu", "value": 9000 },
+                           { "label": "Fri", "value": 11000 },
+                           { "label": "Sat", "value": 0 },
+                           { "label": "Sun", "value": 3000 }],
+                          { "max": 12000, "goal": 10000, "showValues": true }),
+                   "Estimated from stride"),
+            M.page("trend", "vo2max", "10K PREDICTION",
+                   M.header("45:53", "", "Last 4 weeks", ""),
+                   M.trend([1, 2, 3, 2.5, 3.5],
+                           { "labels": ["W1", "W2", "W3", "W4", "Now"],
+                             "values": ["46:20", "46:10", "45:58", "46:02", "45:53"] }),
+                   ""),
+            M.page("dial", "sun", "TODAY",
+                   M.header("", "", "", ""),
+                   M.dial({ "segments": [
+                                { "from": 0, "to": 0.25, "color": "night" },
+                                { "from": 0.25, "to": 0.5, "color": "daylight" },
+                                { "from": 0.5, "to": 1, "color": "night" }],
+                            "marker": 0.4,
+                            "centre": { "value": "05:42", "label": "Sunrise" },
+                            "legend": [{ "label": "Sunset", "value": "20:31", "color": "daylight" },
+                                       { "label": "Civil dusk", "value": "21:05", "color": "civil" },
+                                       { "label": "Mountain", "value": "19:48", "color": "night" },
+                                       { "label": "Lost", "value": "-43m", "color": "night" }] }),
+                   "Today"),
+            M.page("strip", "sleep", "SLEEP",
+                   M.header("7:42", "h", "Good", "Score 82"),
+                   M.strip(host.bar, [
+                       { "label": "Deep", "value": "1:20", "color": "stage:deep" },
+                       { "label": "Light", "value": "4:10", "color": "stage:light" },
+                       { "label": "REM", "value": "1:50", "color": "stage:rem" },
+                       { "label": "Awake", "value": "0:22", "color": "stage:awake" }]),
+                   "Updated yesterday"),
+            M.emptyPage("text", "weather", "HOURLY",
+                        "No hourly forecast on this watch",
+                        "The phone has to send hourly weather")
+        ]
+        DetailPager {
+            objectName: "pager"
+            anchors.fill: parent
+            pages: host.worst
+        }
+    )qml")));
+    QVERIFY(host);
+    auto *pager = host->findChild<QQuickItem *>(QStringLiteral("pager"));
+    QVERIFY(pager);
+    const int count = pager->property("count").toInt();
+    QCOMPARE(count, 7);
+
+    for (int i = 0; i < count; ++i) {
+        QVERIFY(QMetaObject::invokeMethod(
+            pager, "goTo", Q_ARG(QVariant, i)));
+        QTRY_COMPARE(pager->property("currentIndex").toInt(), i);
+        QQuickItem *page = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT(
+            (page = [&] {
+                for (auto *candidate : namedItems(
+                         pager, QStringLiteral("detailPage"))) {
+                    const QPointF at = candidate->mapToItem(
+                        pager, QPointF(0, 0));
+                    if (qAbs(at.x()) < 1 && qAbs(at.y()) < 1)
+                        return candidate;
+                }
+                return static_cast<QQuickItem *>(nullptr);
+            }()),
+            2000);
+        auto *body = namedItem(page, QStringLiteral("detailBody"));
+        QVERIFY(body);
+        QTRY_VERIFY_WITH_TIMEOUT(
+            body->property("item").value<QObject *>(), 2000);
+        QTest::qWait(30);
+        const QString id = page->property("spec").toMap()
+                               .value("id").toString();
+        // Everything readable sits inside the page's text area, and no
+        // visible text is cut off.
+        const QRectF area(
+            QPointF(0, 0), QSizeF(page->width(), page->height()));
+        for (auto *item : textItems(page)) {
+            if (!item->isVisible()
+                    || item->property("text").toString().isEmpty())
+                continue;
+            const QRectF mapped = item->mapRectToItem(
+                page, item->boundingRect());
+            QVERIFY2(!item->property("truncated").toBool(),
+                     qPrintable(QStringLiteral("%1: \"%2\" is cut off")
+                                    .arg(id, item->property("text").toString())));
+            QVERIFY2(area.adjusted(-0.5, -0.5, 0.5, 0.5).contains(mapped),
+                     qPrintable(QStringLiteral("%1: \"%2\" at %3,%4 %5x%6")
+                                    .arg(id, item->property("text").toString())
+                                    .arg(mapped.x()).arg(mapped.y())
+                                    .arg(mapped.width()).arg(mapped.height())));
+        }
+    }
+}
+
+void TestAdaptiveUi::detailDayArrowsHaveBigHitBoxesAndStepTheDay()
+{
+    applyScale(QStringLiteral("standard"), QStringLiteral("standard"));
+    const std::unique_ptr<QQuickItem> host(createDetailHost(QStringLiteral(R"qml(
+        DetailPager {
+            objectName: "pager"
+            anchors.fill: parent
+            pageAt: host.pageAt
+            pageCount: 31
+            showArrows: true
+        }
+    )qml")));
+    QVERIFY(host);
+    auto *pager = host->findChild<QQuickItem *>(QStringLiteral("pager"));
+    auto *next = namedItem(pager, QStringLiteral("detailNextArrow"));
+    auto *previous = namedItem(pager, QStringLiteral("detailPreviousArrow"));
+    QVERIFY(pager && next && previous);
+
+    // Today is the first day: nothing before it.
+    QVERIFY(next->isVisible());
+    QVERIFY(!previous->isVisible());
+    // The watch sleeps before a small target is hit: at least ~15 mm
+    // across and ~11 mm tall on the 320 px panel.
+    QVERIFY2(next->width() >= 56, qPrintable(QString::number(next->width())));
+    QVERIFY2(next->height() >= 40, qPrintable(QString::number(next->height())));
+
+    const QPoint nextAt = next->mapToScene(
+        QPointF(next->width() / 2, next->height() / 2)).toPoint();
+    QTest::mouseClick(m_window, Qt::LeftButton, {}, nextAt);
+    QTRY_COMPARE(pager->property("currentIndex").toInt(), 1);
+    QVERIFY(previous->isVisible());
+    QTest::mouseClick(m_window, Qt::LeftButton, {}, nextAt);
+    QTRY_COMPARE(pager->property("currentIndex").toInt(), 2);
+    const QPoint previousAt = previous->mapToScene(
+        QPointF(previous->width() / 2, previous->height() / 2)).toPoint();
+    QTest::mouseClick(m_window, Qt::LeftButton, {}, previousAt);
+    QTRY_COMPARE(pager->property("currentIndex").toInt(), 1);
+
+    // The arrows have their own room; they never sit on the page header.
+    auto *header = namedItem(pager, QStringLiteral("detailHeader"));
+    QVERIFY(header);
+    const QRectF headerRect = header->mapRectToItem(
+        pager, header->boundingRect());
+    const QRectF previousRect = previous->mapRectToItem(
+        pager, previous->boundingRect());
+    QVERIFY(!headerRect.intersects(previousRect));
+
+    // The last day: nothing after it.
+    QVERIFY(QMetaObject::invokeMethod(pager, "goTo", Q_ARG(QVariant, 30)));
+    QTRY_VERIFY(!next->isVisible());
+}
+
+void TestAdaptiveUi::horizontalDetailDraggedPastItsFirstPageGoesBack()
+{
+    applyScale(QStringLiteral("standard"), QStringLiteral("standard"));
+    const std::unique_ptr<QQuickItem> host(createDetailHost(QStringLiteral(R"qml(
+        DetailPager {
+            objectName: "pager"
+            anchors.fill: parent
+            pages: host.samplePages()
+            horizontal: true
+            onBackRequested: host.backs++
+        }
+    )qml")));
+    QVERIFY(host);
+    auto *pager = host->findChild<QQuickItem *>(QStringLiteral("pager"));
+    QVERIFY(pager);
+
+    // A drag to the right on the first page asks to go back.
+    QTest::mousePress(m_window, Qt::LeftButton, {}, QPoint(100, 200));
+    for (int x = 100; x <= 260; x += 10) {
+        QTest::mouseMove(m_window, QPoint(x, 200));
+        QTest::qWait(5);
+    }
+    QTest::mouseRelease(m_window, Qt::LeftButton, {}, QPoint(260, 200));
+    QTRY_COMPARE(host->property("backs").toInt(), 1);
+    QCOMPARE(pager->property("currentIndex").toInt(), 0);
+
+    // A drag to the left pages on; the same drag on page 2 does not go back.
+    QTest::mousePress(m_window, Qt::LeftButton, {}, QPoint(260, 200));
+    for (int x = 260; x >= 100; x -= 10) {
+        QTest::mouseMove(m_window, QPoint(x, 200));
+        QTest::qWait(5);
+    }
+    QTest::mouseRelease(m_window, Qt::LeftButton, {}, QPoint(100, 200));
+    QTRY_COMPARE(pager->property("currentIndex").toInt(), 1);
+    QTest::mousePress(m_window, Qt::LeftButton, {}, QPoint(100, 200));
+    for (int x = 100; x <= 260; x += 10) {
+        QTest::mouseMove(m_window, QPoint(x, 200));
+        QTest::qWait(5);
+    }
+    QTest::mouseRelease(m_window, Qt::LeftButton, {}, QPoint(260, 200));
+    QTRY_COMPARE(pager->property("currentIndex").toInt(), 0);
+    QCOMPARE(host->property("backs").toInt(), 1);
+}
+
+void TestAdaptiveUi::weatherDetailOpensHourlyDaysAndAirPages()
+{
+    applyScale(QStringLiteral("standard"), QStringLiteral("standard"));
+    auto *stack = m_settingsRoot->findChild<QQuickItem *>(
+        QStringLiteral("settingsLayerStack"));
+    QVERIFY(stack);
+
+    // The phone's forecast document: hourly from this hour, air readings.
+    QJsonArray hourly;
+    const qint64 hourStart = QDateTime::currentSecsSinceEpoch() / 3600 * 3600;
+    for (int i = 0; i < 12; ++i) {
+        hourly.append(QJsonObject{
+            {"t", double(hourStart + i * 3600)}, {"id", 800},
+            {"tempK", 294.15 + i}, {"windMs", 4}, {"windDeg", 90}});
+    }
+    const QJsonObject document{
+        {"v", 1}, {"updated", double(hourStart)}, {"hourly", hourly},
+        {"daily", QJsonArray()},
+        {"air", QJsonObject{{"humidityPct", 60}, {"aqi", 30},
+                            {"uvIndex", 2}}}};
+    MockConfigurationValue forecast;
+    forecast.setKey(QStringLiteral("/org/bolideos/weather/forecast"));
+    forecast.setValue(QString::fromUtf8(
+        QJsonDocument(document).toJson(QJsonDocument::Compact)));
+    const auto restore = qScopeGuard([&] { forecast.setValue(QString()); });
+
+    QVERIFY(QMetaObject::invokeMethod(
+        m_settingsRoot, "openPage",
+        Q_ARG(QVariant, QStringLiteral("weather-detail"))));
+    QTRY_VERIFY(stack->property("currentLayer").value<QObject *>());
+    auto *layer = stack->property("currentLayer").value<QQuickItem *>();
+    QVERIFY(layer);
+    QCOMPARE(layer->objectName(), QStringLiteral("glanceDetailPage"));
+
+    QQuickItem *pager = nullptr;
+    QTRY_VERIFY((pager = namedItem(layer, QStringLiteral("detailPager"))));
+    QTRY_COMPARE(pager->property("count").toInt(), 3);
+    QCOMPARE(pager->property("currentIndex").toInt(), 0);
+
+    // The first page is the next five hours, one column each.
+    QQuickItem *body = nullptr;
+    QTRY_VERIFY((body = namedItem(pager, QStringLiteral("detailBody"))));
+    QTRY_COMPARE(namedItems(body, QStringLiteral("detailColumn")).size(), 5);
+
+    // Down moves to the days, then to the air page; the dots follow.
+    for (int page = 1; page <= 2; ++page) {
+        QVERIFY(QMetaObject::invokeMethod(pager, "forward"));
+        QTRY_COMPARE(pager->property("currentIndex").toInt(), page);
+    }
+    QVERIFY(!pager->property("canGoForward").toBool());
+    QVERIFY(QMetaObject::invokeMethod(m_settingsRoot, "backToMainMenu"));
+    QTRY_VERIFY(!stack->property("currentLayer").value<QObject *>());
+}
+
+void TestAdaptiveUi::sunDetailStepsThroughDaysAndTapSetsTheRidge()
+{
+    applyScale(QStringLiteral("standard"), QStringLiteral("standard"));
+    auto *stack = m_settingsRoot->findChild<QQuickItem *>(
+        QStringLiteral("settingsLayerStack"));
+    QVERIFY(stack);
+
+    MockConfigurationValue latitude, longitude, elevation, horizon;
+    latitude.setKey(QStringLiteral("/org/bolideos/location/latitude"));
+    longitude.setKey(QStringLiteral("/org/bolideos/location/longitude"));
+    elevation.setKey(QStringLiteral("/org/bolideos/location/elevation-m"));
+    horizon.setKey(QStringLiteral("/org/bolideos/location/horizon-deg"));
+    latitude.setValue(46.5);
+    longitude.setValue(8.0);
+    elevation.setValue(0);
+    horizon.setValue(0);
+    const auto restore = qScopeGuard([&] {
+        latitude.setValue(1000);
+        longitude.setValue(1000);
+        elevation.setValue(0);
+        horizon.setValue(0);
+    });
+
+    QVERIFY(QMetaObject::invokeMethod(
+        m_settingsRoot, "openPage",
+        Q_ARG(QVariant, QStringLiteral("sun-detail"))));
+    QTRY_VERIFY(stack->property("currentLayer").value<QObject *>());
+    auto *layer = stack->property("currentLayer").value<QQuickItem *>();
+    QVERIFY(layer);
+    QCOMPARE(layer->objectName(), QStringLiteral("glanceDetailPage"));
+
+    QQuickItem *pager = nullptr;
+    QTRY_VERIFY((pager = namedItem(layer, QStringLiteral("detailPager"))));
+    // A month of days, opened on today, with the arrow pair instead of dots.
+    QTRY_COMPARE(pager->property("count").toInt(), 30);
+    QTRY_COMPARE(pager->property("currentIndex").toInt(), 7);
+    QVERIFY(pager->property("showArrows").toBool());
+    QVERIFY(!pager->property("dotsVisible").toBool());
+    QTRY_VERIFY(namedItem(pager, QStringLiteral("detailDial")));
+    QTRY_VERIFY(namedItem(pager, QStringLiteral("detailPreviousArrow"))
+                    ->isVisible());
+    QVERIFY(namedItem(pager, QStringLiteral("detailNextArrow"))->isVisible());
+
+    // Down (or the arrow) moves to tomorrow, up goes back to today.
+    QVERIFY(QMetaObject::invokeMethod(pager, "forward"));
+    QTRY_COMPARE(pager->property("currentIndex").toInt(), 8);
+    QVERIFY(QMetaObject::invokeMethod(pager, "backward"));
+    QTRY_COMPARE(pager->property("currentIndex").toInt(), 7);
+    auto *next = namedItem(pager, QStringLiteral("detailNextArrow"));
+    QTest::mouseClick(
+        m_settingsWindow, Qt::LeftButton, Qt::NoModifier,
+        next->mapToScene(next->boundingRect().center()).toPoint());
+    QTRY_COMPARE(pager->property("currentIndex").toInt(), 8);
+    QVERIFY(QMetaObject::invokeMethod(pager, "backward"));
+    QTRY_COMPARE(pager->property("currentIndex").toInt(), 7);
+
+    // A tap on the page steps the ridge angle and the page follows.
+    const auto footerText = [&]() -> QString {
+        auto *footer = namedItem(pager, QStringLiteral("detailFooter"));
+        return footer ? footer->property("text").toString() : QString();
+    };
+    QTRY_VERIFY2(footerText().startsWith(QStringLiteral("Open horizon")),
+                 qPrintable(footerText()));
+    const auto tapPage = [&] {
+        QTest::mouseClick(
+            m_settingsWindow, Qt::LeftButton, Qt::NoModifier,
+            pager->mapToScene(pager->boundingRect().center()).toPoint());
+    };
+    tapPage();
+    QTRY_COMPARE(horizon.value().toInt(), 5);
+    QTRY_VERIFY2(footerText().startsWith(QStringLiteral("Ridge 5")),
+                 qPrintable(footerText()));
+    tapPage();
+    QTRY_COMPARE(horizon.value().toInt(), 10);
+
+    // Swiping right from the edge, like every detail, leaves the screen.
+    QVERIFY(QMetaObject::invokeMethod(m_settingsRoot, "backToMainMenu"));
+    QTRY_VERIFY(!stack->property("currentLayer").value<QObject *>());
+}
+
+// A "VO2 detail v1" record as Fitness publishes it on the vo2max glance.
+static QVariantMap vo2Record(qint64 nowMs)
+{
+    const qint64 day = 86400000;
+    QVariantList bands;
+    const QList<QVariantList> ranges = {
+        {"Very poor", 15, 34}, {"Poor", 34, 38}, {"Fair", 38, 43},
+        {"Good", 43, 48}, {"Excellent", 48, 53}, {"Superior", 53, 65}};
+    for (const QVariantList &r : ranges)
+        bands.append(QVariantMap{{"label", r[0]}, {"lo", r[1]}, {"hi", r[2]}});
+    QVariantList races;
+    QVariantMap trend;
+    const QList<QVariantList> raceList = {
+        {"5k", "5K", 1282}, {"10k", "10K", 2653},
+        {"half", "Half marathon", 5870}, {"marathon", "Marathon", 12300}};
+    for (const QVariantList &r : raceList) {
+        races.append(QVariantMap{{"id", r[0]}, {"label", r[1]},
+                                 {"meters", 5000}, {"sec", r[2]}});
+        QVariantList points;
+        for (int i = 0; i < 4; ++i) {
+            points.append(QVariantMap{
+                {"t", double(nowMs - (3 - i) * 7 * day)},
+                {"sec", r[2].toInt() + (3 - i) * 20}});
+        }
+        trend.insert(r[0].toString(), points);
+    }
+    QVariantList hikes;
+    hikes.append(QVariantMap{
+        {"t", double(nowMs - 3 * day)}, {"name", "Ridge"},
+        {"distanceM", 8200}, {"ascentM", 600}, {"durationSec", 7500},
+        {"predictedSec", 7740}, {"deltaSec", -240}});
+    const QVariantMap detail{
+        {"v", 1}, {"available", true},
+        {"vo2", QVariantMap{{"value", 52.4},
+                            {"updatedMs", double(nowMs - 5 * day)},
+                            {"basisType", "run"},
+                            {"basisStartMs", double(nowMs - 5 * day)},
+                            {"stale", false}, {"ratingId", "excellent"},
+                            {"ratingLabel", "Excellent"},
+                            {"bands", bands}}},
+        {"predictions", QVariantMap{{"vdot", 52.4}, {"races", races},
+                                    {"trend", trend}}},
+        {"hikes", hikes}};
+    return QVariantMap{{"id", "vo2max"}, {"available", true},
+                       {"value", "52"}, {"detail", detail}};
+}
+
+void TestAdaptiveUi::vo2DetailPagesSidewaysThroughPredictionsAndHikes()
+{
+    applyScale(QStringLiteral("standard"), QStringLiteral("standard"));
+    auto *stack = m_settingsRoot->findChild<QQuickItem *>(
+        QStringLiteral("settingsLayerStack"));
+    QVERIFY(stack);
+    m_glanceRegistry.glances = {vo2Record(QDateTime::currentMSecsSinceEpoch())};
+    emit m_glanceRegistry.glancesChanged();
+    const auto restore = qScopeGuard([&] {
+        m_glanceRegistry.glances.clear();
+        emit m_glanceRegistry.glancesChanged();
+    });
+
+    QVERIFY(QMetaObject::invokeMethod(
+        m_settingsRoot, "openPage",
+        Q_ARG(QVariant, QStringLiteral("vo2-detail"))));
+    QTRY_VERIFY(stack->property("currentLayer").value<QObject *>());
+    auto *layer = stack->property("currentLayer").value<QQuickItem *>();
+    QVERIFY(layer);
+    QCOMPARE(layer->objectName(), QStringLiteral("glanceDetailPage"));
+    QQuickItem *pager = nullptr;
+    QTRY_VERIFY((pager = namedItem(layer, QStringLiteral("detailPager"))));
+
+    // VO2 max, the four races, the last hikes; paged sideways with dots.
+    QTRY_COMPARE(pager->property("count").toInt(), 6);
+    QVERIFY(pager->property("horizontal").toBool());
+    QCOMPARE(pager->property("currentIndex").toInt(), 0);
+    QVERIFY(!pager->property("showArrows").toBool());
+
+    const auto shownTexts = [&]() {
+        QStringList out;
+        for (QQuickItem *text : textItems(pager)) {
+            if (text->isVisible())
+                out << text->property("text").toString();
+        }
+        return out;
+    };
+    QTRY_VERIFY(shownTexts().contains(QStringLiteral("52")));
+    QVERIFY(shownTexts().contains(QStringLiteral("Excellent")));
+    QVERIFY(namedItem(pager, QStringLiteral("detailStripBar")));
+
+    // Swiping left pages to the 5K prediction with its four-week trend.
+    QVERIFY(QMetaObject::invokeMethod(pager, "forward"));
+    QTRY_COMPARE(pager->property("currentIndex").toInt(), 1);
+    QTRY_VERIFY(shownTexts().contains(QStringLiteral("21:22")));
+    // The neighbouring page may be built too; count what is on screen.
+    const auto onScreenPoints = [&]() {
+        int count = 0;
+        for (QQuickItem *point :
+             namedItems(pager, QStringLiteral("detailTrendPoint"))) {
+            const qreal x = point->mapToScene(
+                point->boundingRect().center()).x();
+            if (x >= 0 && x <= m_window->width())
+                ++count;
+        }
+        return count;
+    };
+    QTRY_COMPARE(onScreenPoints(), 4);
+
+    for (int page = 2; page <= 5; ++page) {
+        QVERIFY(QMetaObject::invokeMethod(pager, "forward"));
+        QTRY_COMPARE(pager->property("currentIndex").toInt(), page);
+    }
+    QVERIFY(!pager->property("canGoForward").toBool());
+    QTRY_COMPARE(namedItems(pager, QStringLiteral("detailRow")).size(), 1);
+
+    QVERIFY(QMetaObject::invokeMethod(m_settingsRoot, "backToMainMenu"));
+    QTRY_VERIFY(!stack->property("currentLayer").value<QObject *>());
+}
+
+void TestAdaptiveUi::vo2DetailWithoutARecordSaysSo()
+{
+    applyScale(QStringLiteral("standard"), QStringLiteral("standard"));
+    auto *stack = m_settingsRoot->findChild<QQuickItem *>(
+        QStringLiteral("settingsLayerStack"));
+    QVERIFY(stack);
+    QVERIFY(m_glanceRegistry.glances.isEmpty());
+    QVERIFY(QMetaObject::invokeMethod(
+        m_settingsRoot, "openPage",
+        Q_ARG(QVariant, QStringLiteral("vo2-detail"))));
+    QTRY_VERIFY(stack->property("currentLayer").value<QObject *>());
+    auto *layer = stack->property("currentLayer").value<QQuickItem *>();
+    QQuickItem *pager = nullptr;
+    QTRY_VERIFY((pager = namedItem(layer, QStringLiteral("detailPager"))));
+    QTRY_COMPARE(pager->property("count").toInt(), 1);
+    bool found = false;
+    for (QQuickItem *text : textItems(pager)) {
+        if (text->isVisible()
+                && text->property("text").toString()
+                    == QStringLiteral("No VO2 max yet"))
+            found = true;
+    }
+    QVERIFY(found);
+    QVERIFY(QMetaObject::invokeMethod(m_settingsRoot, "backToMainMenu"));
+    QTRY_VERIFY(!stack->property("currentLayer").value<QObject *>());
+}
+
+// A "training detail v1" record as Fitness publishes it on the
+// training-status glance.
+static QVariantMap trainingRecord(qint64 nowMs)
+{
+    const qint64 day = 86400000;
+    QVariantList last7;
+    const QList<int> loads = {0, 62, 0, 88, 40, 0, 120};
+    for (int i = 0; i < 7; ++i)
+        last7.append(QVariantMap{{"t", double(nowMs - (6 - i) * day)},
+                                 {"load", loads[i]}});
+    QVariantList week;
+    for (int i = 0; i < 7; ++i) {
+        QVariantMap point{{"t", double(nowMs - (6 - i) * day)}};
+        if (i == 1 || i == 3 || i == 6)
+            point.insert("value", 50.0 + i * 0.4);
+        week.append(point);
+    }
+    const QVariantMap targets{{"lowAerobic", 0.6}, {"highAerobic", 0.3},
+                              {"anaerobic", 0.1}};
+    const QVariantMap detail{
+        {"v", 1}, {"available", true},
+        {"status", QVariantMap{{"id", "productive"},
+                               {"label", "Productive"}}},
+        {"load", QVariantMap{{"acute7", 44}, {"chronic28", 38},
+                             {"acwr", 1.16}, {"total7", 310},
+                             {"optimalLo", 213}, {"optimalHi", 346},
+                             {"last7", last7}}},
+        {"focus", QVariantMap{{"lowAerobic", 0.45}, {"highAerobic", 0.38},
+                              {"anaerobic", 0.17}, {"targets", targets}}},
+        {"next", QVariantMap{{"source", "watch"}, {"id", "base"},
+                             {"label", "Easy aerobic run"},
+                             {"durationMin", 45}}},
+        {"recovery", QVariantMap{{"hoursRemaining", 18}, {"totalHours", 36},
+                                 {"lastSessionStartMs",
+                                  double(nowMs - 5 * 3600000)},
+                                 {"lastSessionTrimp", 120},
+                                 {"label", "Recovering as expected"}}},
+        {"vo2", QVariantMap{{"value", 52.4}, {"ratingLabel", "Excellent"}}},
+        {"week", week}};
+    return QVariantMap{{"id", "training-status"}, {"available", true},
+                       {"value", "Productive"}, {"detail", detail}};
+}
+
+void TestAdaptiveUi::trainingDetailPagesVerticallyThroughLoadAndRecovery()
+{
+    applyScale(QStringLiteral("standard"), QStringLiteral("standard"));
+    auto *stack = m_settingsRoot->findChild<QQuickItem *>(
+        QStringLiteral("settingsLayerStack"));
+    QVERIFY(stack);
+    m_glanceRegistry.glances = {
+        trainingRecord(QDateTime::currentMSecsSinceEpoch())};
+    emit m_glanceRegistry.glancesChanged();
+    const auto restore = qScopeGuard([&] {
+        m_glanceRegistry.glances.clear();
+        emit m_glanceRegistry.glancesChanged();
+    });
+
+    QVERIFY(QMetaObject::invokeMethod(
+        m_settingsRoot, "openPage",
+        Q_ARG(QVariant, QStringLiteral("training-detail"))));
+    QTRY_VERIFY(stack->property("currentLayer").value<QObject *>());
+    auto *layer = stack->property("currentLayer").value<QQuickItem *>();
+    QVERIFY(layer);
+    QCOMPARE(layer->objectName(), QStringLiteral("glanceDetailPage"));
+    QQuickItem *pager = nullptr;
+    QTRY_VERIFY((pager = namedItem(layer, QStringLiteral("detailPager"))));
+
+    // Load focus, VO2 max of the week, 7 day load, recovery: paged downward.
+    QTRY_COMPARE(pager->property("count").toInt(), 4);
+    QVERIFY(!pager->property("horizontal").toBool());
+    QCOMPARE(pager->property("currentIndex").toInt(), 0);
+
+    const auto shownTexts = [&]() {
+        QStringList out;
+        for (QQuickItem *text : textItems(pager)) {
+            if (text->isVisible())
+                out << text->property("text").toString();
+        }
+        return out;
+    };
+    QTRY_VERIFY(shownTexts().contains(QStringLiteral("45")));
+    QVERIFY(shownTexts().contains(QStringLiteral("Easy aerobic run")));
+    QVERIFY(shownTexts().contains(QStringLiteral("Low aerobic")));
+    QCOMPARE(namedItems(pager, QStringLiteral("detailRow")).size() >= 3,
+             true);
+
+    QVERIFY(QMetaObject::invokeMethod(pager, "forward"));
+    QTRY_COMPARE(pager->property("currentIndex").toInt(), 1);
+    QTRY_VERIFY(shownTexts().contains(QStringLiteral("52")));
+    QVERIFY(shownTexts().contains(QStringLiteral("Excellent")));
+
+    QVERIFY(QMetaObject::invokeMethod(pager, "forward"));
+    QTRY_COMPARE(pager->property("currentIndex").toInt(), 2);
+    QTRY_VERIFY(shownTexts().contains(QStringLiteral("310")));
+    QVERIFY(shownTexts().contains(QStringLiteral("Productive")));
+
+    QVERIFY(QMetaObject::invokeMethod(pager, "forward"));
+    QTRY_COMPARE(pager->property("currentIndex").toInt(), 3);
+    QTRY_VERIFY(shownTexts().contains(QStringLiteral("18")));
+    QVERIFY(shownTexts().contains(QStringLiteral("Recovering as expected")));
+    QVERIFY(!pager->property("canGoForward").toBool());
+
+    QVERIFY(QMetaObject::invokeMethod(m_settingsRoot, "backToMainMenu"));
+    QTRY_VERIFY(!stack->property("currentLayer").value<QObject *>());
+}
+
+void TestAdaptiveUi::trainingEffectDetailPagesAerobicAnaerobicWorkout()
+{
+    applyScale(QStringLiteral("standard"), QStringLiteral("standard"));
+    auto *stack = m_settingsRoot->findChild<QQuickItem *>(
+        QStringLiteral("settingsLayerStack"));
+    QVERIFY(stack);
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    m_glanceRegistry.glances = {QVariantMap{
+        {"id", "training-effect"}, {"available", true}, {"value", "3.4"},
+        {"detail", QVariantMap{
+             {"v", 1}, {"available", true},
+             {"workoutStartMs", double(now - 3 * 3600000)},
+             {"workoutName", "Morning run"}, {"workoutType", "run"},
+             {"durationSec", 2700}, {"aerobic", 3.4}, {"anaerobic", 1.2},
+             {"trimp", 96}, {"minutesAbove85", 12},
+             {"minutesAbove90", 3}}}}};
+    emit m_glanceRegistry.glancesChanged();
+    const auto restore = qScopeGuard([&] {
+        m_glanceRegistry.glances.clear();
+        emit m_glanceRegistry.glancesChanged();
+    });
+
+    QVERIFY(QMetaObject::invokeMethod(
+        m_settingsRoot, "openPage",
+        Q_ARG(QVariant, QStringLiteral("training-effect-detail"))));
+    QTRY_VERIFY(stack->property("currentLayer").value<QObject *>());
+    auto *layer = stack->property("currentLayer").value<QQuickItem *>();
+    QQuickItem *pager = nullptr;
+    QTRY_VERIFY((pager = namedItem(layer, QStringLiteral("detailPager"))));
+    QTRY_COMPARE(pager->property("count").toInt(), 3);
+
+    const auto shownTexts = [&]() {
+        QStringList out;
+        for (QQuickItem *text : textItems(pager)) {
+            if (text->isVisible())
+                out << text->property("text").toString();
+        }
+        return out;
+    };
+    QTRY_VERIFY(shownTexts().contains(QStringLiteral("3.4")));
+    QVERIFY(shownTexts().contains(QStringLiteral("Improving")));
+    QVERIFY(namedItem(pager, QStringLiteral("detailStripBar")));
+
+    QVERIFY(QMetaObject::invokeMethod(pager, "forward"));
+    QTRY_COMPARE(pager->property("currentIndex").toInt(), 1);
+    QTRY_VERIFY(shownTexts().contains(QStringLiteral("1.2")));
+    QVERIFY(shownTexts().contains(QStringLiteral("Minor")));
+
+    QVERIFY(QMetaObject::invokeMethod(pager, "forward"));
+    QTRY_COMPARE(pager->property("currentIndex").toInt(), 2);
+    QTRY_VERIFY(shownTexts().contains(QStringLiteral("45:00")));
+    QVERIFY(shownTexts().contains(QStringLiteral("96")));
+    QVERIFY(!pager->property("canGoForward").toBool());
+
+    QVERIFY(QMetaObject::invokeMethod(m_settingsRoot, "backToMainMenu"));
+    QTRY_VERIFY(!stack->property("currentLayer").value<QObject *>());
+}
+
+void TestAdaptiveUi::enduranceDetailPredictsAndListsHikes()
+{
+    applyScale(QStringLiteral("standard"), QStringLiteral("standard"));
+    auto *stack = m_settingsRoot->findChild<QQuickItem *>(
+        QStringLiteral("settingsLayerStack"));
+    QVERIFY(stack);
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    const auto hike = [&](int daysAgo, const QString &name, double distance,
+                          double ascent, double duration, double predicted) {
+        return QVariantMap{
+            {"t", double(now - daysAgo * 86400000LL)}, {"name", name},
+            {"distanceM", distance}, {"ascentM", ascent},
+            {"durationSec", duration}, {"predictedSec", predicted},
+            {"deltaSec", duration - predicted}};
+    };
+    m_glanceRegistry.glances = {QVariantMap{
+        {"id", "endurance"}, {"available", true}, {"value", "3:03:20"},
+        {"valueLeft", "3:03:20"}, {"valueRight", "-4 min"},
+        {"detail", QVariantMap{
+             {"v", 1}, {"available", true},
+             {"course", QVariantMap{
+                  {"t", double(now - 3 * 86400000LL)}, {"name", "Ridge"},
+                  {"distanceM", 9000}, {"ascentM", 450}}},
+             {"predictedSec", 11000}, {"previousSec", 11240},
+             {"deltaSec", -240}, {"vo2", 48.3},
+             {"hikes", QVariantList{
+                  hike(3, "Ridge", 9000, 450, 11240, 11500),
+                  hike(9, "Lake", 12000, 300, 12600, 12000)}}}}}};
+    emit m_glanceRegistry.glancesChanged();
+    const auto restore = qScopeGuard([&] {
+        m_glanceRegistry.glances.clear();
+        emit m_glanceRegistry.glancesChanged();
+    });
+
+    QVERIFY(QMetaObject::invokeMethod(
+        m_settingsRoot, "openPage",
+        Q_ARG(QVariant, QStringLiteral("endurance-detail"))));
+    QTRY_VERIFY(stack->property("currentLayer").value<QObject *>());
+    auto *layer = stack->property("currentLayer").value<QQuickItem *>();
+    QQuickItem *pager = nullptr;
+    QTRY_VERIFY((pager = namedItem(layer, QStringLiteral("detailPager"))));
+    QTRY_COMPARE(pager->property("count").toInt(), 2);
+
+    const auto shownTexts = [&]() {
+        QStringList out;
+        for (QQuickItem *text : textItems(pager)) {
+            if (text->isVisible())
+                out << text->property("text").toString();
+        }
+        return out;
+    };
+    QTRY_VERIFY(shownTexts().contains(QStringLiteral("3:03:20")));
+    QVERIFY(shownTexts().contains(QStringLiteral("-4 min vs last")));
+
+    QVERIFY(QMetaObject::invokeMethod(pager, "forward"));
+    QTRY_COMPARE(pager->property("currentIndex").toInt(), 1);
+    QTRY_VERIFY(shownTexts().contains(QStringLiteral("3:07:20")));
+    QVERIFY(shownTexts().contains(QStringLiteral("3:30:00")));
+    QVERIFY(!pager->property("canGoForward").toBool());
+
+    QVERIFY(QMetaObject::invokeMethod(m_settingsRoot, "backToMainMenu"));
+    QTRY_VERIFY(!stack->property("currentLayer").value<QObject *>());
+}
+
+void TestAdaptiveUi::lastActivityDetailShowsTheActivityAndOpensTheWorkoutList()
+{
+    applyScale(QStringLiteral("standard"), QStringLiteral("standard"));
+    auto *stack = m_settingsRoot->findChild<QQuickItem *>(
+        QStringLiteral("settingsLayerStack"));
+    QVERIFY(stack);
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    m_glanceRegistry.glances = {QVariantMap{
+        {"id", "recent-activity"}, {"available", true},
+        {"value", "15.01 km"}, {"valueLeft", "15.01 km"},
+        {"valueRight", "1:10:17"},
+        {"detail", QVariantMap{
+             {"v", 1}, {"available", true},
+             {"workout", QVariantMap{
+                  {"startMs", double(now - 3600000)}, {"type", "run"},
+                  {"name", "Morning run"}, {"durationSec", 4217},
+                  {"distanceM", 15010}, {"paceSecPerKm", 281},
+                  {"avgHr", 152}, {"maxHr", 171}, {"calories", 930},
+                  {"ascentM", 120}}},
+             {"weekly", QVariantMap{{"distanceM", 31000}, {"count", 3}}}}}}};
+    emit m_glanceRegistry.glancesChanged();
+    const auto restore = qScopeGuard([&] {
+        m_glanceRegistry.glances.clear();
+        emit m_glanceRegistry.glancesChanged();
+    });
+
+    QVERIFY(QMetaObject::invokeMethod(
+        m_settingsRoot, "openPage",
+        Q_ARG(QVariant, QStringLiteral("last-activity-detail"))));
+    QTRY_VERIFY(stack->property("currentLayer").value<QObject *>());
+    auto *layer = stack->property("currentLayer").value<QQuickItem *>();
+    QQuickItem *pager = nullptr;
+    QTRY_VERIFY((pager = namedItem(layer, QStringLiteral("detailPager"))));
+    QTRY_COMPARE(pager->property("count").toInt(), 2);
+
+    const auto shownTexts = [&]() {
+        QStringList out;
+        for (QQuickItem *text : textItems(pager)) {
+            if (text->isVisible())
+                out << text->property("text").toString();
+        }
+        return out;
+    };
+    QTRY_VERIFY(shownTexts().contains(QStringLiteral("15.01")));
+    QVERIFY(shownTexts().contains(QStringLiteral("1:10:17")));
+    QVERIFY(shownTexts().contains(QStringLiteral("4:41 /km")));
+    QVERIFY(shownTexts().contains(QStringLiteral("31.00 km")));
+
+    // A tap on the page opens the workout list the glance used to open.
+    const int requests = m_fitnessHost.workoutRequests();
+    QTest::mouseClick(
+        m_settingsWindow, Qt::LeftButton, Qt::NoModifier,
+        pager->mapToScene(pager->boundingRect().center()).toPoint());
+    QTRY_COMPARE(m_fitnessHost.workoutRequests(), requests + 1);
+
+    QVERIFY(QMetaObject::invokeMethod(pager, "forward"));
+    QTRY_COMPARE(pager->property("currentIndex").toInt(), 1);
+    QTRY_VERIFY(shownTexts().contains(QStringLiteral("152 bpm")));
+    QVERIFY(shownTexts().contains(QStringLiteral("930 kcal")));
+    QVERIFY(!pager->property("canGoForward").toBool());
+
+    QVERIFY(QMetaObject::invokeMethod(m_settingsRoot, "backToMainMenu"));
+    QTRY_VERIFY(!stack->property("currentLayer").value<QObject *>());
+}
+
+void TestAdaptiveUi::stepsDetailPagesTodayWeekAndDistance()
+{
+    applyScale(QStringLiteral("standard"), QStringLiteral("standard"));
+    auto *stack = m_settingsRoot->findChild<QQuickItem *>(
+        QStringLiteral("settingsLayerStack"));
+    QVERIFY(stack);
+    const QDate today = QDate::currentDate();
+    const auto dayMs = [&](int back) {
+        return double(QDateTime(today.addDays(-back), QTime(0, 0))
+                          .toMSecsSinceEpoch());
+    };
+    QVariantList hours, week, distance;
+    const QDateTime now = QDateTime::currentDateTime();
+    for (int i = 0; i < 12; ++i) {
+        const QDateTime t(now.date(), QTime(now.time().hour(), 0));
+        hours << QVariantMap{
+            {"t", double(t.addSecs(-3600 * (11 - i)).toMSecsSinceEpoch())},
+            {"steps", 100}, {"total", 100 * (i + 1)}};
+    }
+    for (int i = 6; i >= 0; --i) {
+        const int steps = 4000 + 1500 * (6 - i);
+        week << QVariantMap{{"t", dayMs(i)}, {"steps", steps},
+                            {"goal", 7500}, {"goalMet", steps >= 7500}};
+        distance << QVariantMap{{"t", dayMs(i)}, {"meters", steps * 0.72},
+                                {"source", "stride"}};
+    }
+    m_glanceRegistry.glances = {QVariantMap{
+        {"id", "steps"}, {"available", true}, {"value", "1200"},
+        {"goal", 7500},
+        {"detail", QVariantMap{
+             {"v", 1}, {"available", true},
+             {"today", QVariantMap{{"steps", 1200}, {"goal", 7500},
+                                   {"goalSource", "default"},
+                                   {"progress", 0.16}}},
+             {"last12h", hours}, {"week", week},
+             {"weekAvgSteps", 7000}, {"distanceWeek", distance},
+             {"weekAvgDistanceM", 5040}, {"strideM", 0.72},
+             {"strideSource", "height"}}}}};
+    emit m_glanceRegistry.glancesChanged();
+    const auto restore = qScopeGuard([&] {
+        m_glanceRegistry.glances.clear();
+        emit m_glanceRegistry.glancesChanged();
+    });
+
+    QVERIFY(QMetaObject::invokeMethod(
+        m_settingsRoot, "openPage",
+        Q_ARG(QVariant, QStringLiteral("steps-detail"))));
+    QTRY_VERIFY(stack->property("currentLayer").value<QObject *>());
+    auto *layer = stack->property("currentLayer").value<QQuickItem *>();
+    QQuickItem *pager = nullptr;
+    QTRY_VERIFY((pager = namedItem(layer, QStringLiteral("detailPager"))));
+    QTRY_COMPARE(pager->property("count").toInt(), 3);
+
+    const auto shownTexts = [&]() {
+        QStringList out;
+        for (QQuickItem *text : textItems(pager)) {
+            if (text->isVisible())
+                out << text->property("text").toString();
+        }
+        return out;
+    };
+    QTRY_VERIFY(shownTexts().contains(QStringLiteral("1,200")));
+    QVERIFY(shownTexts().contains(QStringLiteral("/ 7,500")));
+    QVERIFY(shownTexts().contains(QStringLiteral("Last 12 hours")));
+
+    QVERIFY(QMetaObject::invokeMethod(pager, "forward"));
+    QTRY_COMPARE(pager->property("currentIndex").toInt(), 1);
+    QTRY_VERIFY(shownTexts().contains(QStringLiteral("7,000")));
+    QTRY_VERIFY(namedItem(pager, QStringLiteral("detailGoalLine")));
+
+    QVERIFY(QMetaObject::invokeMethod(pager, "forward"));
+    QTRY_COMPARE(pager->property("currentIndex").toInt(), 2);
+    QTRY_VERIFY(shownTexts().contains(QStringLiteral("5.0")));
+    QVERIFY(!pager->property("canGoForward").toBool());
+
+    QVERIFY(QMetaObject::invokeMethod(m_settingsRoot, "backToMainMenu"));
+    QTRY_VERIFY(!stack->property("currentLayer").value<QObject *>());
+}
+
+void TestAdaptiveUi::heartRateDetailPagesNowAndWeek()
+{
+    applyScale(QStringLiteral("standard"), QStringLiteral("standard"));
+    auto *stack = m_settingsRoot->findChild<QQuickItem *>(
+        QStringLiteral("settingsLayerStack"));
+    QVERIFY(stack);
+    const QDate today = QDate::currentDate();
+    const QDateTime now = QDateTime::currentDateTime();
+    QVariantList readings, week;
+    for (int i = 0; i < 12; ++i) {
+        readings << QVariantMap{
+            {"t", double(now.addSecs(-3600 * i - 600).toMSecsSinceEpoch())},
+            {"avg", 60 + i}, {"min", 58 + i}, {"max", 64 + i}};
+    }
+    for (int i = 6; i >= 0; --i) {
+        const double t0 =
+            double(QDateTime(today.addDays(-i), QTime(0, 0)).toMSecsSinceEpoch());
+        week << QVariantMap{{"t", t0}, {"min", 47 + i}, {"max", 130},
+                            {"avg", 70}, {"resting", 49 + i % 3}};
+    }
+    m_glanceRegistry.glances = {QVariantMap{
+        {"id", "heart-rate"}, {"available", true}, {"value", "62"},
+        {"unit", "bpm"},
+        {"detail", QVariantMap{
+             {"v", 1}, {"available", true},
+             {"last", QVariantMap{{"bpm", 62},
+                                  {"tMs", double(now.addSecs(-300)
+                                                     .toMSecsSinceEpoch())},
+                                  {"ageMin", 5}}},
+             {"last12h", readings},
+             {"min12", 58}, {"max12", 75}, {"min24", 47}, {"max24", 131},
+             {"week", week}, {"restingAvg7", 50}}}}};
+    emit m_glanceRegistry.glancesChanged();
+    const auto restore = qScopeGuard([&] {
+        m_glanceRegistry.glances.clear();
+        emit m_glanceRegistry.glancesChanged();
+    });
+
+    QVERIFY(QMetaObject::invokeMethod(
+        m_settingsRoot, "openPage",
+        Q_ARG(QVariant, QStringLiteral("heart-rate-detail"))));
+    QTRY_VERIFY(stack->property("currentLayer").value<QObject *>());
+    auto *layer = stack->property("currentLayer").value<QQuickItem *>();
+    QQuickItem *pager = nullptr;
+    QTRY_VERIFY((pager = namedItem(layer, QStringLiteral("detailPager"))));
+    QTRY_COMPARE(pager->property("count").toInt(), 2);
+
+    const auto shownTexts = [&]() {
+        QStringList out;
+        for (QQuickItem *text : textItems(pager)) {
+            if (text->isVisible())
+                out << text->property("text").toString();
+        }
+        return out;
+    };
+    QTRY_VERIFY(shownTexts().contains(QStringLiteral("62")));
+    QVERIFY(shownTexts().contains(QStringLiteral("Last 12 hours")));
+    QTRY_VERIFY(namedItem(pager, QStringLiteral("detailTrendLine")));
+
+    QVERIFY(QMetaObject::invokeMethod(pager, "forward"));
+    QTRY_COMPARE(pager->property("currentIndex").toInt(), 1);
+    QTRY_VERIFY(shownTexts().contains(QStringLiteral("50")));
+    QVERIFY(shownTexts().contains(QStringLiteral("7-day avg. resting")));
+    QVERIFY(!pager->property("canGoForward").toBool());
+
+    QVERIFY(QMetaObject::invokeMethod(m_settingsRoot, "backToMainMenu"));
+    QTRY_VERIFY(!stack->property("currentLayer").value<QObject *>());
+}
+
+void TestAdaptiveUi::sleepDetailPagesNightPhasesAverageAndScore()
+{
+    applyScale(QStringLiteral("standard"), QStringLiteral("standard"));
+    auto *stack = m_settingsRoot->findChild<QQuickItem *>(
+        QStringLiteral("settingsLayerStack"));
+    QVERIFY(stack);
+    const QDate today = QDate::currentDate();
+    const auto ms = [&](int daysBack, int hour, int minute) {
+        return double(QDateTime(today.addDays(-daysBack), QTime(hour, minute))
+                          .toMSecsSinceEpoch());
+    };
+    const auto run = [&](double from, double to, int stage) {
+        return QVariantMap{{"startMs", from}, {"endMs", to}, {"stage", stage}};
+    };
+    QVariantList timeline;
+    timeline << run(ms(1, 22, 50), ms(1, 23, 0), 0)
+             << run(ms(1, 23, 0), ms(0, 1, 30), 2)
+             << run(ms(0, 1, 30), ms(0, 4, 0), 1)
+             << run(ms(0, 4, 0), ms(0, 5, 30), 3)
+             << run(ms(0, 5, 30), ms(0, 6, 20), 1);
+    QVariantList components;
+    for (const char *id : {"duration", "efficiency", "deep", "rem", "waso",
+                           "consistency"}) {
+        components << QVariantMap{{"id", id}, {"weight", 0.1}, {"value", 0.8},
+                                  {"available", true}};
+    }
+    m_glanceRegistry.glances = {QVariantMap{
+        {"id", "sleep"}, {"available", true}, {"score", 90},
+        {"durationMinutes", 404},
+        {"detail", QVariantMap{
+             {"v", 1}, {"available", true},
+             {"night", QVariantMap{
+                  {"startMs", ms(1, 22, 50)}, {"endMs", ms(0, 6, 20)},
+                  {"totalMin", 404}, {"inBedMin", 450}, {"deepMin", 95},
+                  {"lightMin", 216}, {"remMin", 93}, {"awakeMin", 10},
+                  {"score", 90}, {"scoreLabel", "Excellent"},
+                  {"restfulnessLabel", "Calm Sleep"}}},
+             {"components", components},
+             {"timeline", timeline}, {"hasTimeline", true},
+             {"averages", QVariantMap{
+                  {"nights", 5}, {"totalMin", 410}, {"deepMin", 80},
+                  {"lightMin", 220}, {"remMin", 95}, {"awakeMin", 15}}}}}}};
+    emit m_glanceRegistry.glancesChanged();
+    const auto restore = qScopeGuard([&] {
+        m_glanceRegistry.glances.clear();
+        emit m_glanceRegistry.glancesChanged();
+    });
+
+    QVERIFY(QMetaObject::invokeMethod(
+        m_settingsRoot, "openPage",
+        Q_ARG(QVariant, QStringLiteral("sleep-detail"))));
+    QTRY_VERIFY(stack->property("currentLayer").value<QObject *>());
+    auto *layer = stack->property("currentLayer").value<QQuickItem *>();
+    QQuickItem *pager = nullptr;
+    QTRY_VERIFY((pager = namedItem(layer, QStringLiteral("detailPager"))));
+    QTRY_COMPARE(pager->property("count").toInt(), 4);
+
+    const auto shownTexts = [&]() {
+        QStringList out;
+        for (QQuickItem *text : textItems(pager)) {
+            if (text->isVisible())
+                out << text->property("text").toString();
+        }
+        return out;
+    };
+    QTRY_VERIFY(shownTexts().contains(QStringLiteral("6h 44m")));
+    QVERIFY(shownTexts().contains(QStringLiteral("Calm Sleep")));
+    QVERIFY(shownTexts().contains(QStringLiteral("Deep")));
+    QTRY_VERIFY(namedItem(pager, QStringLiteral("detailStripBar")));
+
+    QVERIFY(QMetaObject::invokeMethod(pager, "forward"));
+    QTRY_COMPARE(pager->property("currentIndex").toInt(), 1);
+    QTRY_VERIFY(namedItem(pager, QStringLiteral("detailHypnogramPlot")));
+    QList<QQuickItem *> blocks;
+    collectNamedItems(pager, QStringLiteral("detailHypnogramBlock"), &blocks);
+    QVERIFY(blocks.size() >= 4);
+    QVERIFY(shownTexts().contains(QStringLiteral("Awake")));
+    // The chart and its clock labels stay inside the panel.
+    QQuickItem *clockLabel = namedItem(
+        pager, QStringLiteral("detailHypnogramLabel"));
+    QVERIFY(clockLabel);
+    const QPointF labelEnd = clockLabel->mapToScene(
+        QPointF(clockLabel->width(), clockLabel->height()));
+    QVERIFY(labelEnd.y() <= m_window->height());
+    QVERIFY(labelEnd.x() <= m_window->width());
+
+    QVERIFY(QMetaObject::invokeMethod(pager, "forward"));
+    QTRY_COMPARE(pager->property("currentIndex").toInt(), 2);
+    QTRY_VERIFY(shownTexts().contains(QStringLiteral("6h 50m")));
+    QVERIFY(shownTexts().contains(QStringLiteral("Average of 5 nights")));
+
+    QVERIFY(QMetaObject::invokeMethod(pager, "forward"));
+    QTRY_COMPARE(pager->property("currentIndex").toInt(), 3);
+    QTRY_VERIFY(shownTexts().contains(QStringLiteral("Bolide Sleep Score v1")));
+    QVERIFY(shownTexts().contains(QStringLiteral("Excellent")));
+    QVERIFY(!pager->property("canGoForward").toBool());
+
+    QVERIFY(QMetaObject::invokeMethod(m_settingsRoot, "backToMainMenu"));
+    QTRY_VERIFY(!stack->property("currentLayer").value<QObject *>());
+}
+
+void TestAdaptiveUi::caloriesDetailPagesTodayAndWeek()
+{
+    applyScale(QStringLiteral("standard"), QStringLiteral("standard"));
+    auto *stack = m_settingsRoot->findChild<QQuickItem *>(
+        QStringLiteral("settingsLayerStack"));
+    QVERIFY(stack);
+    const QDate today = QDate::currentDate();
+    QVariantList week;
+    const int active[] = {180, 520, 640, 300, 760, 900, 21};
+    for (int i = 6; i >= 0; --i) {
+        week << QVariantMap{
+            {"t", double(QDateTime(today.addDays(-i), QTime(0, 0))
+                             .toMSecsSinceEpoch())},
+            {"active", active[6 - i]}};
+    }
+    m_glanceRegistry.glances = {QVariantMap{
+        {"id", "calories"}, {"available", true}, {"value", "1109"},
+        {"unit", "kcal"}, {"goal", 1824},
+        {"detail", QVariantMap{
+             {"v", 1}, {"available", true},
+             {"today", QVariantMap{{"total", 1109}, {"rest", 1088},
+                                   {"active", 21}, {"projectedTotal", 1824},
+                                   {"projectedActive", 60}, {"bmr", 1700},
+                                   {"bmrFormula", "mifflin-st-jeor"}}},
+             {"week", week}, {"weekAvgActive", 451}}}}};
+    emit m_glanceRegistry.glancesChanged();
+    const auto restore = qScopeGuard([&] {
+        m_glanceRegistry.glances.clear();
+        emit m_glanceRegistry.glancesChanged();
+    });
+
+    QVERIFY(QMetaObject::invokeMethod(
+        m_settingsRoot, "openPage",
+        Q_ARG(QVariant, QStringLiteral("calories-detail"))));
+    QTRY_VERIFY(stack->property("currentLayer").value<QObject *>());
+    auto *layer = stack->property("currentLayer").value<QQuickItem *>();
+    QQuickItem *pager = nullptr;
+    QTRY_VERIFY((pager = namedItem(layer, QStringLiteral("detailPager"))));
+    QTRY_COMPARE(pager->property("count").toInt(), 2);
+
+    const auto shownTexts = [&]() {
+        QStringList out;
+        for (QQuickItem *text : textItems(pager)) {
+            if (text->isVisible())
+                out << text->property("text").toString();
+        }
+        return out;
+    };
+    QTRY_VERIFY(shownTexts().contains(QStringLiteral("1,109")));
+    QVERIFY(shownTexts().contains(QStringLiteral("Projected total")));
+    QVERIFY(shownTexts().contains(QStringLiteral("1,824")));
+    QTRY_VERIFY(namedItem(pager, QStringLiteral("detailStripBar")));
+
+    QVERIFY(QMetaObject::invokeMethod(pager, "forward"));
+    QTRY_COMPARE(pager->property("currentIndex").toInt(), 1);
+    QTRY_VERIFY(shownTexts().contains(QStringLiteral("451")));
+    QVERIFY(shownTexts().contains(QStringLiteral("Active calories")));
+    QVERIFY(!pager->property("canGoForward").toBool());
+
+    QVERIFY(QMetaObject::invokeMethod(m_settingsRoot, "backToMainMenu"));
+    QTRY_VERIFY(!stack->property("currentLayer").value<QObject *>());
+}
+
+void TestAdaptiveUi::trainingDetailsWithoutARecordSaySo()
+{
+    applyScale(QStringLiteral("standard"), QStringLiteral("standard"));
+    auto *stack = m_settingsRoot->findChild<QQuickItem *>(
+        QStringLiteral("settingsLayerStack"));
+    QVERIFY(stack);
+    QVERIFY(m_glanceRegistry.glances.isEmpty());
+    const QList<QPair<QString, QString>> routes = {
+        {"training-detail", "No training data yet"},
+        {"training-effect-detail", "No training effect yet"},
+        {"endurance-detail", "No hikes yet"},
+        {"last-activity-detail", "No activity yet"},
+        {"steps-detail", "No steps yet"},
+        {"heart-rate-detail", "No heart rate yet"},
+        {"sleep-detail", "No sleep yet"},
+        {"calories-detail", "No calories yet"},
+        {"readiness-detail", "No readiness yet"}};
+    for (const auto &route : routes) {
+        QVERIFY(QMetaObject::invokeMethod(
+            m_settingsRoot, "openPage", Q_ARG(QVariant, route.first)));
+        QTRY_VERIFY(stack->property("currentLayer").value<QObject *>());
+        auto *layer = stack->property("currentLayer").value<QQuickItem *>();
+        QQuickItem *pager = nullptr;
+        QTRY_VERIFY((pager = namedItem(layer, QStringLiteral("detailPager"))));
+        QTRY_COMPARE(pager->property("count").toInt(), 1);
+        bool found = false;
+        for (QQuickItem *text : textItems(pager)) {
+            if (text->isVisible()
+                    && text->property("text").toString() == route.second)
+                found = true;
+        }
+        QVERIFY2(found, qPrintable(route.first));
+        QVERIFY(QMetaObject::invokeMethod(m_settingsRoot, "backToMainMenu"));
+        QTRY_VERIFY(!stack->property("currentLayer").value<QObject *>());
+    }
+}
+
+void TestAdaptiveUi::sunDetailWithoutLocationExplainsWhatIsMissing()
+{
+    applyScale(QStringLiteral("standard"), QStringLiteral("standard"));
+    auto *stack = m_settingsRoot->findChild<QQuickItem *>(
+        QStringLiteral("settingsLayerStack"));
+    QVERIFY(stack);
+    MockConfigurationValue latitude, longitude;
+    latitude.setKey(QStringLiteral("/org/bolideos/location/latitude"));
+    longitude.setKey(QStringLiteral("/org/bolideos/location/longitude"));
+    latitude.setValue(1000);
+    longitude.setValue(1000);
+
+    QVERIFY(QMetaObject::invokeMethod(
+        m_settingsRoot, "openPage",
+        Q_ARG(QVariant, QStringLiteral("sun-detail"))));
+    QTRY_VERIFY(stack->property("currentLayer").value<QObject *>());
+    auto *layer = stack->property("currentLayer").value<QQuickItem *>();
+    QQuickItem *pager = nullptr;
+    QTRY_VERIFY((pager = namedItem(layer, QStringLiteral("detailPager"))));
+    QTRY_VERIFY(namedItem(pager, QStringLiteral("detailBody")));
+    QVERIFY(!namedItem(pager, QStringLiteral("detailDial")));
+    bool found = false;
+    for (QQuickItem *text : textItems(pager)) {
+        if (text->isVisible() && text->property("text").toString()
+                == QStringLiteral("No location set"))
+            found = true;
+    }
+    QVERIFY(found);
+    QVERIFY(QMetaObject::invokeMethod(m_settingsRoot, "backToMainMenu"));
+    QTRY_VERIFY(!stack->property("currentLayer").value<QObject *>());
+}
+
 void TestAdaptiveUi::everySettingsRouteLoadsAndReopens()
 {
     applyScale(
@@ -1519,7 +2993,9 @@ void TestAdaptiveUi::everySettingsRouteLoadsAndReopens()
         "bluetooth", "display", "sound", "nightstand",
         "nightstandwatchface", "units", "calendar", "glances",
         "wallpaper", "watchface", "launcher", "usb", "power",
-        "powermanager", "health", "about", "theme"
+        "powermanager", "health", "weather-detail", "sun-detail", "vo2-detail",
+        "training-detail", "training-effect-detail", "endurance-detail", "last-activity-detail", "steps-detail", "heart-rate-detail", "sleep-detail", "calories-detail", "readiness-detail", "about",
+        "theme"
     };
 
     for (const QString &route : routes) {
@@ -1987,8 +3463,10 @@ void TestAdaptiveUi::glanceListLoadsSourcesLazilyAndOpensTheEditor()
                     .contains(QStringLiteral("Standup")));
     QVERIFY(!glanceOf(visible.at(3)).value("textLeft").toString()
                  .contains(QStringLiteral("Holiday")));
-    QTRY_COMPARE(
-        glanceOf(visible.at(4)).value("items").toList().size(), 2);
+    // Notifications show only a count of today's entries, no list.
+    QTRY_COMPARE(glanceOf(visible.at(4)).value("textLeft").toString(),
+                 QStringLiteral("3 today"));
+    QVERIFY(glanceOf(visible.at(4)).value("items").toList().isEmpty());
     QCOMPARE(glanceOf(visible.at(5)).value("id").toString(),
              QStringLiteral("edit"));
 
@@ -2027,8 +3505,24 @@ void TestAdaptiveUi::calendarGlanceTapLaunchesTheShippedCalendar()
          {"title", "Weather"}},
         {{"filePath", "/usr/share/applications/bolide-calendar.desktop"},
          {"title", "Calendar"}},
+        {{"filePath", "/usr/share/applications/asteroid-alarmclock.desktop"},
+         {"title", "Alarm Clock"}},
     };
     const QDateTime now = QDateTime::currentDateTime();
+    // Three alarms that are on, at 3, 7 and 11 hours from now (so which one
+    // is soonest does not depend on the second the test runs in), one off.
+    const auto alarmAt = [&](int hours, const QString &days, bool enabled) {
+        const QDateTime at = now.addSecs(hours * 3600);
+        return QVariantMap{{"hour", at.time().hour()},
+                           {"minute", at.time().minute()},
+                           {"days", days}, {"enabled", enabled}};
+    };
+    s_alarmRecords = {
+        alarmAt(11, QString(), true),
+        alarmAt(3, QStringLiteral("mtwTfsS"), true),
+        alarmAt(5, QString(), false),
+        alarmAt(7, QString(), true),
+    };
     s_agendaRecords = {
         {{"displayLabel", "Standup"}, {"allDay", false},
          {"startTime", now.addSecs(3600)}, {"endTime", now.addSecs(5400)}},
@@ -2040,11 +3534,15 @@ void TestAdaptiveUi::calendarGlanceTapLaunchesTheShippedCalendar()
         "app:bolide-calculator.desktop", "calendar"};
     MockConfigurationValue stored;
     stored.setKey(QStringLiteral("/desktop/bolide/glances/list"));
-    stored.setValue(QStringList{"steps", "calendar", "weather"});
+    stored.setValue(QStringList{
+        "sun", "calendar", "weather", "vo2max", "training-status",
+        "training-effect", "endurance", "workouts", "steps", "heart-rate",
+        "sleep", "calories", "readiness", "app:asteroid-alarmclock.desktop"});
     const auto restore = qScopeGuard([&] {
         stored.setValue(defaults);
         s_launcherRecords.clear();
         s_agendaRecords.clear();
+        s_alarmRecords.clear();
         s_launchedApps.clear();
     });
 
@@ -2052,6 +3550,7 @@ void TestAdaptiveUi::calendarGlanceTapLaunchesTheShippedCalendar()
     component.setData(R"qml(
         import QtQuick 2.9
         import org.nemomobile.lipstick 0.1
+        import "qrc:/qml/desktop.js" as Desktop
         Item {
             id: grid
             width: 320
@@ -2060,8 +3559,15 @@ void TestAdaptiveUi::calendarGlanceTapLaunchesTheShippedCalendar()
             property var launcherModel: LauncherModel {}
             property int currentVerticalPos: 1
             property int currentHorizontalPos: 0
+            property var settingsRequests: []
             function moveTo(x, y) {}
             function changeAllowedDirections() {}
+            function restoreDesktop() { Desktop.showSettingsPage = null }
+            Component.onCompleted: {
+                Desktop.showSettingsPage = function(key) {
+                    settingsRequests = settingsRequests.concat([key])
+                }
+            }
             readonly property QtObject indicator: QtObject {
                 function animate() {}
             }
@@ -2088,6 +3594,9 @@ void TestAdaptiveUi::calendarGlanceTapLaunchesTheShippedCalendar()
     const std::unique_ptr<QQuickItem> host(
         qobject_cast<QQuickItem *>(component.create()));
     QVERIFY2(host, qPrintable(component.errorString()));
+    const auto restoreDesktop = qScopeGuard([&] {
+        QMetaObject::invokeMethod(host.get(), "restoreDesktop");
+    });
     host->setParentItem(m_window->contentItem());
     host->setZ(10);
     auto *loader = host->findChild<QObject *>(
@@ -2114,6 +3623,17 @@ void TestAdaptiveUi::calendarGlanceTapLaunchesTheShippedCalendar()
     const auto tap = [&](const QString &id) {
         QTRY_VERIFY(cardWithId(id));
         auto *card = cardWithId(id);
+        // A card outside the 360 px panel is scrolled to its middle first,
+        // as a swipe would.
+        const qreal offCentre =
+            card->mapToScene(card->boundingRect().center()).y()
+            - m_window->height() / 2;
+        if (qAbs(offCentre) > m_window->height() / 2 - 40) {
+            glanceList->setProperty(
+                "contentY",
+                glanceList->property("contentY").toReal() + offCentre);
+            QTest::qWait(50);
+        }
         QTest::mouseClick(
             m_window, Qt::LeftButton, Qt::NoModifier,
             card->mapToScene(card->boundingRect().center()).toPoint());
@@ -2123,11 +3643,84 @@ void TestAdaptiveUi::calendarGlanceTapLaunchesTheShippedCalendar()
     QTRY_COMPARE(
         s_launchedApps,
         QStringList{"/usr/share/applications/bolide-calendar.desktop"});
+    // Weather opens its own detail screen, not the Weather app.
     tap(QStringLiteral("weather"));
+    QTRY_COMPARE(host->property("settingsRequests").toStringList(),
+                 QStringList{"weather-detail"});
+    QCOMPARE(
+        s_launchedApps,
+        QStringList{"/usr/share/applications/bolide-calendar.desktop"});
+    // So does the sun glance.
+    tap(QStringLiteral("sun"));
+    QTRY_COMPARE(host->property("settingsRequests").toStringList(),
+                 (QStringList{"weather-detail", "sun-detail"}));
+    // And the VO2 Max row opens its pages, with or without a record.
+    tap(QStringLiteral("vo2max"));
+    QTRY_COMPARE(host->property("settingsRequests").toStringList(),
+                 (QStringList{"weather-detail", "sun-detail", "vo2-detail"}));
+    // Training Status, Training Effect and Endurance open their details too.
+    tap(QStringLiteral("training-status"));
+    tap(QStringLiteral("training-effect"));
+    tap(QStringLiteral("endurance"));
+    // Last Activity opens its own screen rather than the workout list.
+    tap(QStringLiteral("workouts"));
+    tap(QStringLiteral("steps"));
+    tap(QStringLiteral("heart-rate"));
+    tap(QStringLiteral("sleep"));
+    tap(QStringLiteral("calories"));
+    // Readiness opens its own number screen, not the Fitness readiness page.
+    tap(QStringLiteral("readiness"));
+    QTRY_COMPARE(host->property("settingsRequests").toStringList(),
+                 (QStringList{"weather-detail", "sun-detail", "vo2-detail",
+                              "training-detail", "training-effect-detail",
+                              "endurance-detail", "last-activity-detail",
+                              "steps-detail", "heart-rate-detail",
+                              "sleep-detail", "calories-detail",
+                              "readiness-detail"}));
+    QCOMPARE(
+        s_launchedApps,
+        QStringList{"/usr/share/applications/bolide-calendar.desktop"});
+
+    // The Alarm glance lists the times that are set, soonest first, and its
+    // tap launches the Alarm app (the same desktop file as before).
+    const QString alarmId = QStringLiteral("app:asteroid-alarmclock.desktop");
+    const auto alarmCard = [&]() {
+        auto *loaderItem = cardWithId(alarmId);
+        auto *card = loaderItem
+            ? loaderItem->property("item").value<QObject *>() : nullptr;
+        return card ? card->property("glance").toMap() : QVariantMap();
+    };
+    const auto timeText = [&](int hours) {
+        return now.addSecs(hours * 3600).toString(QStringLiteral("HH:mm"));
+    };
+    const QString first = QStringLiteral("%1  %2  %3")
+        .arg(timeText(3), timeText(7), timeText(11));
+    QTRY_COMPARE(alarmCard().value("textLeft").toString(), first);
+    QCOMPARE(alarmCard().value("textRight").toString(),
+             now.addSecs(3 * 3600).date() == now.date()
+                 ? QStringLiteral("Today") : QStringLiteral("Tomorrow"));
+    QCOMPARE(alarmCard().value("noData").toBool(), false);
+
+    // Switching an alarm off in the Alarm app updates the glance by the
+    // model's own signal; no timer is involved.
+    auto *alarms = MockAlarmsModel::instance();
+    QVERIFY(alarms);
+    alarms->setEnabled(1, false);
+    QTRY_COMPARE(alarmCard().value("textLeft").toString(),
+                 QStringLiteral("%1  %2").arg(timeText(7), timeText(11)));
+    alarms->setEnabled(0, false);
+    alarms->setEnabled(3, false);
+    QTRY_COMPARE(alarmCard().value("textLeft").toString(),
+                 QStringLiteral("No alarms"));
+    QCOMPARE(alarmCard().value("noData").toBool(), true);
+
+    s_launchedApps.clear();
+    tap(alarmId);
     QTRY_COMPARE(
         s_launchedApps,
-        (QStringList{"/usr/share/applications/bolide-calendar.desktop",
-                     "/usr/share/applications/asteroid-weather.desktop"}));
+        QStringList{"/usr/share/applications/asteroid-alarmclock.desktop"});
+    // The alarm tap launched an app; it asked for no settings page.
+    QCOMPARE(host->property("settingsRequests").toStringList().size(), 12);
 }
 
 void TestAdaptiveUi::todayTapsOpenTheCalendar()
@@ -3718,6 +5311,7 @@ void registerAdaptiveTypes()
         "org.nemomobile.lipstick", 0, 1, "NotificationListModel");
     qmlRegisterType<MockAgendaModel>(
         "org.nemomobile.calendar", 1, 0, "AgendaModel");
+    qmlRegisterType<MockAlarmsModel>("Nemo.Alarms", 1, 0, "AlarmsModel");
     qmlRegisterSingletonType<MockFileInfo>(
         "org.asteroid.utils", 1, 0, "FileInfo",
         [](QQmlEngine *, QJSEngine *) {

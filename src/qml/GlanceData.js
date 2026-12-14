@@ -6,8 +6,11 @@
  * Fitness publishes for it and, for the system glances, the patch a lazy
  * source built, into the plain model GlanceCard.qml draws:
  *
- *   { id, title, icon, accent, layout, noData, bar, textLeft, textRight,
- *     items: [{icon, text}] }
+ *   { id, title, icon, accent, layout, noData, bar, spark, textLeft,
+ *     textRight, items: [{icon, text}] }
+ *
+ *   spark = { values: [number], min, max } or null: the history graph of the
+ *         heart-rate glance, drawn by GlanceSpark.qml (0 = no reading)
  *
  *   bar = { track, gaps, marker, segments: [{from, to, color, thick}] }
  *         from/to/marker are 0..1 along the bar; colours are keys that
@@ -20,8 +23,10 @@
  *
  * Source patches:
  *   calendar       { state, events: [{start, end, title}] }       (ms)
- *   notifications  { state, counts: [{app, icon, count}] }
+ *   notifications  { state, times: [ms or null, one per notification] }
  *   weather        { state, id, minK, maxK }
+ *   sun            { state, kind, untilMs, sunriseMs, sunsetMs, progress }
+ *   alarm          { state, alarms: [{nextMs}], nextDayOffset, use12h }
  * `state` is "pending" until the source has loaded, "ready" with data and
  * "failed" when the source could not load; a failed source degrades the card
  * to its name (it still opens its app).
@@ -35,8 +40,12 @@ var noDataText = "No data"
 var baselineText = "Building baseline"
 var noEventsText = "No more events today"
 var noValueText = "--"
-var maxCountItems = 3
 var maxCountShown = 99
+var todayText = " today"
+var maxAlarmTimes = 3
+var maxAlarmTimes12h = 2
+var noAlarmsText = "No alarms"
+var shortWeekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
 
 var stageNames = ["deep", "light", "rem", "awake"]
 
@@ -286,8 +295,84 @@ function buildQuality(model, entry, record) {
     model.textRight = valueText(record, entry.showUnit)
 }
 
-function buildScale(model, entry, record) {
+// The last reading with its recent history to the right (heart rate): the
+// record's `sparkline` is a short list of slot values, 0 where nothing was
+// measured, between `sparkMin` and `sparkMax`. With no history the value
+// alone is shown.
+var maxSparkSlots = 48
+
+function buildSpark(model, entry, record) {
+    var valid = hasValue(record)
+    model.noData = !valid
+    if (!valid) {
+        model.textLeft = entry.noDataText || noDataText
+        return
+    }
+    model.textLeft = valueText(record, entry.showUnit)
+    var line = record.sparkline
+    if (!line || !line.length)
+        return
+    var values = []
+    var low = Infinity
+    var high = -Infinity
+    for (var i = 0; i < line.length && i < maxSparkSlots; i++) {
+        var reading = Math.max(0, numberOf(line[i], 0))
+        values.push(reading)
+        if (reading > 0) {
+            low = Math.min(low, reading)
+            high = Math.max(high, reading)
+        }
+    }
+    if (!(high > 0))
+        return
+    // A chart range the caller knows (the day's extremes) wins over the
+    // slots', so the shape does not jump when the window slides.
+    var min = numberOf(record.sparkMin, low)
+    var max = numberOf(record.sparkMax, high)
+    model.spark = { "values": values, "min": Math.min(min, low),
+                    "max": Math.max(max, high) }
+}
+
+// The bands a scale is drawn with. A record may carry its own `bands`
+// ([{lo, hi, label}], same count as the entry's) when the ranges depend on
+// the person, e.g. the VO2 max bands of a given age and sex; the colours and
+// widths stay the catalogue's.
+function scaleBands(entry, record) {
     var bands = entry.bands || []
+    var own = record ? record.bands : null
+    if (!entry.bandsFromRecord || !isArrayLike(own)
+            || own.length !== bands.length)
+        return bands
+    var merged = []
+    for (var i = 0; i < bands.length; i++) {
+        var lo = numberOf(own[i].lo, NaN)
+        var hi = numberOf(own[i].hi, NaN)
+        if (!isFinite(lo) || !isFinite(hi) || hi <= lo)
+            return bands
+        merged.push({
+            "w": bands[i].w, "lo": lo, "hi": hi,
+            "color": bands[i].color,
+            "label": usable(own[i].label) ? String(own[i].label)
+                                          : bands[i].label
+        })
+    }
+    return merged
+}
+
+function isArrayLike(value) {
+    return !!value && typeof value !== "string" && value.length !== undefined
+}
+
+// entry options of the scale layout:
+//   valueFirst        value on the left, grade on the right
+//   bandsFromRecord   see scaleBands()
+//   leftFrom          the record field shown on the left (e.g. the 5k
+//                     prediction); the value moves to the right
+//   rightFrom         with leftFrom: the record field shown on the right
+//                     instead of the value (Training Effect: anaerobic)
+//   gradeInTitle      "<title> · <grade>" on the first line
+function buildScale(model, entry, record) {
+    var bands = scaleBands(entry, record)
     var reading = record ? numberOf(record.metric, -1) : -1
     var baselineMissing = !!record && record.hasBaseline === false
     var valid = !!record && record.available !== false
@@ -306,8 +391,17 @@ function buildScale(model, entry, record) {
         grade = entry.baselineText || baselineText
     else
         grade = noDataText
+    if (valid && entry.gradeInTitle)
+        model.title = entry.title + " \u00b7 " + grade
     if (!valid && value === "") {
         model.textLeft = grade
+        return
+    }
+    if (valid && entry.leftFrom) {
+        var extra = record[entry.leftFrom]
+        model.textLeft = usable(extra) ? String(extra) : grade
+        var other = entry.rightFrom ? record[entry.rightFrom] : value
+        model.textRight = usable(other) ? String(other) : value
         return
     }
     model.textLeft = entry.valueFirst ? value : grade
@@ -351,8 +445,9 @@ function buildSleep(model, entry, record) {
         return
     }
     model.bar.segments = segments
-    model.textLeft = score >= 0 ? String(Math.round(score)) : noValueText
-    model.textRight = durationText(minutes)
+    // The time asleep leads (as on the reference glance), the score follows.
+    model.textLeft = durationText(minutes)
+    model.textRight = score >= 0 ? String(Math.round(score)) : ""
 }
 
 function buildStatus(model, entry, record) {
@@ -426,21 +521,28 @@ function countText(count) {
     return count > maxCountShown ? maxCountShown + "+" : String(count)
 }
 
-function buildCounts(model, entry, record, patch) {
-    var counts = patch && patch.state === "ready" && patch.counts
-        ? Array.prototype.slice.call(patch.counts) : []
-    counts = counts.filter(function(c) { return numberOf(c.count, 0) > 0 })
-    counts.sort(function(a, b) {
-        return b.count - a.count
-            || (String(a.app) < String(b.app) ? -1 : 1)
-    })
-    for (var i = 0; i < counts.length && i < maxCountItems; i++) {
-        model.items.push({
-            "icon": counts[i].icon || entry.fallbackIcon || "",
-            "text": countText(counts[i].count)
-        })
+// Notifications received today: the ones still in the list whose time is at
+// or after local midnight (a notification without a time counts). The day
+// comes from ctx.now, so it rolls over when the list is next shown.
+function notificationsToday(times, now) {
+    var start = new Date(now)
+    start.setHours(0, 0, 0, 0)
+    var today = 0
+    for (var i = 0; i < times.length; i++) {
+        if (!isNumber(times[i]) || times[i] >= start.getTime())
+            today++
     }
-    if (model.items.length === 0) {
+    return today
+}
+
+function buildCounts(model, entry, record, patch, ctx) {
+    var times = patch && patch.state === "ready" && patch.times
+        ? Array.prototype.slice.call(patch.times) : []
+    var today = notificationsToday(
+        times, isNumber(ctx.now) ? ctx.now : Date.now())
+    if (today > 0) {
+        model.textLeft = countText(today) + todayText
+    } else {
         model.noData = true
         model.textLeft = entry.noDataText || noDataText
     }
@@ -490,10 +592,66 @@ function buildTimeline(model, entry, record, patch, ctx) {
                       + String(next.title || "")).replace(/\s+$/, "")
 }
 
+// Sunrise and sunset with how far the daylight has got (Garmin's sun
+// glance): the title carries the time to the next one, the bar the day.
+function buildSun(model, entry, record, patch) {
+    var state = patch ? patch.state : ""
+    model.noData = state !== "ready"
+    model.bar = emptyBar(false)
+    if (state === "nolocation") {
+        model.textLeft = entry.noDataText || noDataText
+        return
+    }
+    if (state === "noevent") {
+        model.textLeft = patch.up ? "Sun up all day" : "No sunrise today"
+        return
+    }
+    if (state !== "ready") {
+        model.textLeft = noDataText
+        return
+    }
+    var minutes = Math.max(0, Math.round(patch.untilMs / 60000))
+    model.title = (patch.kind === "sunset" ? "Sunset in " : "Sunrise in ")
+        + durationText(minutes)
+    model.bar.segments.push(
+        { "from": 0, "to": 1, "color": entry.accent, "thick": false })
+    model.bar.marker = clamp01(patch.progress)
+    model.textLeft = formatTime(patch.sunriseMs, !!patch.use12h)
+    model.textRight = formatTime(patch.sunsetMs, !!patch.use12h)
+}
+
+// The alarms that are switched on, soonest first, with the day of the
+// soonest one on the right; the glance opens the Alarm app.
+function buildAlarm(model, entry, record, patch) {
+    var ready = !!patch && patch.state === "ready"
+    var alarms = ready && patch.alarms
+        ? Array.prototype.slice.call(patch.alarms) : []
+    if (alarms.length === 0) {
+        model.noData = true
+        model.textLeft = ready ? (entry.noDataText || noAlarmsText)
+                               : noDataText
+        return
+    }
+    var use12h = !!patch.use12h
+    var shown = alarms.slice(0, use12h ? maxAlarmTimes12h : maxAlarmTimes)
+    var times = []
+    for (var i = 0; i < shown.length; i++)
+        times.push(formatTime(shown[i].nextMs, use12h))
+    model.textLeft = times.join("  ")
+    if (alarms.length > shown.length)
+        model.textLeft += "  +" + (alarms.length - shown.length)
+    var days = numberOf(patch.nextDayOffset, 0)
+    model.textRight = days <= 0 ? "Today" : days === 1 ? "Tomorrow"
+        : shortWeekdays[new Date(alarms[0].nextMs).getDay()]
+}
+
 var builders = {
+    "alarm": buildAlarm,
+    "sun": buildSun,
     "progress": buildProgress,
     "quality": buildQuality,
     "scale": buildScale,
+    "spark": buildSpark,
     "sleep-stages": buildSleep,
     "status": buildStatus,
     "value-pair": buildValuePair,
@@ -513,6 +671,7 @@ function cardModel(entry, record, patch, ctx) {
         "layout": entry.layout,
         "noData": false,
         "bar": null,
+        "spark": null,
         "textLeft": "",
         "textRight": "",
         "items": []
@@ -532,5 +691,5 @@ function cardModel(entry, record, patch, ctx) {
 function hasBar(layout) {
     return layout === "progress" || layout === "quality"
         || layout === "scale" || layout === "sleep-stages"
-        || layout === "timeline"
+        || layout === "timeline" || layout === "sun"
 }

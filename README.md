@@ -55,7 +55,7 @@ graph line, and a value line (left, with an optional right-aligned value).
 `src/qml/GlanceCard.qml` draws one card and `src/qml/GlanceBar.qml` its graph
 (a thin full-goal line with a thicker progress line, or coloured segments with
 a notch on the active one). Name-only cards (Calculator, any installed app)
-and two-line cards (Weather, Workouts, Last Activity) use the same view.
+and two-line cards (Weather, Last Activity) use the same view.
 Long and scaled text wraps and the card grows; nothing is clipped.
 
 Every size, font, spacing and colour comes from the `GlanceStyle` singleton
@@ -77,12 +77,23 @@ buttons, and an Add section with every glance and installed app that is not in
 the list yet. The page and the list share the catalogue and the key, so a
 change in either appears in the other. The page is created only when opened.
 
-Goals live in the Fitness runtime (Steps 10,000, Calories 2,500, Floors 10) and
-reach the shell as the record's `goal` field. Fitness publishes additive
-fields (`goal`, `metric`, `hasBaseline`, `score`, `durationMinutes`,
-`valueLeft`, `valueRight`, `items`) next to the existing ones.
+The Steps goal is automatic (adaptive from the prior days, else 7,500) and
+the Calories glance shows the estimated total with its projected end-of-day
+value; both are computed in the Fitness runtime and reach the shell as the
+record's `goal` field. Fitness publishes additive fields (`goal`, `metric`,
+`hasBaseline`, `score`, `durationMinutes`, `valueLeft`, `valueRight`, `items`,
+`sparkline`, `detail`) next to the existing ones.
 
-Calendar, Weather and Notifications are read from the system by
+Tapping Weather, Sun, VO2 Max, Training Status, Training Effect, Endurance,
+Last Activity, Steps, Heart Rate, Sleep, Calories or Readiness opens a multi-page detail
+screen from `src/qml/details/` (one `DetailPager`, a pure `Details*.js` page
+builder per glance, swipe right goes back). The pages, formulas, data audit
+and versioned data contracts are in `GLANCE_DETAILS.md` (BolideOS project
+root); the MicroCore sync design is in `GLANCE_SYNC.md`; the Readiness formula is in
+`READINESS_RESEARCH.md` and the HRV / Stress / Respiration feasibility answer in
+`HRV_STRESS_RESPIRATION_RESEARCH.md`. Details never start a timer, poll or fetch.
+
+Calendar, Weather, Sun, Alarm and Notifications are read from the system by
 `src/qml/glances/GlanceSource*.qml`. Each loads asynchronously, only when its
 glance is in the list and the list has been shown once, and then follows the
 source's change signals. There are no timers or polling, and nothing runs at

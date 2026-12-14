@@ -6,7 +6,7 @@
  *
  *   | accent  [icon] Name
  *   | bar     graph line (GlanceBar)            (optional)
- *   | bar     value left ............ value right
+ *   | bar     value left ............ value right (or a spark graph)
  *   | bar     [icon] 2 h ago   [icon] 6h 30m   (optional, dual-icon/counts)
  *
  * It draws the plain model GlanceData.cardModel() builds and reads every
@@ -123,21 +123,36 @@ MouseArea {
             objectName: "glanceCardText"
             visible: card.hasText
             width: content.width
-            height: visible ? Math.max(leftLabel.height, rightLabel.height) : 0
+            height: visible ? Math.max(leftLabel.height, rightLabel.height,
+                                       spark.visible ? spark.height : 0) : 0
 
             Label {
                 id: leftLabel
                 objectName: "glanceCardLeft"
                 anchors.left: parent.left
-                anchors.right: rightLabel.visible
-                               ? rightLabel.left : parent.right
-                anchors.rightMargin: rightLabel.visible
+                anchors.right: spark.visible ? spark.left
+                               : rightLabel.visible ? rightLabel.left
+                                                    : parent.right
+                anchors.rightMargin: spark.visible || rightLabel.visible
                                      ? GlanceStyle.itemSpacing : 0
                 text: card.info.textLeft || ""
                 font: GlanceStyle.valueFont
                 color: card.info.noData
                        ? GlanceStyle.textNoData : GlanceStyle.textPrimary
                 wrapMode: Text.Wrap
+            }
+
+            // The history graph of a spark glance (heart rate), where the
+            // right value would be.
+            GlanceSpark {
+                id: spark
+                objectName: "glanceCardSpark"
+                visible: !!card.info.spark
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                width: parent.width * GlanceStyle.sparkWidthShare
+                spec: card.info.spark || null
+                color: card.accentColor
             }
 
             Label {

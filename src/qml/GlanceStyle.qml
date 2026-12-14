@@ -71,6 +71,14 @@ QtObject {
     // Space between the two parts of line 3 and between line-2 items.
     readonly property real itemSpacing: Dims.l(2.5)
 
+    // ---- Spark graph (the heart-rate history at the right of a row) -------
+    // Two text lines tall, half the card wide; a column is never shorter than
+    // sparkBase so the lowest reading still shows.
+    readonly property real sparkHeight: Math.round(2 * valueSize)
+    readonly property real sparkWidthShare: 0.5
+    readonly property real sparkBase: Dims.l(1.2)
+    readonly property real sparkGap: 1
+
     // ---- Bars -------------------------------------------------------------
     readonly property real lineThin: Dims.l(1.0)
     readonly property real lineThick: Dims.l(2.6)
@@ -78,6 +86,84 @@ QtObject {
     readonly property real notchWidth: Dims.l(1.1)
     readonly property real notchHeight: Dims.l(4.4)
     readonly property real barRadius: Dims.l(0.5)
+
+    // ---- Detail screens (qml/details/) -------------------------------------
+    // Every size of the multi-page detail framework. Text never goes below
+    // the glance value size, so a detail is as readable as its card.
+    readonly property real detailSideInset: Dims.w(8)
+    // Round panels clip the top and the bottom of a page.
+    readonly property real detailTopInset: Dims.h(12)
+    readonly property real detailBottomInset: Dims.h(10)
+    readonly property real detailGap: Dims.l(2.2)
+    readonly property real detailCaptionSize:
+        Math.round(UiScale.textPx(Dims.l(4.4)))
+    // The one number a page leads with. It follows the text size only up to
+    // 1.4x: beyond that it would push the page's content off the screen.
+    readonly property real detailBigSize:
+        Math.round(Math.min(UiScale.textPx(Dims.l(15)), Dims.l(15) * 1.4))
+    readonly property real detailUnitSize: nameSize
+    readonly property real detailLabelSize:
+        Math.round(UiScale.textPx(Dims.l(5.4)))
+    readonly property real detailRowSize: valueSize
+    readonly property real detailSmallSize: valueSize
+    readonly property font detailCaptionFont: Qt.font({
+        "family": fontFamily,
+        "pixelSize": detailCaptionSize,
+        "styleName": "Bold"
+    })
+    readonly property font detailBigFont: Qt.font({
+        "family": fontFamily,
+        "pixelSize": detailBigSize,
+        "styleName": "Bold"
+    })
+    readonly property font detailUnitFont: Qt.font({
+        "family": fontFamily,
+        "pixelSize": detailUnitSize
+    })
+    readonly property font detailLabelFont: Qt.font({
+        "family": fontFamily,
+        "pixelSize": detailLabelSize,
+        "styleName": "Bold"
+    })
+    readonly property font detailRowFont: Qt.font({
+        "family": fontFamily,
+        "pixelSize": detailRowSize
+    })
+    readonly property font detailRowBoldFont: Qt.font({
+        "family": fontFamily,
+        "pixelSize": detailRowSize,
+        "styleName": "Bold"
+    })
+    // Page dots and the day/page arrows. The arrow hit box is at least twice
+    // the drawn glyph, because the watch sleeps before small targets are hit.
+    readonly property real dotSize: Dims.l(2.2)
+    readonly property real dotGap: Dims.l(1.6)
+    readonly property real dotActiveScale: 1.6
+    readonly property real arrowSize: Dims.l(6)
+    readonly property real arrowHit: Dims.l(22)
+    readonly property real arrowHeight: arrowHit * 0.7
+    // More pages than this and the dots would not fit; they are left out.
+    readonly property int maxDots: 12
+    // How far a horizontal detail is dragged past its first page to go back.
+    readonly property real backOvershoot: Dims.w(12)
+    readonly property real detailIconSize: Dims.l(8)
+    readonly property real detailRowMax: Dims.h(22)
+    // The height a row's gauge takes: the bar plus the gap above it.
+    readonly property real barBlock:
+        Math.max(notchHeight, lineThick) + lineSpacing
+    // Charts.
+    readonly property real chartBarMin: 2
+    readonly property real chartBarGap: Dims.l(0.8)
+    readonly property real chartHeight: Dims.h(30)
+    readonly property real trendDot: Dims.l(2)
+    readonly property real trendLine: Dims.l(0.8)
+    // One row of a sleep-phase chart: the least it is drawn, and the most.
+    readonly property real hypnogramRowMin: Dims.h(5)
+    readonly property real hypnogramRowMax: Dims.h(9)
+    // The smallest the sun dial is drawn; its legend lines give way first.
+    readonly property real dialMinDiameter: Dims.h(30)
+    readonly property real ringThickness: Dims.l(5)
+    readonly property real ringTick: Dims.l(1.1)
 
     // ---- Colours ----------------------------------------------------------
     readonly property color textPrimary: "#FFFFFF"
@@ -97,14 +183,19 @@ QtObject {
         "green": "#4CAF50",
         "blue": "#2196F3",
         "purple": "#9C27B0",
-        "grey": "#6E6E6E"
+        "grey": "#6E6E6E",
+        // Sun dial: daylight, then the three twilights, then night.
+        "daylight": "#FFD54F",
+        "civil": "#FF8A65",
+        "nautical": "#5C6BC0",
+        "astronomical": "#3949AB",
+        "night": "#303F9F"
     })
 
     // One fixed colour per metric: its accent bar, icon and progress fill.
     readonly property var accents: ({
         "steps": "#8BC34A",
         "calories": "#FF9800",
-        "floors": "#2196F3",
         "heart-rate": "#F44336",
         "workouts": "#4CAF50",
         "readiness": "#2196F3",
@@ -112,19 +203,18 @@ QtObject {
         "sleep": "#9C27B0",
         "hrv": "#9C27B0",
         "stress": "#E91E63",
-        "pulse-ox": "#2196F3",
         "respiration": "#00BCD4",
-        "temperature": "#FF9800",
         "sensors-lab": "#FF9800",
         "distance": "#03A9F4",
         "endurance": "#4CAF50",
-        "altitude": "#607D8B",
-        "body-battery": "#8BC34A",
         "recovery": "#3F51B5",
-        "health": "#4CAF50",
         "calendar": "#2196F3",
         "notifications": "#FFC107",
         "weather": "#03A9F4",
+        "sun": "#FFB300",
+        "vo2max": "#26A69A",
+        "training-effect": "#FF7043",
+        "alarm": "#7E57C2",
         "app": "#9E9E9E",
         "edit": "#9E9E9E"
     })
