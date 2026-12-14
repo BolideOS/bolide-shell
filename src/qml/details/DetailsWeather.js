@@ -41,7 +41,7 @@
 .pragma library
 .import "../GlanceData.js" as GlanceData
 .import "DetailModel.js" as M
-.import "../today/weathericons.js" as Icons
+.import "../weathericons.js" as Icons
 
 var hourlyCount = 5
 var dayCount = 4

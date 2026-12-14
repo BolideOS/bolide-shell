@@ -34,8 +34,7 @@
         <file alias="glances/GlanceSourceAlarm.qml">qml/glances/GlanceSourceAlarm.qml</file>
         <file alias="glances/AlarmGlance.js">qml/glances/AlarmGlance.js</file>
         <file alias="glances/Solar.js">qml/glances/Solar.js</file>
-        <file alias="weathericons.js">qml/today/weathericons.js</file>
-        <file alias="today/weathericons.js">qml/today/weathericons.js</file>
+        <file alias="weathericons.js">qml/weathericons.js</file>
         <file alias="details/DetailArrow.qml">qml/details/DetailArrow.qml</file>
         <file alias="details/DetailBars.qml">qml/details/DetailBars.qml</file>
         <file alias="details/DetailColumns.qml">qml/details/DetailColumns.qml</file>
