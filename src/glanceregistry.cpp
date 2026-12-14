@@ -6,6 +6,7 @@
 
 #include "glanceregistry.h"
 
+#include <QDBusArgument>
 #include <QDBusConnection>
 #include <QDBusError>
 #include <QDir>
@@ -16,6 +17,46 @@
 #include <QStandardPaths>
 
 GlanceRegistry *GlanceRegistry::s_instance = nullptr;
+
+// QtDBus hands the maps and lists nested inside an a{sv} argument over as
+// opaque QDBusArgument values, which QML cannot read. Rebuild them as
+// QVariantMap / QVariantList / QStringList so that records such as the
+// glance `detail` and `route` maps reach QML intact.
+static QVariant plainVariant(const QVariant &value)
+{
+    if (value.userType() != qMetaTypeId<QDBusArgument>())
+        return value;
+
+    const QDBusArgument argument = value.value<QDBusArgument>();
+    if (argument.currentType() != QDBusArgument::ArrayType
+        && argument.currentType() != QDBusArgument::MapType)
+        return value;
+
+    const QString signature = argument.currentSignature();
+    if (signature == QLatin1String("as"))
+        return qdbus_cast<QStringList>(argument);
+    if (signature == QLatin1String("av")) {
+        QVariantList list = qdbus_cast<QVariantList>(argument);
+        for (QVariant &item : list)
+            item = plainVariant(item);
+        return list;
+    }
+    if (signature == QLatin1String("a{sv}")) {
+        QVariantMap map;
+        argument.beginMap();
+        while (!argument.atEnd()) {
+            QString key;
+            QVariant item;
+            argument.beginMapEntry();
+            argument >> key >> item;
+            argument.endMapEntry();
+            map.insert(key, plainVariant(item));
+        }
+        argument.endMap();
+        return map;
+    }
+    return value;
+}
 
 GlanceRegistry *GlanceRegistry::instance()
 {
@@ -73,7 +114,9 @@ void GlanceRegistry::registerGlance(const QString &appId,
 {
     QString key = appId + "/" + glanceId;
 
-    QVariantMap g = data;
+    QVariantMap g;
+    for (auto it = data.constBegin(); it != data.constEnd(); ++it)
+        g.insert(it.key(), plainVariant(it.value()));
     g[QStringLiteral("appId")] = appId;
     g[QStringLiteral("glanceId")] = glanceId;
 

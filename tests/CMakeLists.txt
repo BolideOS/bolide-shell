@@ -64,8 +64,14 @@ target_include_directories(tst_glanceregistry PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/../src)
 target_link_libraries(tst_glanceregistry PRIVATE
     Qt5::Core Qt5::DBus Qt5::Test)
-add_test(NAME tst_glanceregistry
-    COMMAND tst_glanceregistry)
+find_program(DBUS_RUN_SESSION dbus-run-session)
+if(DBUS_RUN_SESSION)
+    add_test(NAME tst_glanceregistry
+        COMMAND ${DBUS_RUN_SESSION} -- $<TARGET_FILE:tst_glanceregistry>)
+else()
+    add_test(NAME tst_glanceregistry
+        COMMAND tst_glanceregistry)
+endif()
 
 add_executable(tst_adaptiveui
     tst_adaptiveui.cpp
