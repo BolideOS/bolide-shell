@@ -150,6 +150,11 @@ QtObject {
     readonly property real arrowSize: Dims.l(6)
     readonly property real arrowHit: Dims.l(22)
     readonly property real arrowHeight: arrowHit * 0.7
+    // The arrows sit in the page's top and bottom insets, where nothing else
+    // is drawn; only what pokes out past an inset is kept free of content.
+    readonly property real arrowTopReserve: Math.max(0, arrowHeight - detailTopInset)
+    readonly property real arrowBottomReserve:
+        Math.max(0, arrowHeight - detailBottomInset)
     // More pages than this and the dots would not fit; they are left out.
     readonly property int maxDots: 12
     // How far a horizontal detail is dragged past its first page to go back.

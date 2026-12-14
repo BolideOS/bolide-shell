@@ -4,14 +4,16 @@
  *
  * DetailDial.qml: body kind "dial"
  *   { segments: [{from, to, color}], marker, centre: {value, label},
- *     legend: [{label, value, color}], originDeg, ticks }
+ *     legend: [{label, value, value2, color}], originDeg, ticks, fitLegend }
  * A 24-hour ring (the sun screen). `segments` colour fractions of the day;
  * midnight sits at the bottom (`originDeg` 180) so noon is at the top.
  * `marker` is the current time as a fraction, drawn as a dot on the ring.
- * `legend` lists the sunrise, sunset and twilight times, one per line under
- * the ring; at a very large text size the later lines are left out so the
- * ring keeps a usable size. The ring is drawn once from short rotated Rectangles; it
- * has no Canvas, no timer and no animation.
+ * `legend` lists the sunrise, sunset and twilight times under the ring, one
+ * line each; a line with a `value2` holds two times side by side (rise and
+ * set). With `fitLegend` the page counts on every line and the ring takes
+ * what is left; at a very large text size the later lines are left out so the
+ * ring keeps a usable size. The ring is drawn once from short rotated
+ * Rectangles; it has no Canvas, no timer and no animation.
  *
  * BSD License — see project root for full text.
  */
@@ -39,14 +41,37 @@ Item {
     readonly property real diameter:
         Math.max(0, Math.min(width, height - legendShown * legendRow
                                     - GlanceStyle.detailGap))
-    implicitHeight: GlanceStyle.dialMinDiameter
-    // The centre text is left out when the ring is too small to hold it.
+    // What the page counts on: the ring and, with `fitLegend`, every legend
+    // line. It may take as little as `minimumHeight`, and then shows fewer
+    // lines and a smaller ring.
+    implicitHeight: spec.fitLegend && legend.length > 0
+        ? GlanceStyle.dialMinDiameter + GlanceStyle.detailGap
+          + legend.length * legendRow
+        : GlanceStyle.dialMinDiameter
+    readonly property real minimumHeight: GlanceStyle.dialMinDiameter
+    // The centre text shrinks to `centreShrink` of its size to fit the ring,
+    // and is left out, line by line, when even that is too wide.
+    readonly property real centreShrink: 0.72
     readonly property real centreWidth:
-        diameter - 2 * GlanceStyle.ringThickness - 2 * GlanceStyle.detailGap
-    readonly property bool centreFits: spec.centre
-        && centreWidth >= Math.max(
-            centreValueMetrics.advanceWidth(spec.centre.value || ""),
-            centreLabelMetrics.advanceWidth(spec.centre.label || ""))
+        diameter - 2 * GlanceStyle.ringThickness - GlanceStyle.detailGap
+    readonly property bool centreValueFits: !!(spec.centre && spec.centre.value)
+        && centreWidth >= centreShrink
+            * centreValueMetrics.advanceWidth(spec.centre.value)
+    readonly property bool centreLabelFits: !!(spec.centre && spec.centre.label)
+        && centreWidth >= centreShrink
+            * centreLabelMetrics.advanceWidth(spec.centre.label)
+    // One width for every time, so the two columns of a legend line up.
+    readonly property real valueColumn: {
+        var widest = 0
+        for (var i = 0; i < legend.length; i++) {
+            widest = Math.max(widest, centreValueMetrics.advanceWidth(
+                String(legend[i].value || "--")))
+            if (legend[i].value2 !== undefined)
+                widest = Math.max(widest, centreValueMetrics.advanceWidth(
+                    String(legend[i].value2 || "--")))
+        }
+        return Math.ceil(widest)
+    }
     readonly property real marker:
         spec.marker !== undefined && spec.marker !== null ? spec.marker : -1
 
@@ -117,24 +142,30 @@ Item {
 
         Column {
             anchors.centerIn: parent
-            visible: root.centreFits
+            visible: root.centreValueFits || root.centreLabelFits
             width: root.centreWidth
 
             Label {
-                visible: !!(root.spec.centre && root.spec.centre.value)
+                visible: root.centreValueFits
                 width: parent.width
                 text: root.spec.centre ? (root.spec.centre.value || "") : ""
                 font: GlanceStyle.detailRowBoldFont
+                fontSizeMode: Text.HorizontalFit
+                minimumPixelSize: Math.floor(
+                    GlanceStyle.detailRowSize * root.centreShrink)
                 color: GlanceStyle.textPrimary
                 horizontalAlignment: Text.AlignHCenter
                 elide: Text.ElideRight
             }
 
             Label {
-                visible: !!(root.spec.centre && root.spec.centre.label)
+                visible: root.centreLabelFits
                 width: parent.width
                 text: root.spec.centre ? (root.spec.centre.label || "") : ""
                 font: GlanceStyle.detailRowFont
+                fontSizeMode: Text.HorizontalFit
+                minimumPixelSize: Math.floor(
+                    GlanceStyle.detailRowSize * root.centreShrink)
                 color: GlanceStyle.textSecondary
                 horizontalAlignment: Text.AlignHCenter
                 elide: Text.ElideRight
@@ -152,6 +183,7 @@ Item {
             model: root.legend.slice(0, root.legendShown)
 
             Item {
+                readonly property bool paired: modelData.value2 !== undefined
                 width: parent.width
                 height: root.legendRow
 
@@ -167,7 +199,8 @@ Item {
                 Label {
                     anchors.left: swatch.right
                     anchors.leftMargin: GlanceStyle.iconMargin
-                    anchors.right: legendValue.left
+                    anchors.right: parent.paired ? firstValue.left
+                                                 : legendValue.left
                     anchors.rightMargin: GlanceStyle.itemSpacing
                     anchors.verticalCenter: parent.verticalCenter
                     text: modelData.label || ""
@@ -177,12 +210,29 @@ Item {
                 }
 
                 Label {
-                    id: legendValue
-                    anchors.right: parent.right
+                    id: firstValue
+                    visible: parent.paired
+                    anchors.right: legendValue.left
+                    anchors.rightMargin: GlanceStyle.itemSpacing
                     anchors.verticalCenter: parent.verticalCenter
+                    width: root.valueColumn
                     text: modelData.value || "--"
                     font: GlanceStyle.detailRowBoldFont
                     color: GlanceStyle.textPrimary
+                    horizontalAlignment: Text.AlignRight
+                }
+
+                // The only value of a one-value line, the second of a pair.
+                Label {
+                    id: legendValue
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: parent.paired ? root.valueColumn : implicitWidth
+                    text: (parent.paired ? modelData.value2 : modelData.value)
+                          || "--"
+                    font: GlanceStyle.detailRowBoldFont
+                    color: GlanceStyle.textPrimary
+                    horizontalAlignment: Text.AlignRight
                 }
             }
         }

@@ -2184,10 +2184,42 @@ void TestAdaptiveUi::sunDetailStepsThroughDaysAndTapSetsTheRidge()
                     ->isVisible());
     QVERIFY(namedItem(pager, QStringLiteral("detailNextArrow"))->isVisible());
 
+    // A day page shows everything: the ring at least at its smallest, all
+    // three legend lines, and the day in the ring centre.
+    const auto verifyWholeDay = [&] {
+        auto *ring = namedItem(pager, QStringLiteral("detailDial"));
+        QVERIFY(ring);
+        auto *dial = ring->parentItem();
+        QCOMPARE(dial->property("legendShown").toInt(), 3);
+        QVERIFY(ring->width() >= dial->property("minimumHeight").toReal());
+        QVERIFY(dial->property("centreValueFits").toBool());
+        QVERIFY(dial->property("centreLabelFits").toBool());
+    };
+    QTRY_VERIFY(namedItem(pager, QStringLiteral("detailDialLegend")));
+    verifyWholeDay();
+
+    // The arrows sit in the page insets: the header starts below the top
+    // arrow and the body ends above the bottom one.
+    {
+        auto *prev = namedItem(pager, QStringLiteral("detailPreviousArrow"));
+        auto *next = namedItem(pager, QStringLiteral("detailNextArrow"));
+        auto *header = namedItem(pager, QStringLiteral("detailHeader"));
+        auto *body = namedItem(pager, QStringLiteral("detailBody"));
+        QVERIFY(prev && next && header && body);
+        const auto glyphBottom = [](QQuickItem *arrow) {
+            return arrow->mapToScene(QPointF(0, arrow->height())).y();
+        };
+        QVERIFY(header->mapToScene(QPointF(0, 0)).y() >= glyphBottom(prev) - 1);
+        QVERIFY(body->mapToScene(QPointF(0, body->height())).y()
+                <= next->mapToScene(QPointF(0, 0)).y() + 1);
+    }
+
     // Down (or the arrow) moves to tomorrow, up goes back to today.
     VERIFY_NO_COLLISIONS(pager);
     QVERIFY(QMetaObject::invokeMethod(pager, "forward"));
     QTRY_COMPARE(pager->property("currentIndex").toInt(), 8);
+    QTest::qWait(300);
+    verifyWholeDay();
     VERIFY_NO_COLLISIONS(pager);
     QVERIFY(QMetaObject::invokeMethod(pager, "backward"));
     QTRY_COMPARE(pager->property("currentIndex").toInt(), 7);

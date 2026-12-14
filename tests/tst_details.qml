@@ -21,6 +21,8 @@ TestCase {
             Model.trend([1, 2, 3], {}),
             Model.dial({ "segments": [{ "from": 0, "to": 1, "color": "daylight" }] }),
             Model.strip(bar, []),
+            { "kind": "hypnogram",
+              "segments": [{ "from": 0, "to": 1, "stage": "deep" }] },
             Model.textBody("No data", "")
         ]
         for (var i = 0; i < bodies.length; i++) {

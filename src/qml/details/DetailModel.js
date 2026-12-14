@@ -102,7 +102,10 @@ function trend(points, opts) {
     return body
 }
 
-// opts: {segments, marker, centre, legend, originDeg, ticks}
+// opts: {segments, marker, centre, legend, originDeg, ticks, fitLegend}.
+// A legend row is {label, value, color}; with a `value2` it holds two values
+// side by side (sunrise and sunset). `fitLegend` makes the page count on
+// every legend row, so the header lines give way before a row is cut.
 function dial(opts) {
     var o = opts || {}
     return { "kind": "dial", "segments": o.segments || [],
@@ -110,7 +113,7 @@ function dial(opts) {
              "centre": o.centre || null,
              "legend": (o.legend || []).slice(0, maxLegend),
              "originDeg": o.originDeg === undefined ? 180 : o.originDeg,
-             "ticks": o.ticks || 96 }
+             "ticks": o.ticks || 96, "fitLegend": !!o.fitLegend }
 }
 
 // opts (optional): {minRows, focus}. A long legend may be cut down to

@@ -78,41 +78,30 @@ function emptyPage() {
                        "The phone companion sets the location")
 }
 
+// Three lines, each with two times side by side: rise and set, then the
+// ridge or the twilight. The caption and the ring centre say which day it is.
 function legendRows(sky, th, use12h) {
     var flat = sky.flat
     var rows = []
+    rows.push({ "label": "Rise/Set", "value": clock(flat.sunrise, use12h),
+                "value2": clock(flat.sunset, use12h), "color": "daylight" })
     if (th.skylineDeg > 0) {
-        rows.push({ "label": "Sunrise", "value": clock(flat.sunrise, use12h),
+        rows.push({ "label": "Ridge", "value": clock(sky.terrainSunrise, use12h),
+                    "value2": clock(sky.terrainSunset, use12h),
                     "color": "daylight" })
-        rows.push({ "label": "Sunset", "value": clock(flat.sunset, use12h),
-                    "color": "daylight" })
-        rows.push({ "label": "Ridge rise",
-                    "value": clock(sky.terrainSunrise, use12h),
-                    "color": "daylight" })
-        rows.push({ "label": "Ridge set",
-                    "value": clock(sky.terrainSunset, use12h),
-                    "color": "daylight" })
-        rows.push({ "label": "Dawn", "value": clock(sky.terrainDawn, use12h),
-                    "color": "civil" })
-        rows.push({ "label": "Dusk", "value": clock(sky.terrainDusk, use12h),
+        rows.push({ "label": "Dawn/Dusk",
+                    "value": clock(sky.terrainDawn, use12h),
+                    "value2": clock(sky.terrainDusk, use12h),
                     "color": "civil" })
         return rows
     }
     var length = sky.terrainSunrise !== null && sky.terrainSunset !== null
         ? (sky.terrainSunset - sky.terrainSunrise) / 60000
         : (sky.state === "alwaysAbove" ? 24 * 60 : 0)
-    rows.push({ "label": "Sunrise", "value": clock(sky.terrainSunrise, use12h),
-                "color": "daylight" })
-    rows.push({ "label": "Sunset", "value": clock(sky.terrainSunset, use12h),
-                "color": "daylight" })
-    rows.push({ "label": "Dawn", "value": clock(sky.terrainDawn, use12h),
-                "color": "civil" })
-    rows.push({ "label": "Dusk", "value": clock(sky.terrainDusk, use12h),
-                "color": "civil" })
-    rows.push({ "label": "Day length",
-                "value": GlanceData.durationText(length), "color": "sun" })
-    rows.push({ "label": "Solar noon", "value": clock(flat.solarNoon, use12h),
-                "color": "sun" })
+    rows.push({ "label": "Dawn/Dusk", "value": clock(sky.terrainDawn, use12h),
+                "value2": clock(sky.terrainDusk, use12h), "color": "civil" })
+    rows.push({ "label": "Day/Noon", "value": GlanceData.durationText(length),
+                "value2": clock(flat.solarNoon, use12h), "color": "sun" })
     return rows
 }
 
@@ -147,10 +136,15 @@ function dayPage(offset, ctx) {
         "marker": offset === 0 ? (ctx.nowMs - dayStart) / dayLengthMs : -1,
         "centre": { "value": M.dayLabel(dayStart, ctx.nowMs),
                     "label": M.dateText(dayStart) },
-        "legend": legendRows(sky, th, ctx.use12h)
+        "legend": legendRows(sky, th, ctx.use12h),
+        "fitLegend": true
     })
+    // The ridge is named on the caption: the footer is the first line to go
+    // when the page is short of room.
+    var caption = th.skylineDeg > 0
+        ? "SUN \u00B7 RIDGE " + Math.round(th.skylineDeg) + "\u00B0" : "SUN"
     return M.withAction(
-        M.page("sun-" + offset, "sun", "SUN", null, body,
+        M.page("sun-" + offset, "sun", caption, null, body,
                footerText(sky, th)),
         "horizon")
 }

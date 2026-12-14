@@ -34,12 +34,27 @@ TestCase {
         return c
     }
 
+    // The legend lines hold two times each: rise and set, dawn and dusk.
+    readonly property var cells: ({
+        "Sunrise": ["Rise/Set", "value"], "Sunset": ["Rise/Set", "value2"],
+        "Ridge rise": ["Ridge", "value"], "Ridge set": ["Ridge", "value2"],
+        "Dawn": ["Dawn/Dusk", "value"], "Dusk": ["Dawn/Dusk", "value2"],
+        "Day length": ["Day/Noon", "value"],
+        "Solar noon": ["Day/Noon", "value2"]
+    })
+
     function row(page, label) {
         var legend = page.body.legend
         for (var i = 0; i < legend.length; i++)
             if (legend[i].label === label)
                 return legend[i]
         return null
+    }
+
+    // The time shown for a named event, or null when the page has none.
+    function time(page, name) {
+        var line = row(page, cells[name][0])
+        return line ? line[cells[name][1]] : null
     }
 
     function daylightShare(page) {
@@ -79,7 +94,7 @@ TestCase {
     function test_the_times_move_from_day_to_day() {
         var today = Sun.pageAt(Sun.initialIndex, ctx({}))
         var later = Sun.pageAt(Sun.initialIndex + 20, ctx({}))
-        verify(row(today, "Sunset").value !== row(later, "Sunset").value)
+        verify(time(today, "Sunset") !== time(later, "Sunset"))
     }
 
     function test_only_today_has_the_now_marker() {
@@ -97,24 +112,43 @@ TestCase {
         var page = Sun.pageAt(Sun.initialIndex, ctx({}))
         var day = Solar.localDayStartMs(now)
         var ev = Solar.dayEvents(day, 46.5, lon)
-        compare(page.body.legend.length, 6)
-        compare(row(page, "Sunrise").value,
+        compare(page.body.legend.length, 3)
+        compare(time(page, "Sunrise"),
                 GlanceData.formatTime(ev.sunrise, false))
-        compare(row(page, "Sunset").value,
+        compare(time(page, "Sunset"),
                 GlanceData.formatTime(ev.sunset, false))
-        compare(row(page, "Dawn").value,
+        compare(time(page, "Dawn"),
                 GlanceData.formatTime(ev.civilDawn, false))
-        compare(row(page, "Dusk").value,
+        compare(time(page, "Dusk"),
                 GlanceData.formatTime(ev.civilDusk, false))
-        compare(row(page, "Solar noon").value,
+        compare(time(page, "Solar noon"),
                 GlanceData.formatTime(ev.solarNoon, false))
-        compare(row(page, "Day length").value,
+        compare(time(page, "Day length"),
                 GlanceData.durationText(ev.dayLengthMs / 60000))
     }
 
     function test_twelve_hour_clocks_are_used_when_asked() {
         var page = Sun.pageAt(Sun.initialIndex, ctx({ "use12h": true }))
-        verify(/(AM|PM)$/.test(row(page, "Sunset").value))
+        verify(/(AM|PM)$/.test(time(page, "Sunset")))
+    }
+
+    function test_every_legend_line_holds_two_times_and_the_page_needs_them_all() {
+        for (var offset = 0; offset < 2; offset++) {
+            var page = Sun.pageAt(Sun.initialIndex,
+                                  ctx({ "horizonDeg": offset * 10 }))
+            compare(page.body.legend.length, 3)
+            for (var i = 0; i < 3; i++) {
+                verify(page.body.legend[i].value2 !== undefined)
+                verify(page.body.legend[i].value !== "")
+            }
+            compare(page.body.fitLegend, true)
+        }
+    }
+
+    function test_the_ridge_is_named_on_the_caption() {
+        compare(Sun.pageAt(Sun.initialIndex, ctx({})).caption, "SUN")
+        compare(Sun.pageAt(Sun.initialIndex, ctx({ "horizonDeg": 10 })).caption,
+                "SUN \u00B7 RIDGE 10\u00B0")
     }
 
     function test_the_dial_runs_from_night_through_day_and_back() {
@@ -144,12 +178,12 @@ TestCase {
     function test_a_ridge_brings_dusk_forward_and_shrinks_the_day() {
         var open = Sun.pageAt(Sun.initialIndex, ctx({}))
         var ridge = Sun.pageAt(Sun.initialIndex, ctx({ "horizonDeg": 15 }))
-        compare(ridge.body.legend.length, 6)
-        verify(row(ridge, "Ridge set") !== null)
-        verify(row(ridge, "Ridge rise") !== null)
-        compare(row(ridge, "Sunset").value, row(open, "Sunset").value)
-        verify(row(ridge, "Ridge set").value < row(open, "Sunset").value)
-        verify(row(ridge, "Dusk").value < row(open, "Dusk").value)
+        compare(ridge.body.legend.length, 3)
+        verify(time(ridge, "Ridge set") !== null)
+        verify(time(ridge, "Ridge rise") !== null)
+        compare(time(ridge, "Sunset"), time(open, "Sunset"))
+        verify(time(ridge, "Ridge set") < time(open, "Sunset"))
+        verify(time(ridge, "Dusk") < time(open, "Dusk"))
         verify(daylightShare(ridge) < daylightShare(open))
         verify(ridge.footer.indexOf("Ridge 15\u00B0: dusk ") === 0,
                ridge.footer)
@@ -167,7 +201,7 @@ TestCase {
     function test_the_observer_height_lets_the_sun_last_a_little_longer() {
         var low = Sun.pageAt(Sun.initialIndex, ctx({}))
         var high = Sun.pageAt(Sun.initialIndex, ctx({ "elevationM": 3000 }))
-        verify(row(high, "Sunset").value >= row(low, "Sunset").value)
+        verify(time(high, "Sunset") >= time(low, "Sunset"))
         verify(daylightShare(high) >= daylightShare(low))
     }
 
@@ -192,9 +226,9 @@ TestCase {
                               ctx({ "nowMs": june, "lat": 78, "lon": 15 }))
         compare(page.body.segments.length, 1)
         compare(page.body.segments[0].color, "daylight")
-        compare(row(page, "Sunrise").value, "--")
-        compare(row(page, "Sunset").value, "--")
-        compare(row(page, "Day length").value, "24h")
+        compare(time(page, "Sunrise"), "--")
+        compare(time(page, "Sunset"), "--")
+        compare(time(page, "Day length"), "24h")
         compare(Model.validate(page).length, 0)
     }
 
@@ -203,8 +237,8 @@ TestCase {
         var page = Sun.pageAt(Sun.initialIndex,
                               ctx({ "nowMs": december, "lat": 78, "lon": 15 }))
         compare(daylightShare(page), 0)
-        compare(row(page, "Sunrise").value, "--")
-        compare(row(page, "Day length").value, "--")
+        compare(time(page, "Sunrise"), "--")
+        compare(time(page, "Day length"), "--")
     }
 
     function test_without_a_location_the_page_says_so_and_has_no_action() {

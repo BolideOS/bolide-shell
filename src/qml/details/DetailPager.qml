@@ -140,8 +140,8 @@ Item {
         delegate: DetailPage {
             width: view.width
             height: view.height
-            topReserve: root.showArrows ? GlanceStyle.arrowHeight : 0
-            bottomReserve: root.showArrows ? GlanceStyle.arrowHeight : 0
+            topReserve: root.showArrows ? GlanceStyle.arrowTopReserve : 0
+            bottomReserve: root.showArrows ? GlanceStyle.arrowBottomReserve : 0
             spec: root.specFor(index)
             onActionTriggered: root.actionRequested(action)
         }
