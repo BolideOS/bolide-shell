@@ -54,8 +54,13 @@ Item {
     }
     // A body that can do with less (a long legend cut down to a few rows)
     // gives way before the caption, the value and the label do.
+    // A body that asks to come first (`bodyFirst`) is kept whole before any
+    // header line is: the sun dial and its three legend lines.
+    readonly property bool bodyFirst:
+        !!(bodyLoader.item && bodyLoader.item.bodyFirst === true)
     readonly property real bodyNeed:
-        bodyLeast < bodyWants
+        bodyFirst ? Math.min(bodyWants, avail)
+        : bodyLeast < bodyWants
         ? Math.max(bodyLeast, Math.min(
               bodyWants, avail - captionNeed - bigNeed
               - (header && header.label ? labelMetrics.height

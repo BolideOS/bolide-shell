@@ -3,6 +3,7 @@ import QtTest 1.1
 import "../src/qml/details/DetailsSun.js" as Sun
 import "../src/qml/details/DetailModel.js" as Model
 import "../src/qml/glances/Solar.js" as Solar
+import "../src/qml/glances/SunGlance.js" as SunGlance
 import "../src/qml/GlanceData.js" as GlanceData
 
 // The Sun detail pages (GLANCE_DETAILS.md): one page per day with the dial,
@@ -43,10 +44,12 @@ TestCase {
         "Solar noon": ["Day/Noon", "value2"]
     })
 
+    // The ridge line carries its angle in the label ("Ridge 10°").
     function row(page, label) {
         var legend = page.body.legend
         for (var i = 0; i < legend.length; i++)
-            if (legend[i].label === label)
+            if (legend[i].label === label
+                    || legend[i].label.indexOf(label + " ") === 0)
                 return legend[i]
         return null
     }
@@ -143,6 +146,25 @@ TestCase {
             }
             compare(page.body.fitLegend, true)
         }
+    }
+
+    function test_the_ridge_angle_is_in_its_legend_label_too() {
+        var legend = Sun.pageAt(Sun.initialIndex,
+                                ctx({ "horizonDeg": 10 })).body.legend
+        compare(legend[1].label, "Ridge 10\u00B0")
+        compare(Sun.pageAt(Sun.initialIndex, ctx({})).body.legend[1].label,
+                "Dawn/Dusk")
+    }
+
+    function test_without_a_ridge_rise_and_set_are_the_glances_times() {
+        // The glance counts the observer's height; so must the detail.
+        var c = ctx({ "elevationM": 400 })
+        var page = Sun.pageAt(Sun.initialIndex, c)
+        var day = Solar.localDayStartMs(now)
+        var t = SunGlance.dayTimes(day, { "lat": c.lat, "lon": c.lon,
+                                          "elevationM": 400, "horizonDeg": 0 })
+        compare(time(page, "Sunrise"), GlanceData.formatTime(t.sunrise, false))
+        compare(time(page, "Sunset"), GlanceData.formatTime(t.sunset, false))
     }
 
     function test_the_ridge_is_named_on_the_caption() {

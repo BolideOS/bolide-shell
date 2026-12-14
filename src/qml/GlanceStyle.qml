@@ -178,6 +178,9 @@ QtObject {
     readonly property real hypnogramRowMax: Dims.h(9)
     // The smallest the sun dial is drawn; its legend lines give way first.
     readonly property real dialMinDiameter: Dims.h(30)
+    // The ring a dial page asks for before the caption and the footer are
+    // given room: they are dropped for it, not the other way round.
+    readonly property real dialPreferredDiameter: Dims.h(38)
     readonly property real ringThickness: Dims.l(5)
     readonly property real ringTick: Dims.l(1.1)
 

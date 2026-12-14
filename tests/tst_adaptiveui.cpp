@@ -2232,13 +2232,19 @@ void TestAdaptiveUi::sunDetailStepsThroughDaysAndTapSetsTheRidge()
     QVERIFY(QMetaObject::invokeMethod(pager, "backward"));
     QTRY_COMPARE(pager->property("currentIndex").toInt(), 7);
 
-    // A tap on the page steps the ridge angle and the page follows.
-    const auto footerText = [&]() -> QString {
-        auto *footer = namedItem(pager, QStringLiteral("detailFooter"));
-        return footer ? footer->property("text").toString() : QString();
+    // A tap on the page steps the ridge angle and the page follows. The
+    // dial keeps all three legend lines and drops the caption and footer on
+    // a short screen, so the ridge is read from the second legend line.
+    const auto secondLine = [&]() -> QString {
+        auto *ring = namedItem(pager, QStringLiteral("detailDial"));
+        auto *dial = ring ? ring->parentItem() : nullptr;
+        const QVariantList legend =
+            dial ? dial->property("legend").toList() : QVariantList();
+        return legend.size() > 1
+            ? legend.at(1).toMap().value(QStringLiteral("label")).toString()
+            : QString();
     };
-    QTRY_VERIFY2(footerText().startsWith(QStringLiteral("Open horizon")),
-                 qPrintable(footerText()));
+    QTRY_COMPARE(secondLine(), QStringLiteral("Dawn/Dusk"));
     const auto tapPage = [&] {
         QTest::mouseClick(
             m_settingsWindow, Qt::LeftButton, Qt::NoModifier,
@@ -2246,8 +2252,8 @@ void TestAdaptiveUi::sunDetailStepsThroughDaysAndTapSetsTheRidge()
     };
     tapPage();
     QTRY_COMPARE(horizon.value().toInt(), 5);
-    QTRY_VERIFY2(footerText().startsWith(QStringLiteral("Ridge 5")),
-                 qPrintable(footerText()));
+    QTRY_COMPARE(secondLine(), QStringLiteral("Ridge 5\u00B0"));
+    verifyWholeDay();
     tapPage();
     QTRY_COMPARE(horizon.value().toInt(), 10);
 

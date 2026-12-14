@@ -41,17 +41,22 @@ Item {
     readonly property real diameter:
         Math.max(0, Math.min(width, height - legendShown * legendRow
                                     - GlanceStyle.detailGap))
-    // What the page counts on: the ring and, with `fitLegend`, every legend
-    // line. It may take as little as `minimumHeight`, and then shows fewer
-    // lines and a smaller ring.
+    // What the page counts on: a comfortable ring and, with `fitLegend`,
+    // every legend line. It may take as little as `minimumHeight`, and then
+    // shows fewer lines and a smaller ring.
     implicitHeight: spec.fitLegend && legend.length > 0
-        ? GlanceStyle.dialMinDiameter + GlanceStyle.detailGap
+        ? GlanceStyle.dialPreferredDiameter + GlanceStyle.detailGap
           + legend.length * legendRow
         : GlanceStyle.dialMinDiameter
+    // The page keeps this body whole and drops its caption and footer
+    // before it takes a legend line away.
+    readonly property bool bodyFirst: !!spec.fitLegend && legend.length > 0
     readonly property real minimumHeight: GlanceStyle.dialMinDiameter
     // The centre text shrinks to `centreShrink` of its size to fit the ring,
     // and is left out, line by line, when even that is too wide.
     readonly property real centreShrink: 0.72
+    // A legend label shrinks this far before it is cut short.
+    readonly property real labelShrink: 0.7
     readonly property real centreWidth:
         diameter - 2 * GlanceStyle.ringThickness - GlanceStyle.detailGap
     readonly property bool centreValueFits: !!(spec.centre && spec.centre.value)
@@ -205,6 +210,9 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     text: modelData.label || ""
                     font: GlanceStyle.detailRowFont
+                    fontSizeMode: Text.HorizontalFit
+                    minimumPixelSize: Math.floor(
+                        GlanceStyle.detailRowSize * root.labelShrink)
                     color: GlanceStyle.textSecondary
                     elide: Text.ElideRight
                 }

@@ -79,14 +79,22 @@ function emptyPage() {
 }
 
 // Three lines, each with two times side by side: rise and set, then the
-// ridge or the twilight. The caption and the ring centre say which day it is.
+// ridge or the twilight. The ring centre says which day it is; the ridge angle
+// is in the label of its line because the caption is the first thing a short
+// page drops.
 function legendRows(sky, th, use12h) {
     var flat = sky.flat
     var rows = []
-    rows.push({ "label": "Rise/Set", "value": clock(flat.sunrise, use12h),
-                "value2": clock(flat.sunset, use12h), "color": "daylight" })
-    if (th.skylineDeg > 0) {
-        rows.push({ "label": "Ridge", "value": clock(sky.terrainSunrise, use12h),
+    // With no ridge the first line is what the glance shows: the sun at the
+    // observer's own horizon. With a ridge it is the open horizon.
+    var ridge = th.skylineDeg > 0
+    rows.push({ "label": "Rise/Set",
+                "value": clock(ridge ? flat.sunrise : sky.terrainSunrise, use12h),
+                "value2": clock(ridge ? flat.sunset : sky.terrainSunset, use12h),
+                "color": "daylight" })
+    if (ridge) {
+        rows.push({ "label": "Ridge " + Math.round(th.skylineDeg) + "\u00B0",
+                    "value": clock(sky.terrainSunrise, use12h),
                     "value2": clock(sky.terrainSunset, use12h),
                     "color": "daylight" })
         rows.push({ "label": "Dawn/Dusk",
