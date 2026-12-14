@@ -20,6 +20,17 @@ function launchApplication(app) {
     return result !== false
 }
 
+// Finger-down anywhere on the panels: bring the cores up now, so they are
+// online (hotplug takes ~70 ms) by the time the tap that launches an app lands.
+var lastTouchBoostMs = 0
+function touchBoost() {
+    var now = Date.now()
+    if (!requestInteractionBoost || now - lastTouchBoostMs < 2000)
+        return
+    lastTouchBoostMs = now
+    requestInteractionBoost(4000)
+}
+
 // Cached app windows by title (hidden but alive)
 var cachedWindows = {}
 var cachedTimestamps = {}

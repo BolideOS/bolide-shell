@@ -87,6 +87,8 @@ public:
     void setPressAndHoldInterval(int interval);
 
 signals:
+    // Any finger-down inside the area, before children or gestures act on it.
+    void touchPressed();
     void swipeMoved(bool horizontal, qreal delta);
     void swipeReleased(bool horizontal, qreal velocity, bool tracing);
     void pressAndHold(qreal x, qreal y);

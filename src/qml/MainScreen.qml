@@ -144,10 +144,10 @@ Item {
     Component.onCompleted: {
         Desktop.desktop = desktop
         Desktop.panelsGrid = grid
-        Desktop.requestInteractionBoost = function() {
+        Desktop.requestInteractionBoost = function(durationMs) {
             powerProfileDbus.typedCall(
                 "RequestInteractionBoost",
-                [{"type": "i", "value": 5000}],
+                [{"type": "i", "value": durationMs > 0 ? durationMs : 5000}],
                 function(accepted) {
                     if (accepted !== true)
                         console.warn(
@@ -1265,6 +1265,7 @@ Item {
         enabled: !desktop.watchfaceChooserRequested
         pressAndHoldEnabled: desktop.canOpenWatchfaceChooser()
         onPressAndHold: desktop.openWatchfaceChooser()
+        onTouchPressed: if (!displayAmbient) Desktop.touchBoost()
         Component.onCompleted: {
             addPanel(0, 0, centerPanel)
             var al = addPanel(0, 1, bottomPanel)

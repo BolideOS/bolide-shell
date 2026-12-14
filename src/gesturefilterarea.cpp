@@ -91,6 +91,8 @@ bool GestureFilterArea::childMouseEventFilter(QQuickItem *i, QEvent *e)
 
     switch (e->type()) {
     case QEvent::MouseButtonPress:
+        emit touchPressed();
+        return filterMouseEvent(i, static_cast<QMouseEvent *>(e));
     case QEvent::MouseMove:
     case QEvent::MouseButtonRelease:
         return filterMouseEvent(i, static_cast<QMouseEvent *>(e));
@@ -111,6 +113,7 @@ void GestureFilterArea::mousePressEvent(QMouseEvent *event) {
     if (!isEnabled() || !(event->button() & acceptedMouseButtons())) {
         QQuickItem::mousePressEvent(event);
     } else {
+        emit touchPressed();
         m_pressed = true;
         m_velocityX = 0;
         m_velocityY = 0;

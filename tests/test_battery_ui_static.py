@@ -887,9 +887,9 @@ class BatteryUiStaticTests(unittest.TestCase):
             desktop.index("requestInteractionBoost()"),
             desktop.index("app.launchApplication()"),
         )
-        self.assertIn("Desktop.requestInteractionBoost = function()", main)
+        self.assertIn("Desktop.requestInteractionBoost = function(durationMs)", main)
         self.assertIn('"RequestInteractionBoost"', main)
-        self.assertIn('"type": "i", "value": 5000', main)
+        self.assertIn('"type": "i", "value": durationMs > 0 ? durationMs : 5000', main)
 
         launchers = sorted((ROOT / "src" / "applauncher").glob("*.qml"))
         self.assertGreater(len(launchers), 0)
@@ -902,6 +902,18 @@ class BatteryUiStaticTests(unittest.TestCase):
                 r"(?:model\.object|appItem|root\.selectedLauncherItem)"
                 r"\.launchApplication\(\)",
             )
+
+    def test_touch_down_boosts_cores_before_the_launching_tap(self):
+        desktop = self.read(QML / "desktop.js")
+        main = self.read(QML / "MainScreen.qml")
+        gesture = self.read(ROOT / "src" / "gesturefilterarea.cpp")
+        self.assertIn("onTouchPressed: if (!displayAmbient) Desktop.touchBoost()", main)
+        self.assertIn("function touchBoost()", desktop)
+        self.assertIn("now - lastTouchBoostMs < 2000", desktop)
+        self.assertIn("requestInteractionBoost(4000)", desktop)
+        press = gesture.index("case QEvent::MouseButtonPress:")
+        self.assertIn("emit touchPressed();", gesture[press:press + 120])
+        self.assertIn("emit touchPressed();", gesture[gesture.index("::mousePressEvent"):])
 
     def test_watchface_clamps_late_battery_color_lookup(self):
         watchface = self.read(
