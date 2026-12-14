@@ -51,6 +51,7 @@ public:
     Q_INVOKABLE void closeGlance();
     Q_INVOKABLE void markWorkoutsViewReady();
     Q_INVOKABLE void refreshGlances();
+    Q_INVOKABLE void ensureGlancePublisher();
     void prepareFitnessComponent(QQmlEngine *engine);
     Q_INVOKABLE void requestWorkoutsPage();
     void requestGlancesPage();

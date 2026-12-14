@@ -34,6 +34,9 @@ Item {
     property real showRequestedAtMs: 0
     property real preloadRequestedAtMs: 0
     property string pendingPage: ""
+    // A glance detail is opened straight from the glance list, so its first
+    // back goes to the list, not to a Settings menu it never came from.
+    property bool leaveOnFirstBack: false
 
     function prepareMainComponent() {
         if (preparedMainComponent)
@@ -93,6 +96,7 @@ Item {
         wakePreloadTimer.stop()
         hideAnim.stop()
         leaveWorkouts()
+        leaveOnFirstBack = false
         showRequestedAtMs = Date.now()
         if (settingsLoader.item) {
             // Reset to root menu so we don't resume on a sub-page
@@ -114,6 +118,7 @@ Item {
         }
         pendingPage = key
         show()
+        leaveOnFirstBack = /-detail$/.test(key)
         openPendingPage()
     }
 
@@ -234,6 +239,12 @@ Item {
                 leaveWorkouts()
             else
                 hide()
+            return true
+        }
+        if (leaveOnFirstBack && settingsLoader.item
+                && settingsLoader.item.onFirstLayer
+                && settingsLoader.item.onFirstLayer()) {
+            hide()
             return true
         }
         if (settingsLoader.item && settingsLoader.item.goBack)

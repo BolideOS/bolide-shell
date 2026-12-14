@@ -529,6 +529,7 @@ public:
     int workoutRequests() const { return m_workoutRequests; }
     int preloadCount() const { return m_preloadCount; }
     int glanceRefreshCount() const { return m_glanceRefreshCount; }
+    int publisherRequests() const { return m_publisherRequests; }
 
     Q_INVOKABLE void requestWorkoutsPage()
     {
@@ -553,6 +554,7 @@ public:
         ++m_glanceRefreshCount;
         preload();
     }
+    Q_INVOKABLE void ensureGlancePublisher() { ++m_publisherRequests; }
     Q_INVOKABLE void closeGlance() { openGlance({}); }
     Q_INVOKABLE void openGlance(const QVariantMap &data)
     {
@@ -575,6 +577,7 @@ private:
     QVariantMap m_activeGlance;
     int m_workoutRequests = 0;
     int m_glanceRefreshCount = 0;
+    int m_publisherRequests = 0;
 };
 
 class MockGlanceRegistry : public QObject
@@ -858,6 +861,7 @@ private slots:
     void heartRateDetailPagesNowAndWeek();
     void sleepDetailPagesNightPhasesAverageAndScore();
     void caloriesDetailPagesTodayAndWeek();
+    void readinessDetailPagesNumberAndWhatItIsMadeOf();
     void trainingDetailsWithoutARecordSaySo();
     void everyGlanceLayoutFitsAtEveryScale_data();
     void everyGlanceLayoutFitsAtEveryScale();
@@ -896,6 +900,7 @@ private slots:
     void glanceOpensFitnessDirectlyOnTheRequestedPage();
     void settingsDeepLinkNeverShowsTheRootMenuWhileLoading();
     void settingsDeepLinkKeepsBackNavigationAndFallsBackToTheMenu();
+    void glanceDetailBackLeavesSettingsInsteadOfShowingTheMenu();
 
 private:
     void applyScale(
@@ -1647,6 +1652,54 @@ static QList<QQuickItem *> textItems(QQuickItem *root)
     return found;
 }
 
+// Visible texts of the page in view whose lines overlap each other, and
+// texts that leave the pager. The device showed a title over its bar and a
+// footer over a row of day letters, which per-text checks cannot see.
+static QStringList textCollisions(QQuickItem *pager)
+{
+    QStringList out;
+    const QRectF view(pager->mapToScene(QPointF(0, 0)),
+                      QSizeF(pager->width(), pager->height()));
+    struct Line { QString text; QRectF rect; };
+    QList<Line> lines;
+    for (QQuickItem *item : textItems(pager)) {
+        const QString text = item->property("text").toString();
+        if (!item->isVisible() || text.isEmpty() || item->opacity() < 0.5)
+            continue;
+        const qreal w = item->property("contentWidth").toReal();
+        const qreal h = item->property("contentHeight").toReal();
+        const int align = item->property("horizontalAlignment").toInt();
+        qreal x = 0;
+        if (align == Qt::AlignHCenter)
+            x = (item->width() - w) / 2;
+        else if (align == Qt::AlignRight)
+            x = item->width() - w;
+        const QRectF rect(item->mapToScene(QPointF(x, 0)), QSizeF(w, h));
+        if (!rect.intersects(view))
+            continue;
+        lines.append({text, rect});
+    }
+    for (int i = 0; i < lines.size(); ++i) {
+        const QRectF &a = lines.at(i).rect;
+        if (a.top() < view.top() - 1 || a.bottom() > view.bottom() + 1)
+            out << QStringLiteral("outside: %1").arg(lines.at(i).text);
+        for (int j = i + 1; j < lines.size(); ++j) {
+            const QRectF cut = a.intersected(lines.at(j).rect);
+            if (cut.width() > 1 && cut.height() > 1) {
+                out << QStringLiteral("'%1' over '%2' (%3 px)")
+                           .arg(lines.at(i).text, lines.at(j).text)
+                           .arg(cut.height());
+            }
+        }
+    }
+    return out;
+}
+
+// Layout settles on the next frame, so a collision must outlast the retries.
+#define VERIFY_NO_COLLISIONS(pager)                                          \
+    QTRY_VERIFY2(textCollisions(pager).isEmpty(),                            \
+                 qPrintable(textCollisions(pager).join(QStringLiteral("; "))))
+
 // A detail pager inside a 320 x 360 host on top of the test window. `body`
 // is QML that goes inside the host Item (see the tests for the contract).
 QQuickItem *TestAdaptiveUi::createDetailHost(const QString &body)
@@ -1920,7 +1973,10 @@ void TestAdaptiveUi::everyDetailBodyKindFitsTheScreen()
                 continue;
             const QRectF mapped = item->mapRectToItem(
                 page, item->boundingRect());
-            QVERIFY2(!item->property("truncated").toBool(),
+            // A long row label ends in an ellipsis rather than costing the
+            // page a row; every other text must show in full.
+            QVERIFY2(!item->property("truncated").toBool()
+                         || item->objectName() == QLatin1String("detailRowLabel"),
                      qPrintable(QStringLiteral("%1: \"%2\" is cut off")
                                     .arg(id, item->property("text").toString())));
             QVERIFY2(area.adjusted(-0.5, -0.5, 0.5, 0.5).contains(mapped),
@@ -1929,6 +1985,7 @@ void TestAdaptiveUi::everyDetailBodyKindFitsTheScreen()
                                     .arg(mapped.x()).arg(mapped.y())
                                     .arg(mapped.width()).arg(mapped.height())));
         }
+        VERIFY_NO_COLLISIONS(pager);
     }
 }
 
@@ -2074,10 +2131,12 @@ void TestAdaptiveUi::weatherDetailOpensHourlyDaysAndAirPages()
 
     // Down moves to the days, then to the air page; the dots follow.
     for (int page = 1; page <= 2; ++page) {
+    VERIFY_NO_COLLISIONS(pager);
         QVERIFY(QMetaObject::invokeMethod(pager, "forward"));
         QTRY_COMPARE(pager->property("currentIndex").toInt(), page);
     }
     QVERIFY(!pager->property("canGoForward").toBool());
+    VERIFY_NO_COLLISIONS(pager);
     QVERIFY(QMetaObject::invokeMethod(m_settingsRoot, "backToMainMenu"));
     QTRY_VERIFY(!stack->property("currentLayer").value<QObject *>());
 }
@@ -2126,8 +2185,10 @@ void TestAdaptiveUi::sunDetailStepsThroughDaysAndTapSetsTheRidge()
     QVERIFY(namedItem(pager, QStringLiteral("detailNextArrow"))->isVisible());
 
     // Down (or the arrow) moves to tomorrow, up goes back to today.
+    VERIFY_NO_COLLISIONS(pager);
     QVERIFY(QMetaObject::invokeMethod(pager, "forward"));
     QTRY_COMPARE(pager->property("currentIndex").toInt(), 8);
+    VERIFY_NO_COLLISIONS(pager);
     QVERIFY(QMetaObject::invokeMethod(pager, "backward"));
     QTRY_COMPARE(pager->property("currentIndex").toInt(), 7);
     auto *next = namedItem(pager, QStringLiteral("detailNextArrow"));
@@ -2135,6 +2196,7 @@ void TestAdaptiveUi::sunDetailStepsThroughDaysAndTapSetsTheRidge()
         m_settingsWindow, Qt::LeftButton, Qt::NoModifier,
         next->mapToScene(next->boundingRect().center()).toPoint());
     QTRY_COMPARE(pager->property("currentIndex").toInt(), 8);
+    VERIFY_NO_COLLISIONS(pager);
     QVERIFY(QMetaObject::invokeMethod(pager, "backward"));
     QTRY_COMPARE(pager->property("currentIndex").toInt(), 7);
 
@@ -2158,6 +2220,7 @@ void TestAdaptiveUi::sunDetailStepsThroughDaysAndTapSetsTheRidge()
     QTRY_COMPARE(horizon.value().toInt(), 10);
 
     // Swiping right from the edge, like every detail, leaves the screen.
+    VERIFY_NO_COLLISIONS(pager);
     QVERIFY(QMetaObject::invokeMethod(m_settingsRoot, "backToMainMenu"));
     QTRY_VERIFY(!stack->property("currentLayer").value<QObject *>());
 }
@@ -2251,6 +2314,7 @@ void TestAdaptiveUi::vo2DetailPagesSidewaysThroughPredictionsAndHikes()
     QVERIFY(namedItem(pager, QStringLiteral("detailStripBar")));
 
     // Swiping left pages to the 5K prediction with its four-week trend.
+    VERIFY_NO_COLLISIONS(pager);
     QVERIFY(QMetaObject::invokeMethod(pager, "forward"));
     QTRY_COMPARE(pager->property("currentIndex").toInt(), 1);
     QTRY_VERIFY(shownTexts().contains(QStringLiteral("21:22")));
@@ -2269,12 +2333,14 @@ void TestAdaptiveUi::vo2DetailPagesSidewaysThroughPredictionsAndHikes()
     QTRY_COMPARE(onScreenPoints(), 4);
 
     for (int page = 2; page <= 5; ++page) {
+    VERIFY_NO_COLLISIONS(pager);
         QVERIFY(QMetaObject::invokeMethod(pager, "forward"));
         QTRY_COMPARE(pager->property("currentIndex").toInt(), page);
     }
     QVERIFY(!pager->property("canGoForward").toBool());
     QTRY_COMPARE(namedItems(pager, QStringLiteral("detailRow")).size(), 1);
 
+    VERIFY_NO_COLLISIONS(pager);
     QVERIFY(QMetaObject::invokeMethod(m_settingsRoot, "backToMainMenu"));
     QTRY_VERIFY(!stack->property("currentLayer").value<QObject *>());
 }
@@ -2302,6 +2368,7 @@ void TestAdaptiveUi::vo2DetailWithoutARecordSaysSo()
             found = true;
     }
     QVERIFY(found);
+    VERIFY_NO_COLLISIONS(pager);
     QVERIFY(QMetaObject::invokeMethod(m_settingsRoot, "backToMainMenu"));
     QTRY_VERIFY(!stack->property("currentLayer").value<QObject *>());
 }
@@ -2392,22 +2459,26 @@ void TestAdaptiveUi::trainingDetailPagesVerticallyThroughLoadAndRecovery()
     QCOMPARE(namedItems(pager, QStringLiteral("detailRow")).size() >= 3,
              true);
 
+    VERIFY_NO_COLLISIONS(pager);
     QVERIFY(QMetaObject::invokeMethod(pager, "forward"));
     QTRY_COMPARE(pager->property("currentIndex").toInt(), 1);
     QTRY_VERIFY(shownTexts().contains(QStringLiteral("52")));
     QVERIFY(shownTexts().contains(QStringLiteral("Excellent")));
 
+    VERIFY_NO_COLLISIONS(pager);
     QVERIFY(QMetaObject::invokeMethod(pager, "forward"));
     QTRY_COMPARE(pager->property("currentIndex").toInt(), 2);
     QTRY_VERIFY(shownTexts().contains(QStringLiteral("310")));
     QVERIFY(shownTexts().contains(QStringLiteral("Productive")));
 
+    VERIFY_NO_COLLISIONS(pager);
     QVERIFY(QMetaObject::invokeMethod(pager, "forward"));
     QTRY_COMPARE(pager->property("currentIndex").toInt(), 3);
     QTRY_VERIFY(shownTexts().contains(QStringLiteral("18")));
     QVERIFY(shownTexts().contains(QStringLiteral("Recovering as expected")));
     QVERIFY(!pager->property("canGoForward").toBool());
 
+    VERIFY_NO_COLLISIONS(pager);
     QVERIFY(QMetaObject::invokeMethod(m_settingsRoot, "backToMainMenu"));
     QTRY_VERIFY(!stack->property("currentLayer").value<QObject *>());
 }
@@ -2455,17 +2526,20 @@ void TestAdaptiveUi::trainingEffectDetailPagesAerobicAnaerobicWorkout()
     QVERIFY(shownTexts().contains(QStringLiteral("Improving")));
     QVERIFY(namedItem(pager, QStringLiteral("detailStripBar")));
 
+    VERIFY_NO_COLLISIONS(pager);
     QVERIFY(QMetaObject::invokeMethod(pager, "forward"));
     QTRY_COMPARE(pager->property("currentIndex").toInt(), 1);
     QTRY_VERIFY(shownTexts().contains(QStringLiteral("1.2")));
     QVERIFY(shownTexts().contains(QStringLiteral("Minor")));
 
+    VERIFY_NO_COLLISIONS(pager);
     QVERIFY(QMetaObject::invokeMethod(pager, "forward"));
     QTRY_COMPARE(pager->property("currentIndex").toInt(), 2);
     QTRY_VERIFY(shownTexts().contains(QStringLiteral("45:00")));
     QVERIFY(shownTexts().contains(QStringLiteral("96")));
     QVERIFY(!pager->property("canGoForward").toBool());
 
+    VERIFY_NO_COLLISIONS(pager);
     QVERIFY(QMetaObject::invokeMethod(m_settingsRoot, "backToMainMenu"));
     QTRY_VERIFY(!stack->property("currentLayer").value<QObject *>());
 }
@@ -2524,12 +2598,14 @@ void TestAdaptiveUi::enduranceDetailPredictsAndListsHikes()
     QTRY_VERIFY(shownTexts().contains(QStringLiteral("3:03:20")));
     QVERIFY(shownTexts().contains(QStringLiteral("-4 min vs last")));
 
+    VERIFY_NO_COLLISIONS(pager);
     QVERIFY(QMetaObject::invokeMethod(pager, "forward"));
     QTRY_COMPARE(pager->property("currentIndex").toInt(), 1);
     QTRY_VERIFY(shownTexts().contains(QStringLiteral("3:07:20")));
     QVERIFY(shownTexts().contains(QStringLiteral("3:30:00")));
     QVERIFY(!pager->property("canGoForward").toBool());
 
+    VERIFY_NO_COLLISIONS(pager);
     QVERIFY(QMetaObject::invokeMethod(m_settingsRoot, "backToMainMenu"));
     QTRY_VERIFY(!stack->property("currentLayer").value<QObject *>());
 }
@@ -2589,12 +2665,14 @@ void TestAdaptiveUi::lastActivityDetailShowsTheActivityAndOpensTheWorkoutList()
         pager->mapToScene(pager->boundingRect().center()).toPoint());
     QTRY_COMPARE(m_fitnessHost.workoutRequests(), requests + 1);
 
+    VERIFY_NO_COLLISIONS(pager);
     QVERIFY(QMetaObject::invokeMethod(pager, "forward"));
     QTRY_COMPARE(pager->property("currentIndex").toInt(), 1);
     QTRY_VERIFY(shownTexts().contains(QStringLiteral("152 bpm")));
     QVERIFY(shownTexts().contains(QStringLiteral("930 kcal")));
     QVERIFY(!pager->property("canGoForward").toBool());
 
+    VERIFY_NO_COLLISIONS(pager);
     QVERIFY(QMetaObject::invokeMethod(m_settingsRoot, "backToMainMenu"));
     QTRY_VERIFY(!stack->property("currentLayer").value<QObject *>());
 }
@@ -2663,15 +2741,18 @@ void TestAdaptiveUi::stepsDetailPagesTodayWeekAndDistance()
     QTRY_VERIFY(shownTexts().contains(QStringLiteral("1,200")));
     QVERIFY(shownTexts().contains(QStringLiteral("/ 7,500")));
     QVERIFY(shownTexts().contains(QStringLiteral("Last 12 hours")));
+    VERIFY_NO_COLLISIONS(pager);
 
     QVERIFY(QMetaObject::invokeMethod(pager, "forward"));
     QTRY_COMPARE(pager->property("currentIndex").toInt(), 1);
     QTRY_VERIFY(shownTexts().contains(QStringLiteral("7,000")));
     QTRY_VERIFY(namedItem(pager, QStringLiteral("detailGoalLine")));
+    VERIFY_NO_COLLISIONS(pager);
 
     QVERIFY(QMetaObject::invokeMethod(pager, "forward"));
     QTRY_COMPARE(pager->property("currentIndex").toInt(), 2);
     QTRY_VERIFY(shownTexts().contains(QStringLiteral("5.0")));
+    VERIFY_NO_COLLISIONS(pager);
     QVERIFY(!pager->property("canGoForward").toBool());
 
     QVERIFY(QMetaObject::invokeMethod(m_settingsRoot, "backToMainMenu"));
@@ -2737,12 +2818,14 @@ void TestAdaptiveUi::heartRateDetailPagesNowAndWeek()
     QVERIFY(shownTexts().contains(QStringLiteral("Last 12 hours")));
     QTRY_VERIFY(namedItem(pager, QStringLiteral("detailTrendLine")));
 
+    VERIFY_NO_COLLISIONS(pager);
     QVERIFY(QMetaObject::invokeMethod(pager, "forward"));
     QTRY_COMPARE(pager->property("currentIndex").toInt(), 1);
     QTRY_VERIFY(shownTexts().contains(QStringLiteral("50")));
     QVERIFY(shownTexts().contains(QStringLiteral("7-day avg. resting")));
     QVERIFY(!pager->property("canGoForward").toBool());
 
+    VERIFY_NO_COLLISIONS(pager);
     QVERIFY(QMetaObject::invokeMethod(m_settingsRoot, "backToMainMenu"));
     QTRY_VERIFY(!stack->property("currentLayer").value<QObject *>());
 }
@@ -2813,10 +2896,13 @@ void TestAdaptiveUi::sleepDetailPagesNightPhasesAverageAndScore()
         return out;
     };
     QTRY_VERIFY(shownTexts().contains(QStringLiteral("6h 44m")));
-    QVERIFY(shownTexts().contains(QStringLiteral("Calm Sleep")));
+    // The score and its quality stay; the restfulness line is the first to
+    // give way when the page cannot hold everything at this text size.
+    QVERIFY(shownTexts().contains(QStringLiteral("Score 90 \u00b7 Excellent")));
     QVERIFY(shownTexts().contains(QStringLiteral("Deep")));
     QTRY_VERIFY(namedItem(pager, QStringLiteral("detailStripBar")));
 
+    VERIFY_NO_COLLISIONS(pager);
     QVERIFY(QMetaObject::invokeMethod(pager, "forward"));
     QTRY_COMPARE(pager->property("currentIndex").toInt(), 1);
     QTRY_VERIFY(namedItem(pager, QStringLiteral("detailHypnogramPlot")));
@@ -2833,17 +2919,22 @@ void TestAdaptiveUi::sleepDetailPagesNightPhasesAverageAndScore()
     QVERIFY(labelEnd.y() <= m_window->height());
     QVERIFY(labelEnd.x() <= m_window->width());
 
+    VERIFY_NO_COLLISIONS(pager);
     QVERIFY(QMetaObject::invokeMethod(pager, "forward"));
     QTRY_COMPARE(pager->property("currentIndex").toInt(), 2);
     QTRY_VERIFY(shownTexts().contains(QStringLiteral("6h 50m")));
     QVERIFY(shownTexts().contains(QStringLiteral("Average of 5 nights")));
 
+    VERIFY_NO_COLLISIONS(pager);
     QVERIFY(QMetaObject::invokeMethod(pager, "forward"));
     QTRY_COMPARE(pager->property("currentIndex").toInt(), 3);
-    QTRY_VERIFY(shownTexts().contains(QStringLiteral("Bolide Sleep Score v1")));
-    QVERIFY(shownTexts().contains(QStringLiteral("Excellent")));
+    // The footnote naming the formula is the first line to go when the
+    // components need the room; the score, its quality and the bars stay.
+    QTRY_VERIFY(shownTexts().contains(QStringLiteral("Excellent")));
+    QVERIFY(shownTexts().contains(QStringLiteral("Dur")));
     QVERIFY(!pager->property("canGoForward").toBool());
 
+    VERIFY_NO_COLLISIONS(pager);
     QVERIFY(QMetaObject::invokeMethod(m_settingsRoot, "backToMainMenu"));
     QTRY_VERIFY(!stack->property("currentLayer").value<QObject *>());
 }
@@ -2900,12 +2991,78 @@ void TestAdaptiveUi::caloriesDetailPagesTodayAndWeek()
     QVERIFY(shownTexts().contains(QStringLiteral("Projected total")));
     QVERIFY(shownTexts().contains(QStringLiteral("1,824")));
     QTRY_VERIFY(namedItem(pager, QStringLiteral("detailStripBar")));
+    VERIFY_NO_COLLISIONS(pager);
 
     QVERIFY(QMetaObject::invokeMethod(pager, "forward"));
     QTRY_COMPARE(pager->property("currentIndex").toInt(), 1);
     QTRY_VERIFY(shownTexts().contains(QStringLiteral("451")));
     QVERIFY(shownTexts().contains(QStringLiteral("Active calories")));
+    VERIFY_NO_COLLISIONS(pager);
     QVERIFY(!pager->property("canGoForward").toBool());
+
+    QVERIFY(QMetaObject::invokeMethod(m_settingsRoot, "backToMainMenu"));
+    QTRY_VERIFY(!stack->property("currentLayer").value<QObject *>());
+}
+
+void TestAdaptiveUi::readinessDetailPagesNumberAndWhatItIsMadeOf()
+{
+    applyScale(QStringLiteral("standard"), QStringLiteral("standard"));
+    auto *stack = m_settingsRoot->findChild<QQuickItem *>(
+        QStringLiteral("settingsLayerStack"));
+    QVERIFY(stack);
+    const double now = double(QDateTime::currentMSecsSinceEpoch());
+    m_glanceRegistry.glances = {QVariantMap{
+        {"id", "training-readiness"}, {"available", true}, {"value", "71"},
+        {"detail", QVariantMap{
+             {"v", 1}, {"available", true}, {"score", 71},
+             {"id", "moderate"}, {"label", "Moderate"}, {"charge", 82},
+             {"drain", QVariantMap{{"training", 6.5}, {"awake", 4.5}}},
+             {"components", QVariantList{
+                  QVariantMap{{"id", "sleep"}, {"weight", 0.45},
+                              {"value", 0.82}, {"available", true}},
+                  QVariantMap{{"id", "recovery"}, {"weight", 0.25},
+                              {"value", 0.9}, {"available", true}},
+                  QVariantMap{{"id", "load"}, {"weight", 0.15},
+                              {"value", 0.7}, {"available", true}},
+                  QVariantMap{{"id", "resting-hr"}, {"weight", 0.15},
+                              {"value", 0}, {"available", false}}}},
+             {"inputs", QVariantMap{
+                  {"sleepScore", 82}, {"recoveryHours", 12.4},
+                  {"acwr", 1.05}, {"todayTrimp", 26}, {"hoursAwake", 3}}},
+             {"nightEndMs", now - 3 * 3600000.0},
+             {"updatedMs", now - 300000.0}}}}};
+    emit m_glanceRegistry.glancesChanged();
+    const auto restore = qScopeGuard([&] {
+        m_glanceRegistry.glances.clear();
+        emit m_glanceRegistry.glancesChanged();
+    });
+
+    QVERIFY(QMetaObject::invokeMethod(
+        m_settingsRoot, "openPage",
+        Q_ARG(QVariant, QStringLiteral("readiness-detail"))));
+    QTRY_VERIFY(stack->property("currentLayer").value<QObject *>());
+    auto *layer = stack->property("currentLayer").value<QQuickItem *>();
+    QQuickItem *pager = nullptr;
+    QTRY_VERIFY((pager = namedItem(layer, QStringLiteral("detailPager"))));
+    QTRY_COMPARE(pager->property("count").toInt(), 2);
+
+    const auto shownTexts = [&]() {
+        QStringList out;
+        for (QQuickItem *text : textItems(pager)) {
+            if (text->isVisible())
+                out << text->property("text").toString();
+        }
+        return out;
+    };
+    QTRY_VERIFY(shownTexts().contains(QStringLiteral("71")));
+    QVERIFY(shownTexts().contains(QStringLiteral("Moderate")));
+    QTRY_VERIFY(namedItem(pager, QStringLiteral("detailStripBar")));
+    VERIFY_NO_COLLISIONS(pager);
+
+    QVERIFY(QMetaObject::invokeMethod(pager, "forward"));
+    QTRY_COMPARE(pager->property("currentIndex").toInt(), 1);
+    QVERIFY(!pager->property("canGoForward").toBool());
+    VERIFY_NO_COLLISIONS(pager);
 
     QVERIFY(QMetaObject::invokeMethod(m_settingsRoot, "backToMainMenu"));
     QTRY_VERIFY(!stack->property("currentLayer").value<QObject *>());
@@ -2918,6 +3075,7 @@ void TestAdaptiveUi::trainingDetailsWithoutARecordSaySo()
         QStringLiteral("settingsLayerStack"));
     QVERIFY(stack);
     QVERIFY(m_glanceRegistry.glances.isEmpty());
+    const int publisherRequests = m_fitnessHost.publisherRequests();
     const QList<QPair<QString, QString>> routes = {
         {"training-detail", "No training data yet"},
         {"training-effect-detail", "No training effect yet"},
@@ -2928,6 +3086,7 @@ void TestAdaptiveUi::trainingDetailsWithoutARecordSaySo()
         {"sleep-detail", "No sleep yet"},
         {"calories-detail", "No calories yet"},
         {"readiness-detail", "No readiness yet"}};
+    int opened = 0;
     for (const auto &route : routes) {
         QVERIFY(QMetaObject::invokeMethod(
             m_settingsRoot, "openPage", Q_ARG(QVariant, route.first)));
@@ -2943,6 +3102,12 @@ void TestAdaptiveUi::trainingDetailsWithoutARecordSaySo()
                 found = true;
         }
         QVERIFY2(found, qPrintable(route.first));
+        VERIFY_NO_COLLISIONS(pager);
+        // Nothing is published right after boot: each detail asks Fitness
+        // to start publishing, once, because the user opened it.
+        ++opened;
+        QTRY_COMPARE(m_fitnessHost.publisherRequests(),
+                     publisherRequests + opened);
         QVERIFY(QMetaObject::invokeMethod(m_settingsRoot, "backToMainMenu"));
         QTRY_VERIFY(!stack->property("currentLayer").value<QObject *>());
     }
@@ -2976,6 +3141,7 @@ void TestAdaptiveUi::sunDetailWithoutLocationExplainsWhatIsMissing()
             found = true;
     }
     QVERIFY(found);
+    VERIFY_NO_COLLISIONS(pager);
     QVERIFY(QMetaObject::invokeMethod(m_settingsRoot, "backToMainMenu"));
     QTRY_VERIFY(!stack->property("currentLayer").value<QObject *>());
 }
@@ -5261,6 +5427,49 @@ void TestAdaptiveUi::settingsDeepLinkKeepsBackNavigationAndFallsBackToTheMenu()
     QVERIFY(settingsRootMenu(panel.get())->isVisible());
     QVERIFY(incubation.run(pageReady, [] {}));
     QVERIFY(incubation.run([&] { return incubation.incubatingObjectCount() == 0; }, [] {}));
+}
+
+void TestAdaptiveUi::glanceDetailBackLeavesSettingsInsteadOfShowingTheMenu()
+{
+    ManualIncubation incubation(m_engine);
+    QQmlComponent component(m_engine, QUrl(QStringLiteral("qrc:/qml/SettingsPanel.qml")));
+    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+    const std::unique_ptr<QQuickItem> panel(qobject_cast<QQuickItem *>(component.create()));
+    QVERIFY2(panel, qPrintable(component.errorString()));
+    panel->setParentItem(m_settingsWindow->contentItem());
+    panel->setProperty("displayOn", true);
+
+    QVERIFY(QMetaObject::invokeMethod(panel.get(), "show"));
+    QVERIFY(incubation.run(
+        [&] { return settingsRootMenu(panel.get()) != nullptr && incubation.incubatingObjectCount() == 0; },
+        [] {}));
+    const auto pageReady = [&] { return settingsLayerCount(panel.get()) > 0; };
+    QVariant wentBack;
+
+    // Opened from the glance list: the first back leaves Settings, and the
+    // Settings menu is never what the user lands on.
+    QVERIFY(QMetaObject::invokeMethod(
+        panel.get(), "showPage", Q_ARG(QVariant, QStringLiteral("steps-detail"))));
+    QVERIFY(incubation.run(pageReady, [] {}));
+    QCOMPARE(settingsLayerCount(panel.get()), 1);
+    QVERIFY(!settingsRootMenu(panel.get())->isVisible());
+    QVERIFY(QMetaObject::invokeMethod(panel.get(), "goBack", Q_RETURN_ARG(QVariant, wentBack)));
+    QVERIFY(wentBack.toBool());
+    QVERIFY(!settingsRootMenu(panel.get())->isVisible());
+    QTRY_VERIFY(!panel->property("active").toBool());
+
+    // The same page opened through the Settings menu keeps one pop per layer.
+    QVERIFY(QMetaObject::invokeMethod(panel.get(), "show"));
+    QVERIFY(settingsRootMenu(panel.get())->isVisible());
+    QVERIFY(QMetaObject::invokeMethod(
+        settingsLayerStack(panel.get())->parent(), "openPage",
+        Q_ARG(QVariant, QStringLiteral("steps-detail"))));
+    QVERIFY(incubation.run(pageReady, [] {}));
+    QVERIFY(QMetaObject::invokeMethod(panel.get(), "goBack", Q_RETURN_ARG(QVariant, wentBack)));
+    QVERIFY(wentBack.toBool());
+    QCOMPARE(settingsLayerCount(panel.get()), 0);
+    QVERIFY(settingsRootMenu(panel.get())->isVisible());
+    QVERIFY(panel->property("active").toBool());
 }
 
 void registerAdaptiveTypes()

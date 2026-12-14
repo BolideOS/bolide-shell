@@ -37,20 +37,41 @@ Item {
     readonly property color accentColor: GlanceStyle.resolve(spec.accent)
     readonly property real contentWidth:
         Math.max(0, width - 2 * GlanceStyle.detailSideInset)
-    // What the body needs at least, and what is left for the header. When a
-    // large text size leaves too little, the optional header lines (label,
-    // then sub) are left out rather than cutting the body off.
-    readonly property real bodyNeed:
-        bodyLoader.item ? bodyLoader.item.implicitHeight : 0
-    readonly property real headRoom:
+    // What the body needs at least, and what is left for the header and
+    // footer. When the text size leaves too little room, lines go in this
+    // order: the header sub line, the footer, the label, the caption, the
+    // big value. Dropping a line is better than printing it over its
+    // neighbour; the body always stays.
+    readonly property real avail:
         height - GlanceStyle.detailTopInset - topReserve
-        - GlanceStyle.detailBottomInset - bottomReserve
-        - (footer.visible ? footer.height + GlanceStyle.detailGap : 0)
-        - bodyNeed - GlanceStyle.detailGap
+        - GlanceStyle.detailBottomInset - bottomReserve - GlanceStyle.detailGap
+    readonly property real bodyWants:
+        bodyLoader.item ? bodyLoader.item.implicitHeight : 0
+    readonly property real bodyLeast: {
+        var least = bodyLoader.item ? Number(bodyLoader.item.minimumHeight)
+                                    : NaN
+        return isNaN(least) ? bodyWants : Math.min(least, bodyWants)
+    }
+    // A body that can do with less (a long legend cut down to a few rows)
+    // gives way before the caption, the value and the label do.
+    readonly property real bodyNeed:
+        bodyLeast < bodyWants
+        ? Math.max(bodyLeast, Math.min(
+              bodyWants, avail - captionNeed - bigNeed
+              - (header && header.label ? labelMetrics.height
+                                          + GlanceStyle.lineSpacing : 0)))
+        : bodyWants
+    readonly property real headRoom: avail - bodyNeed
+    readonly property real captionNeed:
+        spec.caption ? captionLabel.implicitHeight + GlanceStyle.lineSpacing : 0
+    readonly property real bigNeed:
+        header && header.value ? bigValue.implicitHeight
+                                 + GlanceStyle.lineSpacing : 0
+    readonly property bool showBig: bigNeed > 0 && bigNeed <= headRoom
+    readonly property bool showCaption:
+        captionNeed > 0 && (showBig ? bigNeed : 0) + captionNeed <= headRoom
     readonly property real fixedHead:
-        (spec.caption ? captionLabel.implicitHeight + GlanceStyle.lineSpacing : 0)
-        + (header && header.value ? bigValue.implicitHeight
-                                    + GlanceStyle.lineSpacing : 0)
+        (showCaption ? captionNeed : 0) + (showBig ? bigNeed : 0)
     // The label wraps to a second line only when the room is there; a long
     // workout name is shortened with an ellipsis rather than dropped.
     readonly property int labelLines:
@@ -58,10 +79,17 @@ Item {
     readonly property bool showLabel:
         !!(header && header.label)
         && fixedHead + headerLabel.implicitHeight <= headRoom
+    readonly property real labelUsed:
+        fixedHead + (showLabel ? headerLabel.implicitHeight
+                                 + GlanceStyle.lineSpacing : 0)
+    readonly property bool showFooter:
+        !!spec.footer
+        && labelUsed + footer.implicitHeight + GlanceStyle.detailGap
+           <= headRoom
     readonly property bool showSub:
         !!(header && header.sub)
-        && fixedHead + (showLabel ? headerLabel.implicitHeight
-                                    + GlanceStyle.lineSpacing : 0)
+        && labelUsed + (showFooter ? footer.implicitHeight
+                                     + GlanceStyle.detailGap : 0)
            + headerSub.implicitHeight <= headRoom
     readonly property var kindFiles: ({
         "columns": "DetailColumns.qml",
@@ -93,7 +121,7 @@ Item {
 
         Label {
             id: captionLabel
-            visible: !!page.spec.caption
+            visible: page.showCaption
             width: parent.width
             text: page.spec.caption || ""
             font: GlanceStyle.detailCaptionFont
@@ -104,7 +132,7 @@ Item {
         }
 
         Item {
-            visible: !!(page.header && page.header.value)
+            visible: page.showBig
             width: parent.width
             height: visible ? bigValue.height : 0
 
@@ -159,7 +187,7 @@ Item {
     Label {
         id: footer
         objectName: "detailFooter"
-        visible: !!page.spec.footer
+        visible: page.showFooter
         x: GlanceStyle.detailSideInset
         y: page.height - GlanceStyle.detailBottomInset - page.bottomReserve - height
         width: page.contentWidth

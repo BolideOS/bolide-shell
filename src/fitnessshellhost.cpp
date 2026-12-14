@@ -194,6 +194,15 @@ void FitnessShellHost::refreshGlances()
         m_backend->refreshGlances();
 }
 
+// The Fitness runtime starts lazily and publishes the glance records when it
+// does, so a detail screen opened right after boot finds none. It asks for
+// the start here, once, because the user opened it; nothing on the wake path
+// calls this.
+void FitnessShellHost::ensureGlancePublisher()
+{
+    ensureRuntimeReady();
+}
+
 void FitnessShellHost::markWorkoutsViewReady()
 {
     if (!m_workoutsNavigationTimer.isValid())

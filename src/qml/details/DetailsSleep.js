@@ -223,7 +223,8 @@ function nightPage(d, ctx) {
                            n.restfulnessLabel || ""),
                   M.strip(stripBar(runs),
                           phaseLegend(n.deepMin, n.lightMin, n.remMin,
-                                      n.awakeMin)),
+                                      n.awakeMin),
+                          { "minRows": 3 }),
                   timeSpan(span.startMs, span.endMs, !!ctx.use12h))
 }
 
@@ -292,7 +293,8 @@ function averagePage(d, ctx) {
                            ""),
                   M.strip(stripBar(runs),
                           phaseLegend(a.deepMin, a.lightMin, a.remMin,
-                                      a.awakeMin)),
+                                      a.awakeMin),
+                          { "minRows": 3 }),
                   nights === 1 ? "" : "Last " + nights + " nights")
 }
 

@@ -113,9 +113,18 @@ function dial(opts) {
              "ticks": o.ticks || 96 }
 }
 
-function strip(bar, legend) {
-    return { "kind": "strip", "bar": bar,
-             "legend": (legend || []).slice(0, maxLegend) }
+// opts (optional): {minRows, focus}. A long legend may be cut down to
+// `minRows` rows when the page is short of room; the rows kept are the ones
+// around `focus`, the row the page is about.
+function strip(bar, legend, opts) {
+    var o = opts || {}
+    var out = { "kind": "strip", "bar": bar,
+                "legend": (legend || []).slice(0, maxLegend) }
+    if (isNumber(o.minRows))
+        out.legendMinRows = o.minRows
+    if (isNumber(o.focus))
+        out.legendFocus = o.focus
+    return out
 }
 
 // A gauge for a row: `bands` ([{lo, hi, w, color}], GlanceData bands) with the

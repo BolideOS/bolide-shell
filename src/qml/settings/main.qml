@@ -609,6 +609,12 @@ Application {
         }
     }
 
+    // True while the page on screen is the first one opened from the root.
+    function onFirstLayer() {
+        return layerStack.layers.length
+            + (layerStack.pageCreationPending ? 1 : 0) === 1
+    }
+
     function canGoBack() {
         return layerStack.layers.length > 0
             || layerStack.pageCreationPending

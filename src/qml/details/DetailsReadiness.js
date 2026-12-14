@@ -95,7 +95,9 @@ function scorePage(d, ctx) {
         : ""
     return M.page("readiness", accent, "READINESS",
                   M.header(String(score), "", label, sub),
-                  M.strip(M.bandBar(bands, score), legend),
+                  M.strip(M.bandBar(bands, score), legend,
+                          { "minRows": 3,
+                            "focus": GlanceData.bandIndex(bands, score) }),
                   M.updatedText(d.updatedMs, ctx.nowMs, !!ctx.use12h))
 }
 

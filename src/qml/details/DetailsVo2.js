@@ -106,7 +106,13 @@ function vo2Page(d, ctx) {
         legend.push({ "label": bands[i].label,
                       "value": rangeText(bands, i),
                       "color": bands[i].color })
-    var strip = M.strip(M.bandBar(bands, vo2.value), legend)
+    // The band table is reference material: on a short page it shrinks
+    // around the band the runner is in, and the number stays.
+    var strip = M.strip(M.bandBar(bands, vo2.value), legend,
+                        { "minRows": 3,
+                          "focus": isNumber(vo2.value)
+                                   ? GlanceData.bandIndex(bands, vo2.value)
+                                   : 0 })
     return M.page("vo2", accent, "VO2 MAX",
                   M.header(Math.round(vo2.value), "ml/kg/min",
                            vo2.ratingLabel || "",

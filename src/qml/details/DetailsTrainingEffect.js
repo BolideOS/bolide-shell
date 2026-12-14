@@ -77,11 +77,13 @@ function scorePage(id, caption, score, d, ctx) {
     for (var i = 0; i < bands.length; i++)
         legend.push({ "label": bands[i].label, "value": rangeText(bands, i),
                       "color": bands[i].color })
-    var label = bands[GlanceData.bandIndex(bands, rounded)].label
+    var band = GlanceData.bandIndex(bands, rounded)
+    var label = bands[band].label
     return M.page(id, accent, caption,
                   M.header(scoreText(score), "", label,
                            workoutName(d) + " \u00b7 " + when(d, ctx)),
-                  M.strip(M.bandBar(bands, rounded), legend), "")
+                  M.strip(M.bandBar(bands, rounded), legend,
+                          { "minRows": 3, "focus": band }), "")
 }
 
 function minutesText(minutes) {

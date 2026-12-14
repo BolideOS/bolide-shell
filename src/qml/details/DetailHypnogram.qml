@@ -29,7 +29,7 @@ Item {
     readonly property real legendBlock:
         legend.length > 0 ? legendRow.height + GlanceStyle.detailGap : 0
     readonly property real labelBlock:
-        clockLabels.length > 0 ? GlanceStyle.detailSmallSize
+        clockLabels.length > 0 ? GlanceStyle.detailLine
                                  + GlanceStyle.detailGap : 0
     readonly property real rowHeight: Math.min(
         GlanceStyle.hypnogramRowMax,

@@ -47,6 +47,7 @@
         <file alias="details/DetailText.qml">qml/details/DetailText.qml</file>
         <file alias="details/DetailTrend.qml">qml/details/DetailTrend.qml</file>
         <file alias="details/DetailModel.js">qml/details/DetailModel.js</file>
+        <file alias="details/DetailLayout.js">qml/details/DetailLayout.js</file>
         <file alias="details/DetailsWeather.js">qml/details/DetailsWeather.js</file>
         <file alias="details/WeatherDetail.qml">qml/details/WeatherDetail.qml</file>
         <file alias="details/WeatherDayKeys.qml">qml/details/WeatherDayKeys.qml</file>

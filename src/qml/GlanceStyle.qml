@@ -106,6 +106,14 @@ QtObject {
         Math.round(UiScale.textPx(Dims.l(5.4)))
     readonly property real detailRowSize: valueSize
     readonly property real detailSmallSize: valueSize
+    // The height one line of row text really takes. A pixel size is only the
+    // em box: the line is taller, and a block sized by the pixel size makes
+    // the text above and below it collide.
+    readonly property real detailLine: Math.ceil(rowMetrics.height)
+    readonly property FontMetrics rowMetrics: FontMetrics {
+        font: Qt.font({ "family": style.fontFamily,
+                        "pixelSize": style.detailRowSize })
+    }
     readonly property font detailCaptionFont: Qt.font({
         "family": fontFamily,
         "pixelSize": detailCaptionSize,
@@ -155,6 +163,9 @@ QtObject {
     readonly property real chartBarMin: 2
     readonly property real chartBarGap: Dims.l(0.8)
     readonly property real chartHeight: Dims.h(30)
+    // The least a plot is drawn: a page gives up optional header lines
+    // before it draws a chart smaller than this.
+    readonly property real chartMinHeight: Dims.h(10)
     readonly property real trendDot: Dims.l(2)
     readonly property real trendLine: Dims.l(0.8)
     // One row of a sleep-phase chart: the least it is drawn, and the most.

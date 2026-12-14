@@ -23,6 +23,9 @@ Item {
     property var registry: typeof glanceRegistry !== "undefined"
                            ? glanceRegistry : null
 
+    // The Fitness host; null where there is none (host tests may set it).
+    property var host: typeof fitnessHost !== "undefined" ? fitnessHost : null
+
     // The published record, {} when the glance is not published.
     property var record: ({})
     readonly property bool available: !!record && record.id !== undefined
@@ -48,5 +51,12 @@ Item {
         onGlancesChanged: root.refresh()
     }
 
-    Component.onCompleted: refresh()
+    // The Fitness runtime starts lazily and publishes when it does, so right
+    // after boot nothing is published yet; opening the detail asks for it
+    // once and the registry's change signal then fills the pages in.
+    Component.onCompleted: {
+        refresh()
+        if (!available && host && !host.ready && host.ensureGlancePublisher)
+            host.ensureGlancePublisher()
+    }
 }

@@ -7,7 +7,8 @@
  *     min, max, showValues, dots }
  * A small line chart (the weekly trend under a prediction, ref8). A null
  * point is skipped, and the line is only drawn between neighbouring points
- * that both exist. Rectangles only: dots and rotated line segments.
+ * that both exist. A label or value that would touch the one before it is
+ * left out. Rectangles only: dots and rotated line segments.
  *
  * BSD License — see project root for full text.
  */
@@ -15,6 +16,7 @@
 import QtQuick 2.12
 import org.asteroid.controls 1.0
 import org.bolide.glances 1.0
+import "DetailLayout.js" as Layout
 
 Item {
     id: root
@@ -28,13 +30,14 @@ Item {
         spec.color ? GlanceStyle.resolve(spec.color) : accent
     readonly property real slot: width / Math.max(1, points.length)
     readonly property real valueBlock:
-        spec.showValues ? GlanceStyle.detailSmallSize + GlanceStyle.detailGap
-                        : 0
+        spec.showValues ? GlanceStyle.detailLine + GlanceStyle.detailGap : 0
     readonly property real labelBlock:
-        GlanceStyle.detailSmallSize + GlanceStyle.detailGap
+        GlanceStyle.detailLine + GlanceStyle.detailGap
     readonly property real plotTop: valueBlock + GlanceStyle.trendDot
     readonly property real plotHeight:
         Math.max(1, height - labelBlock - plotTop - GlanceStyle.trendDot)
+    implicitHeight: plotTop + GlanceStyle.trendDot + labelBlock
+                    + GlanceStyle.chartMinHeight
     readonly property real low: {
         if (spec.min !== undefined)
             return spec.min
@@ -55,6 +58,26 @@ Item {
                 best = points[i]
         return best === null ? low + 1 : Math.max(best, low + 1e-6)
     }
+
+    FontMetrics { id: metrics; font: GlanceStyle.detailRowFont }
+    readonly property var centres: {
+        var out = []
+        for (var i = 0; i < points.length; i++)
+            out.push(px(i))
+        return out
+    }
+    function column(list) {
+        var out = []
+        for (var i = 0; i < points.length; i++)
+            out.push(list[i] || "")
+        return out
+    }
+    readonly property var labelShown: Layout.fitting(
+        column(labels), centres, metrics, GlanceStyle.detailGap)
+    readonly property var valueShown: spec.showValues
+        ? Layout.fitting(column(values), centres, metrics,
+                         GlanceStyle.detailGap)
+        : []
 
     function has(i) {
         return i >= 0 && i < points.length
@@ -110,7 +133,7 @@ Item {
 
             Label {
                 visible: root.spec.showValues && root.has(index)
-                         && !!root.values[index]
+                         && !!root.valueShown[index]
                 anchors.horizontalCenter: parent.horizontalCenter
                 y: 0
                 text: root.values[index] || ""
@@ -119,6 +142,7 @@ Item {
             }
 
             Label {
+                visible: !!root.labelShown[index]
                 anchors.horizontalCenter: parent.horizontalCenter
                 y: root.height - height
                 text: root.labels[index] || ""

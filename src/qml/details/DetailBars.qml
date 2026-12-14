@@ -8,7 +8,9 @@
  * day this week, distance, active calories). `max` fixes the top of the
  * scale (else the largest value), `goal` draws a goal line, and
  * `showValues` writes each item's `text` above its bar. A zero value still
- * draws a hairline bar so the slot is visible. Rectangles only.
+ * draws a hairline bar so the slot is visible. A label or value that is
+ * that would touch the one before it is left out, so neighbouring texts
+ * never print over each other. Rectangles only.
  *
  * BSD License — see project root for full text.
  */
@@ -16,6 +18,7 @@
 import QtQuick 2.12
 import org.asteroid.controls 1.0
 import org.bolide.glances 1.0
+import "DetailLayout.js" as Layout
 
 Item {
     id: root
@@ -25,10 +28,11 @@ Item {
     readonly property var items: spec.items || []
     readonly property real slot: width / Math.max(1, items.length)
     readonly property real valueBlock:
-        spec.showValues ? GlanceStyle.detailSmallSize + GlanceStyle.lineSpacing
-                        : 0
+        spec.showValues ? GlanceStyle.detailLine + GlanceStyle.lineSpacing : 0
     readonly property real labelBlock:
-        GlanceStyle.detailSmallSize + GlanceStyle.detailGap
+        GlanceStyle.detailLine + GlanceStyle.detailGap
+    // The labels and the value texts, and a plot of a few pixels between.
+    implicitHeight: valueBlock + labelBlock + GlanceStyle.chartMinHeight
     readonly property real plotHeight:
         Math.max(0, height - labelBlock - valueBlock)
     readonly property real topValue: {
@@ -39,6 +43,26 @@ Item {
             best = Math.max(best, items[i].value || 0)
         return Math.max(best, spec.goal || 0, 1)
     }
+
+    FontMetrics { id: metrics; font: GlanceStyle.detailRowFont }
+    readonly property var centres: {
+        var out = []
+        for (var i = 0; i < items.length; i++)
+            out.push((i + 0.5) * slot)
+        return out
+    }
+    function column(key) {
+        var out = []
+        for (var i = 0; i < items.length; i++)
+            out.push(items[i][key] || "")
+        return out
+    }
+    readonly property var labelShown: Layout.fitting(
+        column("label"), centres, metrics, GlanceStyle.detailGap)
+    readonly property var valueShown: spec.showValues
+        ? Layout.fitting(column("text"), centres, metrics,
+                         GlanceStyle.detailGap)
+        : []
 
     function barHeight(value) {
         var v = Math.max(0, value || 0)
@@ -81,6 +105,7 @@ Item {
 
             Label {
                 visible: root.spec.showValues && !!modelData.text
+                         && !!root.valueShown[index]
                 anchors.horizontalCenter: parent.horizontalCenter
                 anchors.bottom: bar.top
                 anchors.bottomMargin: GlanceStyle.lineSpacing
@@ -90,6 +115,7 @@ Item {
             }
 
             Label {
+                visible: !!root.labelShown[index]
                 anchors.horizontalCenter: parent.horizontalCenter
                 y: root.valueBlock + root.plotHeight + GlanceStyle.detailGap
                 text: modelData.label || ""
