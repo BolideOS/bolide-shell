@@ -116,13 +116,30 @@ Item {
         onClicked: page.actionTriggered(String(page.spec.action))
     }
 
-    Column {
+    // The header lines are placed by plain bindings, not by a Column: a
+    // Column re-lays out on a deferred polish, and a line that went out of
+    // sight while the page was being made could leave it holding the room of
+    // a line no longer shown (the Sun page, once, with a gap above its ring).
+    Item {
         id: top
         objectName: "detailHeader"
         x: GlanceStyle.detailSideInset
         y: GlanceStyle.detailTopInset + page.topReserve
         width: page.contentWidth
-        spacing: GlanceStyle.lineSpacing
+
+        readonly property real gap: GlanceStyle.lineSpacing
+        readonly property real captionH:
+            page.showCaption ? captionLabel.implicitHeight : 0
+        readonly property real bigY: captionH + (page.showCaption ? gap : 0)
+        readonly property real bigH: page.showBig ? bigValue.implicitHeight : 0
+        readonly property real labelY: bigY + bigH + (page.showBig ? gap : 0)
+        readonly property real labelH:
+            page.showLabel ? headerLabel.implicitHeight : 0
+        readonly property real subY:
+            labelY + labelH + (page.showLabel ? gap : 0)
+        readonly property real subH:
+            page.showSub ? headerSub.implicitHeight : 0
+        height: subY + subH
 
         Label {
             id: captionLabel
@@ -138,8 +155,9 @@ Item {
 
         Item {
             visible: page.showBig
+            y: top.bigY
             width: parent.width
-            height: visible ? bigValue.height : 0
+            height: top.bigH
 
             Label {
                 id: bigValue
@@ -166,6 +184,7 @@ Item {
             id: headerLabel
             objectName: "detailHeaderLabel"
             visible: page.showLabel
+            y: top.labelY
             width: parent.width
             text: page.header ? (page.header.label || "") : ""
             font: GlanceStyle.detailLabelFont
@@ -179,6 +198,7 @@ Item {
             id: headerSub
             objectName: "detailHeaderSub"
             visible: page.showSub
+            y: top.subY
             width: parent.width
             text: page.header ? (page.header.sub || "") : ""
             font: GlanceStyle.detailRowFont

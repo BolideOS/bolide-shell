@@ -65,15 +65,18 @@ Item {
     readonly property bool centreLabelFits: !!(spec.centre && spec.centre.label)
         && centreWidth >= centreShrink
             * centreLabelMetrics.advanceWidth(spec.centre.label)
-    // One width for every time, so the two columns of a legend line up.
-    readonly property real valueColumn: {
+    // One width for every first time and one for every second, so the two
+    // columns of a legend line up. The second column is narrower (clock
+    // times only), which leaves the labels more room.
+    readonly property real firstColumn: columnWidth("value")
+    readonly property real secondColumn: columnWidth("value2")
+    function columnWidth(key) {
         var widest = 0
         for (var i = 0; i < legend.length; i++) {
+            if (legend[i].value2 === undefined)
+                continue
             widest = Math.max(widest, centreValueMetrics.advanceWidth(
-                String(legend[i].value || "--")))
-            if (legend[i].value2 !== undefined)
-                widest = Math.max(widest, centreValueMetrics.advanceWidth(
-                    String(legend[i].value2 || "--")))
+                String(legend[i][key] || "--")))
         }
         return Math.ceil(widest)
     }
@@ -178,17 +181,20 @@ Item {
         }
     }
 
-    Column {
+    // Rows are placed by index, not by a Column (see DetailPage.qml).
+    Item {
         objectName: "detailDialLegend"
         anchors.top: ring.bottom
         anchors.topMargin: GlanceStyle.detailGap
         width: parent.width
+        height: root.legendShown * root.legendRow
 
         Repeater {
             model: root.legend.slice(0, root.legendShown)
 
             Item {
                 readonly property bool paired: modelData.value2 !== undefined
+                y: index * root.legendRow
                 width: parent.width
                 height: root.legendRow
 
@@ -223,7 +229,7 @@ Item {
                     anchors.right: legendValue.left
                     anchors.rightMargin: GlanceStyle.itemSpacing
                     anchors.verticalCenter: parent.verticalCenter
-                    width: root.valueColumn
+                    width: root.firstColumn
                     text: modelData.value || "--"
                     font: GlanceStyle.detailRowBoldFont
                     color: GlanceStyle.textPrimary
@@ -235,7 +241,7 @@ Item {
                     id: legendValue
                     anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
-                    width: parent.paired ? root.valueColumn : implicitWidth
+                    width: parent.paired ? root.secondColumn : implicitWidth
                     text: (parent.paired ? modelData.value2 : modelData.value)
                           || "--"
                     font: GlanceStyle.detailRowBoldFont

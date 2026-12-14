@@ -1,4 +1,6 @@
+#include <QFontDatabase>
 #include <QGuiApplication>
+#include <functional>
 #include <QAbstractListModel>
 #include <QDateTime>
 #include <QJsonArray>
@@ -2153,8 +2155,10 @@ void TestAdaptiveUi::sunDetailStepsThroughDaysAndTapSetsTheRidge()
     longitude.setKey(QStringLiteral("/org/bolideos/location/longitude"));
     elevation.setKey(QStringLiteral("/org/bolideos/location/elevation-m"));
     horizon.setKey(QStringLiteral("/org/bolideos/location/horizon-deg"));
+    // Solar noon near the middle of the host's local day, so every time and
+    // the day length are real values whatever the host time zone is.
     latitude.setValue(46.5);
-    longitude.setValue(8.0);
+    longitude.setValue(QDateTime::currentDateTime().offsetFromUtc() / 240.0);
     elevation.setValue(0);
     horizon.setValue(0);
     const auto restore = qScopeGuard([&] {
@@ -2198,6 +2202,59 @@ void TestAdaptiveUi::sunDetailStepsThroughDaysAndTapSetsTheRidge()
     QTRY_VERIFY(namedItem(pager, QStringLiteral("detailDialLegend")));
     verifyWholeDay();
 
+    // Every page, whichever order it was created in, lays out like today's:
+    // the body starts at the same place, and no legend label is cut short.
+    // (A page created beside the current one once kept the room of a header
+    // line it no longer showed, which squeezed its legend to two lines.)
+    const auto pageBodies = [&] {
+        QList<QPair<qreal, qreal>> frames;
+        for (auto *page : namedItems(pager, QStringLiteral("detailPage"))) {
+            auto *header = namedItem(page, QStringLiteral("detailHeader"));
+            auto *body = namedItem(page, QStringLiteral("detailBody"));
+            if (!header || !body)
+                continue;
+            qreal shown = 0;
+            for (auto *line : header->childItems()) {
+                if (line->isVisible() && line->height() > 0)
+                    shown = qMax(shown, line->y() + line->height());
+            }
+            [&] { QCOMPARE(header->height(), shown); }();
+            frames.append({body->y(), body->height()});
+        }
+        return frames;
+    };
+    const auto truncatedLabels = [&](QQuickItem *page) {
+        QStringList cut;
+        std::function<void(QQuickItem *)> walk = [&](QQuickItem *item) {
+            if (item->property("truncated").toBool())
+                cut << item->property("text").toString();
+            for (auto *child : item->childItems())
+                walk(child);
+        };
+        if (auto *legend = namedItem(page, QStringLiteral("detailDialLegend")))
+            walk(legend);
+        return cut;
+    };
+    const bool deviceFont = QFontDatabase().hasFamily(
+        QStringLiteral("Roboto Condensed"));
+    const auto todayFrames = pageBodies();
+    QVERIFY(!todayFrames.isEmpty());
+    const auto verifyStableFrame = [&] {
+        const auto frames = pageBodies();
+        QVERIFY(!frames.isEmpty());
+        for (const auto &frame : frames) {
+            QCOMPARE(frame.first, todayFrames.first().first);
+            QCOMPARE(frame.second, todayFrames.first().second);
+        }
+        // The label widths are the device font's; a wider fallback font on
+        // a bare host cuts them short, which says nothing about the layout.
+        if (!deviceFont)
+            return;
+        for (auto *page : namedItems(pager, QStringLiteral("detailPage")))
+            QCOMPARE(truncatedLabels(page), QStringList());
+    };
+    verifyStableFrame();
+
     // The arrows sit in the page insets: the header starts below the top
     // arrow and the body ends above the bottom one.
     {
@@ -2220,9 +2277,20 @@ void TestAdaptiveUi::sunDetailStepsThroughDaysAndTapSetsTheRidge()
     QTRY_COMPARE(pager->property("currentIndex").toInt(), 8);
     QTest::qWait(300);
     verifyWholeDay();
+    verifyStableFrame();
     VERIFY_NO_COLLISIONS(pager);
-    QVERIFY(QMetaObject::invokeMethod(pager, "backward"));
-    QTRY_COMPARE(pager->property("currentIndex").toInt(), 7);
+    for (int day = 9; day <= 11; ++day) {
+        QVERIFY(QMetaObject::invokeMethod(pager, "forward"));
+        QTRY_COMPARE(pager->property("currentIndex").toInt(), day);
+        QTest::qWait(300);
+        if (deviceFont)
+            verifyWholeDay();
+        verifyStableFrame();
+    }
+    for (int day = 10; day >= 7; --day) {
+        QVERIFY(QMetaObject::invokeMethod(pager, "backward"));
+        QTRY_COMPARE(pager->property("currentIndex").toInt(), day);
+    }
     auto *next = namedItem(pager, QStringLiteral("detailNextArrow"));
     QTest::mouseClick(
         m_settingsWindow, Qt::LeftButton, Qt::NoModifier,
