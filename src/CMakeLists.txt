@@ -40,7 +40,8 @@ set(SETTINGS_SRC
 	${SETTINGS_SRC_DIR}/powerdaudiolease.cpp
 	${SETTINGS_SRC_DIR}/volumepreview.cpp
 	${SETTINGS_SRC_DIR}/volumecontrolcore.cpp
-	${SETTINGS_SRC_DIR}/volumecontrol.cpp)
+	${SETTINGS_SRC_DIR}/volumecontrol.cpp
+	${SETTINGS_SRC_DIR}/radiocontrol.cpp)
 set(SETTINGS_HEADERS
 	${SETTINGS_SRC_DIR}/sysinfo.h
 	${SETTINGS_SRC_DIR}/powerddisplaytransport.h
@@ -50,7 +51,8 @@ set(SETTINGS_HEADERS
 	${SETTINGS_SRC_DIR}/powerdaudiolease.h
 	${SETTINGS_SRC_DIR}/volumepreview.h
 	${SETTINGS_SRC_DIR}/volumecontrolcore.h
-	${SETTINGS_SRC_DIR}/volumecontrol.h)
+	${SETTINGS_SRC_DIR}/volumecontrol.h
+	${SETTINGS_SRC_DIR}/radiocontrol.h)
 
 # Our own main.cpp
 set(SHELL_SRC

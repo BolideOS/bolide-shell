@@ -165,6 +165,7 @@ Application {
     Component { id: timezoneLayer; TimezonePage {} }
     Component { id: languageLayer; LanguagePage {} }
     Component { id: bluetoothLayer; BluetoothPage {} }
+    Component { id: wifiLayer; WiFiPage {} }
     Component { id: displayLayer; DisplayPage {} }
     Component { id: soundLayer; SoundPage {} }
     Component { id: nightstandLayer; NightstandPage {} }
@@ -405,6 +406,7 @@ Application {
             "timezone": timezoneLayer,
             "language": languageLayer,
             "bluetooth": bluetoothLayer,
+            "wifi": wifiLayer,
             "display": displayLayer,
             "sound": soundLayer,
             "nightstand": nightstandLayer,
@@ -586,6 +588,10 @@ Application {
                 menuModel.append({title: qsTr("Language"), iconName: "ios-earth-outline", pageKey: "language"})
                 //% "Time zone"
                 menuModel.append({title: qsTr("Time zone"), iconName: "ios-globe-outline", pageKey: "timezone"})
+                if (DeviceSpecs.hasWlan) {
+                    //% "Wi-Fi"
+                    menuModel.append({title: qsTr("Wi-Fi"), iconName: "ios-wifi-outline", pageKey: "wifi"})
+                }
                 //% "Bluetooth"
                 menuModel.append({title: qsTr("Bluetooth"), iconName: "ios-bluetooth-outline", pageKey: "bluetooth"})
                 //% "USB"

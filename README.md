@@ -278,10 +278,41 @@ page shows the last applied level (`/desktop/bolide/last-volume`).
   interface answers. When PulseAudio appears the pending volume or mute is
   applied and the preview sound plays once.
 
+### Wi-Fi and Bluetooth (demand-gated radios)
+
+On the watch the Wi-Fi (wcnss) and Bluetooth stacks are off until something
+requests them, so flipping Connman's or BlueZ's `Powered` flag alone does
+nothing. `RadioControl` (`src/radiocontrol.cpp`, QML
+`import org.bolide.settings 1.0`) is the single way the shell turns a radio on
+or off. It asks powerd for the radio through its MCE radio bridge
+(`req_radio_states_change`, `get_radio_states`, `radio_states_ind`; wlan = bit 4,
+bluetooth = bit 8) and then sets `Powered` on the Connman wifi technology or the
+BlueZ `hci0` adapter once the stack appears.
+
+- Properties: `radio` (`"wifi"` or `"bluetooth"`), `requested`, `starting`
+  (requested but the stack is not powered yet), `serviceAvailable`, `lastError`.
+  Methods: `setRequested(bool)`, `toggle()`.
+- Turning on retries every second for up to 45 s (Wi-Fi takes ~10 s until
+  Connman is ready), then releases the request and sets `lastError`. Turning off
+  releases the request so powerd can collapse the radio.
+- This is the only production file allowed to contain `com.nokia.mce`; the
+  static test pins it to radio calls only.
+- The quick-panel Wi-Fi and Bluetooth tiles use `RadioControl`: tap toggles,
+  press-and-hold opens the matching Settings page (`Desktop.showSettingsPage("wifi")`
+  / `("bluetooth")`). A held press does not also fire the tap.
+- `settings/WiFiPage.qml` (route `wifi`, shown only when `DeviceSpecs.hasWlan`)
+  has the power switch, a scan list, and a connection dialog
+  (`WiFiConnectionDialog.qml`) with an on-screen keyboard for passwords,
+  Connect/Disconnect, Autoconnect and Forget. It owns the single Connman
+  `UserAgent` (only one may be registered) and the dialog answers it.
+  `settings/BluetoothPage.qml` (route `bluetooth`) is the Bluetooth power page.
+  Both pages are ported from upstream AsteroidOS (GPL-3.0 headers kept).
+
 ### Powerd display/MCE adapter
 
-Production shell code does not call `com.nokia.mce` and no longer links or
-generates the old MCE QML/D-Bus proxy. `PowerdDisplayAdapter` is the sole shell
+Production shell code does not call `com.nokia.mce` for battery, charger or
+display state (the only exception is the radio-only `RadioControl` above) and
+no longer links or generates the old MCE QML/D-Bus proxy. `PowerdDisplayAdapter` is the sole shell
 entry point for battery/charger/display state, tap policy, blank policy,
 display-on/off requests, and bounded input leases. Its D-Bus transport
 asynchronously owns the powerd service and binds only an advertised

@@ -101,6 +101,8 @@
         <file alias="settings/DatePage.qml">qml/settings/DatePage.qml</file>
         <file alias="settings/TimezonePage.qml">qml/settings/TimezonePage.qml</file>
         <file alias="settings/BluetoothPage.qml">qml/settings/BluetoothPage.qml</file>
+        <file alias="settings/WiFiPage.qml">qml/settings/WiFiPage.qml</file>
+        <file alias="settings/WiFiConnectionDialog.qml">qml/settings/WiFiConnectionDialog.qml</file>
         <file alias="settings/DisplayPage.qml">qml/settings/DisplayPage.qml</file>
         <file alias="settings/SoundPage.qml">qml/settings/SoundPage.qml</file>
         <file alias="settings/NightstandPage.qml">qml/settings/NightstandPage.qml</file>

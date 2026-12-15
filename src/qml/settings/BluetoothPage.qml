@@ -21,14 +21,22 @@ import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
 import org.bolide.theme 1.0
 import org.bolide.shellui 1.0
+import org.bolide.settings 1.0
 
 Item {
     id: root
     BluetoothStatus { id: btStatus }
 
+    // Bluetooth is demand-gated by powerd, so the toggle asks powerd for the
+    // radio instead of writing BlueZ's Powered property.
+    RadioControl {
+        id: radio
+        radio: "bluetooth"
+    }
+
     MouseArea {
         anchors.fill: parent
-        onClicked: btStatus.powered = !btStatus.powered
+        onClicked: radio.toggle()
     }
 
     Column {
@@ -43,18 +51,20 @@ Item {
             anchors.horizontalCenter: parent.horizontalCenter
             width: UiScale.controlPx(72)
             height: width
-            name: btStatus.powered
+            name: radio.requested
                 ? "ios-bluetooth-outline"
                 : "ios-bluetooth-off-outline"
-            color: btStatus.powered
+            color: radio.requested
                 ? Theme.iconActive : Theme.iconInactive
         }
 
         AdaptiveLabel {
             width: parent.width
-            text: btStatus.powered
-                ? qsTr("Bluetooth On")
-                : qsTr("Bluetooth Off")
+            text: radio.starting
+                ? qsTr("Bluetooth Starting…")
+                : radio.requested
+                    ? qsTr("Bluetooth On")
+                    : qsTr("Bluetooth Off")
             color: Theme.textPrimary
             font.pixelSize: UiScale.textPx(Dims.l(7))
             font.family: Theme.fontFamily
@@ -64,9 +74,13 @@ Item {
 
         AdaptiveLabel {
             width: parent.width
-            text: btStatus.connected
-                ? qsTr("Connected")
-                : qsTr("Disconnected")
+            text: !radio.requested && radio.lastError !== ""
+                ? radio.lastError
+                : radio.starting
+                    ? ""
+                    : btStatus.connected
+                        ? qsTr("Connected")
+                        : qsTr("Disconnected")
             color: Theme.textSecondary
             font.pixelSize: UiScale.textPx(Dims.l(5))
             font.family: Theme.fontFamily

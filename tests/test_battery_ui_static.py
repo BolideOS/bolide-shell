@@ -105,6 +105,7 @@ class BatteryUiStaticTests(unittest.TestCase):
             "TimezonePage",
             "LanguagePage",
             "BluetoothPage",
+            "WiFiPage",
             "DisplayPage",
             "SoundPage",
             "NightstandPage",
@@ -197,6 +198,19 @@ class BatteryUiStaticTests(unittest.TestCase):
             'app.openPage("nightstandwatchface")',
             self.read(SETTINGS / "NightstandPage.qml"),
         )
+
+    def test_wifi_dialog_uses_asteroid_text_field_api(self):
+        # org.asteroid.controls TextField is a FocusScope, not a Qt Quick
+        # Controls TextField: it has no accepted signal or font group, and a
+        # bad binding makes the whole Settings menu fail to load.
+        dialog = self.read(SETTINGS / "WiFiConnectionDialog.qml")
+        field = dialog.split("TextField {", 1)[1].split(
+            "Component.onCompleted", 1)[0]
+        self.assertIn("fontPixelSize:", field)
+        self.assertIn("fontFamily: UiScale.fontFamily ||", field)
+        self.assertIn("onEnterKeyClicked: root.submit()", field)
+        self.assertNotIn("font.pixelSize", field)
+        self.assertNotIn("onAccepted", field)
 
     def test_fitness_is_embedded_once_through_runtime_host(self):
         main = self.read(ROOT / "src" / "main.cpp")
@@ -1261,10 +1275,20 @@ class BatteryUiStaticTests(unittest.TestCase):
         self.assertIn('"health": healthLayer', main)
 
     def test_production_shell_has_no_direct_mce_contract(self):
+        # RadioControl is the one sanctioned client of powerd's MCE radio
+        # bridge (powerd owns radio demand gating); it must stay radio-only.
+        radio_bridge = ROOT / "src" / "radiocontrol.cpp"
+        radio_source = radio_bridge.read_text(encoding="utf-8")
+        for call in ("get_radio_states", "req_radio_states_change", "radio_states_ind"):
+            self.assertIn(call, radio_source)
+        for forbidden in ("get_display", "display_status", "battery", "charger"):
+            self.assertNotIn(forbidden, radio_source.lower())
+
         production_files = [
             path
             for path in (ROOT / "src").rglob("*")
             if path.is_file()
+            and path != radio_bridge
             and path.suffix in {".qml", ".cpp", ".h", ".xml", ".txt"}
         ]
         production = "\n".join(

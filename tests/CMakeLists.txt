@@ -133,6 +133,24 @@ else()
         COMMAND tst_volumecontrolfacade)
 endif()
 
+# The quick panel's Wi-Fi / Bluetooth requests, against a fake backend and
+# against fake powerd / connman / bluez services on a private bus.
+add_executable(tst_radiocontrol
+    tst_radiocontrol.cpp
+    ../src/radiocontrol.cpp
+    ../src/radiocontrol.h)
+target_include_directories(tst_radiocontrol PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/../src)
+target_link_libraries(tst_radiocontrol PRIVATE
+    Qt5::Core Qt5::DBus Qt5::Test)
+if(DBUS_RUN_SESSION)
+    add_test(NAME tst_radiocontrol
+        COMMAND ${DBUS_RUN_SESSION} -- $<TARGET_FILE:tst_radiocontrol>)
+else()
+    add_test(NAME tst_radiocontrol
+        COMMAND tst_radiocontrol)
+endif()
+
 add_executable(tst_adaptiveui
     tst_adaptiveui.cpp
     ../src/fontcatalog.cpp

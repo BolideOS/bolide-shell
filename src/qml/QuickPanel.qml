@@ -41,6 +41,7 @@ import Nemo.Configuration 1.0
 import Nemo.DBus 2.0
 import Nemo.Ngf 1.0
 import Connman 0.2
+import org.bolide.settings 1.0
 import "desktop.js" as Desktop
 
 Item {
@@ -586,10 +587,19 @@ Item {
             icon: wifiStatus.connected ? "ios-wifi" : "ios-wifi-outline"
 
             checkable: true
-            checked: wifiStatus.powered
+            checked: wifiRadio.requested
 
-            onClicked: {
-                wifiStatus.powered = !checked
+            // Wi-Fi is demand-gated, so the toggle asks powerd for the radio
+            // (Connman's Powered flag alone does nothing while it is off).
+            RadioControl {
+                id: wifiRadio
+                radio: "wifi"
+            }
+
+            onClicked: wifiRadio.toggle()
+            onPressAndHold: {
+                if (Desktop.showSettingsPage)
+                    Desktop.showSettingsPage("wifi")
             }
         }
     }
@@ -602,13 +612,20 @@ Item {
             icon: btStatus.connected ? "ios-bluetooth-connected" : "ios-bluetooth"
 
             checkable: true
-            checked: btStatus.powered
+            checked: btRadio.requested
             BluetoothStatus {
                 id: btStatus
             }
 
-            onClicked: {
-                btStatus.powered = !checked
+            RadioControl {
+                id: btRadio
+                radio: "bluetooth"
+            }
+
+            onClicked: btRadio.toggle()
+            onPressAndHold: {
+                if (Desktop.showSettingsPage)
+                    Desktop.showSettingsPage("bluetooth")
             }
         }
     }
