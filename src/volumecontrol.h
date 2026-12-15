@@ -31,30 +31,45 @@
 #define VOLUMECONTROL_H
 
 #include <QObject>
-#include <QMediaPlayer>
 
-class ComMeegoMainVolume2Interface;
+class VolumeControlCore;
 
+/*
+ * The volume object lipstick and the settings QML use.
+ *
+ * Lipstick has its own class of this name, and HomeApplication allocates
+ * exactly 48 bytes for it before calling VolumeControl::VolumeControl(), which
+ * resolves to this executable's constructor. Anything this object holds beyond
+ * that allocation corrupts the heap and kills the shell on start-up, so every
+ * piece of state lives in a heap-allocated VolumeControlCore and this class
+ * stays a thin forwarder. Do not add data members here.
+ */
 class VolumeControl : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(int volume READ volume WRITE setVolume NOTIFY volumeChanged)
+    Q_PROPERTY(bool available READ available NOTIFY availableChanged)
 
 public:
-    VolumeControl(QObject *parent = NULL);
-    int volume() const { return volumePercentage; }
+    explicit VolumeControl(QObject *parent = nullptr);
+
+    int volume() const;
     void setVolume(int volume);
+    bool available() const;
+
+    Q_INVOKABLE void refresh();
+    Q_INVOKABLE void requestAudio();
+    Q_INVOKABLE void releaseAudio();
 
 signals:
     void volumeChanged();
+    void availableChanged();
 
 private:
-    void setSteps(uint stepCount, uint currentStep);
-    ComMeegoMainVolume2Interface *m_volIface = nullptr;
-    int volumePercentage = 0;
-    quint32 maximumVolume = 0;
-    QMediaPlayer *effect = nullptr;
+    VolumeControlCore *m_core;
 };
 
-#endif
+static_assert(sizeof(VolumeControl) <= 12 * sizeof(void *),
+              "VolumeControl must fit the 48-byte allocation lipstick makes on 32-bit ARM");
 
+#endif

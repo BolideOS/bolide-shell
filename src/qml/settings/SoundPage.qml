@@ -25,6 +25,15 @@ import Nemo.Configuration 1.0
 
 
 Item {
+    id: soundPage
+
+    // Audio is demand-gated off to save battery, so PulseAudio often has no
+    // volume to report. Until it does, show the last level that was set.
+    property bool volumeKnown: false
+    readonly property int shownVolume: volumeKnown ? volumeControl.volume
+                                                   : (Number(lastVolume.value) || 0)
+    readonly property bool muted: preMuteLevel.value > 0
+
     VolumeControl { id: volumeControl }
 
     ConfigurationValue {
@@ -34,31 +43,79 @@ Item {
         defaultValue: 80
     }
 
+    ConfigurationValue {
+        id: lastVolume
+
+        key: "/desktop/bolide/last-volume"
+        defaultValue: 0
+    }
+
+    Connections {
+        target: volumeControl
+
+        function onVolumeChanged() {
+            soundPage.adoptVolume()
+        }
+
+        function onAvailableChanged() {
+            if (volumeControl.available)
+                soundPage.adoptVolume()
+        }
+    }
+
+    Component.onCompleted: {
+        if (volumeControl.available)
+            adoptVolume()
+    }
+
+    function adoptVolume() {
+        volumeKnown = true
+        if (Number(lastVolume.value) !== volumeControl.volume)
+            lastVolume.value = volumeControl.volume
+    }
+
+    // Only a user action asks for audio; merely opening the page never does.
+    function applyLevels(newVolume, newPreMute) {
+        volumeControl.volume = newVolume
+        preMuteLevel.value = newPreMute
+        adoptVolume()
+        volumeControl.requestAudio()
+    }
+
+    // Never dimmed to look unavailable, whether or not PulseAudio is up:
+    // muted is a solid dark disc with a light ring, unmuted a solid light disc.
     Rectangle {
         id: soundBackground
+        objectName: "soundMuteButton"
         anchors.centerIn: parent
         anchors.verticalCenterOffset: -Dims.h(24)
-        color: "black"
+        color: soundPage.muted ? (muteButton.pressed ? "#3a3a3a" : "#222222")
+                               : (muteButton.pressed ? "#c8c8c8" : "#f0f0f0")
+        border.width: soundPage.muted ? Math.max(2, width * 0.025) : 0
+        border.color: "#8c8c8c"
         radius: width/2
-        opacity: preMuteLevel.value > 0 ? 0.2 : 0.4
+        opacity: 1
         width: Math.max(Dims.w(27), UiScale.controlPx(56))
         height: width
 
         MouseArea {
             id: muteButton
+            objectName: "soundMuteArea"
 
             anchors.fill: parent
-            onClicked: [ volumeControl.volume, preMuteLevel.value ] = [ preMuteLevel.value, volumeControl.volume ]
+            onClicked: soundPage.applyLevels(preMuteLevel.value, soundPage.shownVolume)
         }
     }
 
     Icon {
+        objectName: "soundMuteIcon"
         anchors.fill: soundBackground
         anchors.margins: Dims.l(3)
-        name: preMuteLevel.value > 0 ? "ios-sound-indicator-mute" :
-              volumeControl.volume > "70" ? "ios-sound-indicator-high" :
-              volumeControl.volume > "30" ? "ios-sound-indicator-mid" :
-              volumeControl.volume > "0" ? "ios-sound-indicator-low" : "ios-sound-indicator-off"
+        color: soundPage.muted ? "white" : "#161616"
+        name: soundPage.muted ? "ios-sound-indicator-mute" :
+              soundPage.shownVolume > 70 ? "ios-sound-indicator-high" :
+              soundPage.shownVolume > 30 ? "ios-sound-indicator-mid" :
+              soundPage.shownVolume > 0 ? "ios-sound-indicator-low" : "ios-sound-indicator-off"
     }
 
     Column {
@@ -81,15 +138,13 @@ Item {
         }
 
         ThemedSlider {
+            objectName: "soundVolumeSlider"
             width: parent.width
             height: Math.max(Dims.h(25), UiScale.controlPx(44))
             stepSize: 10
-            valueLabelVisible: preMuteLevel.value == 0
-            value: Math.max(volumeControl.volume, preMuteLevel.value)
-            onValueEdited: {
-                [ volumeControl.volume, preMuteLevel.value ] = [ value, 0 ]
-            }
+            valueLabelVisible: !soundPage.muted
+            value: Math.max(soundPage.shownVolume, preMuteLevel.value)
+            onValueEdited: soundPage.applyLevels(value, 0)
         }
     }
 }
-

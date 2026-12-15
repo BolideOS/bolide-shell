@@ -5,6 +5,7 @@
 #include <QObject>
 #include <QPointer>
 #include <QString>
+#include <QTimer>
 #include <QUrl>
 #include <QVariantMap>
 
@@ -52,6 +53,8 @@ public:
     Q_INVOKABLE void markWorkoutsViewReady();
     Q_INVOKABLE void refreshGlances();
     Q_INVOKABLE void ensureGlancePublisher();
+    Q_INVOKABLE void scheduleGlanceRefresh();
+    Q_INVOKABLE void cancelGlanceRefresh();
     void prepareFitnessComponent(QQmlEngine *engine);
     Q_INVOKABLE void requestWorkoutsPage();
     void requestGlancesPage();
@@ -80,6 +83,7 @@ private:
     QPointer<QQmlEngine> m_qmlEngine;
     QQmlComponent *m_preparedFitnessComponent;
     QElapsedTimer m_workoutsNavigationTimer;
+    QTimer m_glanceRefreshTimer;
 };
 
 #endif // FITNESSSHELLHOST_H

@@ -278,6 +278,15 @@ ListView {
             return
         everShown = true
         refreshSources()
+        // The Fitness cards have no publisher after boot until the lazily
+        // started runtime runs; the host defers that start, see
+        // FitnessShellHost::scheduleGlanceRefresh().
+        if (neededSources.fitness === true && hasFitnessHost())
+            fitnessHost.scheduleGlanceRefresh()
+    }
+
+    function hasFitnessHost() {
+        return typeof fitnessHost !== "undefined" && fitnessHost !== null
     }
 
     onDragStarted: {
@@ -318,6 +327,8 @@ ListView {
                 forbidBottom = true
                 grid.changeAllowedDirections()
                 glanceList.noteShown()
+            } else if (glanceList.hasFitnessHost()) {
+                fitnessHost.cancelGlanceRefresh()
             }
         }
     }

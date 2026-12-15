@@ -338,8 +338,30 @@ class MockVolumeControl : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(int volume READ volume WRITE setVolume NOTIFY volumeChanged)
+    Q_PROPERTY(bool available READ available WRITE setAvailable
+                   NOTIFY availableChanged)
 
 public:
+    // What the next control created by QML starts with: PulseAudio up and
+    // reporting 50, unless a test says the audio stack is down.
+    inline static bool s_initialAvailable = true;
+    inline static int s_initialVolume = 50;
+    inline static int s_requestAudioCalls = 0;
+    inline static int s_releaseAudioCalls = 0;
+    inline static MockVolumeControl *s_last = nullptr;
+
+    explicit MockVolumeControl(QObject *parent = nullptr)
+        : QObject(parent), m_volume(s_initialVolume),
+          m_available(s_initialAvailable)
+    {
+        s_last = this;
+    }
+    ~MockVolumeControl() override
+    {
+        if (s_last == this)
+            s_last = nullptr;
+    }
+
     int volume() const { return m_volume; }
     void setVolume(int volume)
     {
@@ -348,13 +370,28 @@ public:
             emit volumeChanged();
         }
     }
+    bool available() const { return m_available; }
+    void setAvailable(bool available)
+    {
+        if (m_available != available) {
+            m_available = available;
+            emit availableChanged();
+        }
+    }
+
+    Q_INVOKABLE void refresh() {}
+    Q_INVOKABLE void requestAudio() { ++s_requestAudioCalls; }
+    Q_INVOKABLE void releaseAudio() { ++s_releaseAudioCalls; }
 
 signals:
     void volumeChanged();
+    void availableChanged();
 
 private:
-    int m_volume = 50;
+    int m_volume;
+    bool m_available;
 };
+
 
 class MockWallClock : public QObject
 {
@@ -532,6 +569,8 @@ public:
     int preloadCount() const { return m_preloadCount; }
     int glanceRefreshCount() const { return m_glanceRefreshCount; }
     int publisherRequests() const { return m_publisherRequests; }
+    int scheduledRefreshes() const { return m_scheduledRefreshes; }
+    int cancelledRefreshes() const { return m_cancelledRefreshes; }
 
     Q_INVOKABLE void requestWorkoutsPage()
     {
@@ -557,6 +596,8 @@ public:
         preload();
     }
     Q_INVOKABLE void ensureGlancePublisher() { ++m_publisherRequests; }
+    Q_INVOKABLE void scheduleGlanceRefresh() { ++m_scheduledRefreshes; }
+    Q_INVOKABLE void cancelGlanceRefresh() { ++m_cancelledRefreshes; }
     Q_INVOKABLE void closeGlance() { openGlance({}); }
     Q_INVOKABLE void openGlance(const QVariantMap &data)
     {
@@ -580,6 +621,8 @@ private:
     int m_workoutRequests = 0;
     int m_glanceRefreshCount = 0;
     int m_publisherRequests = 0;
+    int m_scheduledRefreshes = 0;
+    int m_cancelledRefreshes = 0;
 };
 
 class MockGlanceRegistry : public QObject
@@ -903,7 +946,9 @@ private slots:
     void settingsDeepLinkNeverShowsTheRootMenuWhileLoading();
     void settingsDeepLinkKeepsBackNavigationAndFallsBackToTheMenu();
     void glanceDetailBackLeavesSettingsInsteadOfShowingTheMenu();
-
+    void soundPageNeverLooksDisabledAndAsksForAudioOnlyOnInteraction_data();
+    void soundPageNeverLooksDisabledAndAsksForAudioOnlyOnInteraction();
+    void soundPageShowsTheLastLevelWhileAudioIsDown();
 private:
     void applyScale(
         const QString &text,
@@ -3698,16 +3743,29 @@ void TestAdaptiveUi::glanceListLoadsSourcesLazilyAndOpensTheEditor()
         glanceList->property("contentItem").value<QQuickItem *>();
     QVERIFY(contentItem);
 
-    // Off screen, nothing of the calendar or notifications is loaded.
+    // Off screen, nothing of the calendar or notifications is loaded and
+    // the Fitness runtime is not asked to start.
     const int loadsBefore = s_sourceLoads;
+    const int scheduledBefore = m_fitnessHost.scheduledRefreshes();
+    const int cancelledBefore = m_fitnessHost.cancelledRefreshes();
     QTest::qWait(60);
     QVERIFY(!glanceList->property("everShown").toBool());
     QCOMPARE(s_sourceLoads, loadsBefore);
+    QCOMPARE(m_fitnessHost.scheduledRefreshes(), scheduledBefore);
 
     // The first visit loads exactly the sources a glance of the list uses.
     host->setProperty("currentVerticalPos", 1);
     QTRY_VERIFY(glanceList->property("everShown").toBool());
     QTRY_COMPARE(s_sourceLoads, loadsBefore + 2);
+
+    // The Fitness cards (Steps, Heart Rate, ...) have no other publisher
+    // after boot, so each visit schedules the host's deferred runtime
+    // start; leaving the page cancels it.
+    QCOMPARE(m_fitnessHost.scheduledRefreshes(), scheduledBefore + 1);
+    host->setProperty("currentVerticalPos", 0);
+    QCOMPARE(m_fitnessHost.cancelledRefreshes(), cancelledBefore + 1);
+    host->setProperty("currentVerticalPos", 1);
+    QCOMPARE(m_fitnessHost.scheduledRefreshes(), scheduledBefore + 2);
 
     const auto cards = [contentItem]() {
         QList<QQuickItem *> result;
@@ -5576,6 +5634,142 @@ void TestAdaptiveUi::glanceDetailBackLeavesSettingsInsteadOfShowingTheMenu()
     QCOMPARE(settingsLayerCount(panel.get()), 0);
     QVERIFY(settingsRootMenu(panel.get())->isVisible());
     QVERIFY(panel->property("active").toBool());
+}
+
+namespace {
+
+struct SoundPageFixture
+{
+    MockConfigurationValue preMute;
+    MockConfigurationValue lastLevel;
+    std::unique_ptr<QQuickItem> page;
+
+    SoundPageFixture(QQmlEngine *engine, QQuickWindow *window,
+                     bool available, int volume, int preMuteLevel,
+                     int persistedLevel)
+    {
+        preMute.setKey(QStringLiteral("/desktop/bolide/pre-mute-level"));
+        preMute.setValue(preMuteLevel);
+        lastLevel.setKey(QStringLiteral("/desktop/bolide/last-volume"));
+        lastLevel.setValue(persistedLevel);
+        MockVolumeControl::s_initialAvailable = available;
+        MockVolumeControl::s_initialVolume = volume;
+        MockVolumeControl::s_requestAudioCalls = 0;
+        MockVolumeControl::s_releaseAudioCalls = 0;
+        QQmlComponent component(
+            engine, QUrl(QStringLiteral("qrc:/qml/settings/SoundPage.qml")));
+        page.reset(qobject_cast<QQuickItem *>(component.create()));
+        if (!page)
+            qWarning() << component.errorString();
+        else {
+            page->setParentItem(window->contentItem());
+            page->setSize(QSizeF(320, 360));
+            page->setZ(40);
+        }
+    }
+    ~SoundPageFixture()
+    {
+        page.reset();
+        MockVolumeControl::s_initialAvailable = true;
+        MockVolumeControl::s_initialVolume = 50;
+        preMute.setValue(80);
+        lastLevel.setValue(0);
+    }
+};
+
+}
+
+void TestAdaptiveUi::soundPageNeverLooksDisabledAndAsksForAudioOnlyOnInteraction_data()
+{
+    QTest::addColumn<bool>("available");
+    QTest::addColumn<int>("preMute");
+    QTest::newRow("audio up, unmuted") << true << 0;
+    QTest::newRow("audio up, muted") << true << 40;
+    QTest::newRow("audio down, unmuted") << false << 0;
+    QTest::newRow("audio down, muted") << false << 40;
+}
+
+void TestAdaptiveUi::soundPageNeverLooksDisabledAndAsksForAudioOnlyOnInteraction()
+{
+    QFETCH(bool, available);
+    QFETCH(int, preMute);
+
+    SoundPageFixture fixture(m_engine, m_window, available, 50, preMute, 50);
+    QQuickItem *page = fixture.page.get();
+    QVERIFY(page);
+
+    // Opening the page alone never takes an audio lease.
+    QCOMPARE(MockVolumeControl::s_requestAudioCalls, 0);
+
+    auto *circle = findVisualItem(page, QStringLiteral("soundMuteButton"));
+    auto *area = findVisualItem(page, QStringLiteral("soundMuteArea"));
+    auto *icon = findVisualItem(page, QStringLiteral("soundMuteIcon"));
+    auto *slider = findVisualItem(page, QStringLiteral("soundVolumeSlider"));
+    auto *selector = findVisualItem(page, QStringLiteral("adaptiveSliderSelector"));
+    QVERIFY(circle && area && icon && slider && selector);
+
+    // Solid and live-looking whether or not PulseAudio is up.
+    for (QQuickItem *item : {circle, icon, slider, area}) {
+        QCOMPARE(item->opacity(), 1.0);
+        QVERIFY(item->isEnabled());
+        QVERIFY(item->isVisible());
+    }
+    QVERIFY(circle->width() >= 56);
+    QCOMPARE(area->width(), circle->width());
+    QCOMPARE(area->height(), circle->height());
+    QVERIFY(circle->property("color").value<QColor>().alpha() == 255);
+    QCOMPARE(circle->property("radius").toReal(), circle->width() / 2);
+    // The level shown is the real one while audio is up and the persisted
+    // one while it is down; here both agree.
+    QCOMPARE(selector->property("value").toInt(), qMax(50, preMute));
+
+    // Tapping mute swaps the level with the level kept for unmuting.
+    const QPoint tap = circle->mapToScene(
+        QPointF(circle->width() / 2, circle->height() / 2)).toPoint();
+    QTest::mouseClick(m_window, Qt::LeftButton, Qt::NoModifier, tap);
+    QCOMPARE(MockVolumeControl::s_requestAudioCalls, 1);
+    QCOMPARE(fixture.preMute.value().toInt(), 50);
+    QCOMPARE(MockVolumeControl::s_last->volume(), preMute);
+    QCOMPARE(circle->opacity(), 1.0);
+
+    // Editing the slider sets the level, clears the unmute level and asks again.
+    QVERIFY(QMetaObject::invokeMethod(
+        selector, "select", Q_ARG(QVariant, 70)));
+    QCOMPARE(MockVolumeControl::s_requestAudioCalls, 2);
+    QCOMPARE(MockVolumeControl::s_last->volume(), 70);
+    QCOMPARE(fixture.preMute.value().toInt(), 0);
+    QCOMPARE(fixture.lastLevel.value().toInt(), 70);
+    QCOMPARE(circle->opacity(), 1.0);
+    QCOMPARE(slider->opacity(), 1.0);
+}
+
+void TestAdaptiveUi::soundPageShowsTheLastLevelWhileAudioIsDown()
+{
+    SoundPageFixture fixture(m_engine, m_window, false, 0, 0, 60);
+    QQuickItem *page = fixture.page.get();
+    QVERIFY(page);
+    auto *icon = findVisualItem(page, QStringLiteral("soundMuteIcon"));
+    auto *selector = findVisualItem(page, QStringLiteral("adaptiveSliderSelector"));
+    QVERIFY(icon && selector);
+
+    // PulseAudio is down and reports 0, yet the page shows what was set last.
+    QCOMPARE(selector->property("value").toInt(), 60);
+    QCOMPARE(icon->property("name").toString(),
+             QStringLiteral("ios-sound-indicator-mid"));
+    QCOMPARE(MockVolumeControl::s_requestAudioCalls, 0);
+
+    // Once PulseAudio is up its real value wins and is remembered.
+    MockVolumeControl::s_last->setVolume(20);
+    MockVolumeControl::s_last->setAvailable(true);
+    QCOMPARE(selector->property("value").toInt(), 20);
+    QCOMPARE(icon->property("name").toString(),
+             QStringLiteral("ios-sound-indicator-low"));
+    QCOMPARE(fixture.lastLevel.value().toInt(), 20);
+    QCOMPARE(MockVolumeControl::s_requestAudioCalls, 0);
+
+    // Going away again leaves the page showing the same level, not 0.
+    MockVolumeControl::s_last->setAvailable(false);
+    QCOMPARE(selector->property("value").toInt(), 20);
 }
 
 void registerAdaptiveTypes()

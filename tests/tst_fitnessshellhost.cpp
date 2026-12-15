@@ -61,6 +61,7 @@ private slots:
     void displayOffDefersInitialization();
     void glanceRefreshDoesNotPrepareFullView();
     void glanceNavigationDefersRuntimeRefresh();
+    void scheduledGlanceRefreshStartsTheRuntimeOncePerVisit();
     void readyLifecycleGatesRuntimeVisibility();
     void initializationFailureIsExplicit();
 };
@@ -108,6 +109,42 @@ void TestFitnessShellHost::glanceNavigationDefersRuntimeRefresh()
     QCOMPARE(requested.count(), 1);
     QCOMPARE(backend->initializeCalls, 0);
     QCOMPARE(backend->glanceRefreshCalls, 0);
+}
+
+void TestFitnessShellHost::scheduledGlanceRefreshStartsTheRuntimeOncePerVisit()
+{
+    auto *backend = new FakeFitnessRuntimeBackend;
+    FitnessShellHost host(backend);
+
+    // Display off: nothing is scheduled.
+    host.scheduleGlanceRefresh();
+    QTest::qWait(900);
+    QCOMPARE(backend->initializeCalls, 0);
+
+    host.setDisplayOn(true);
+    host.scheduleGlanceRefresh();
+    // Deferred, not inside the swipe that showed the page.
+    QCOMPARE(backend->initializeCalls, 0);
+    QTRY_COMPARE(backend->initializeCalls, 1);
+    QCOMPARE(backend->glanceRefreshCalls, 1);
+
+    // Leaving the page before it fires cancels the start.
+    host.scheduleGlanceRefresh();
+    host.cancelGlanceRefresh();
+    QTest::qWait(900);
+    QCOMPARE(backend->glanceRefreshCalls, 1);
+
+    // The display turning off cancels it as well.
+    host.scheduleGlanceRefresh();
+    host.setDisplayOn(false);
+    QTest::qWait(900);
+    QCOMPARE(backend->glanceRefreshCalls, 1);
+
+    // A later visit refreshes again without re-initializing.
+    host.setDisplayOn(true);
+    host.scheduleGlanceRefresh();
+    QTRY_COMPARE(backend->glanceRefreshCalls, 2);
+    QCOMPARE(backend->initializeCalls, 1);
 }
 
 void TestFitnessShellHost::readyLifecycleGatesRuntimeVisibility()

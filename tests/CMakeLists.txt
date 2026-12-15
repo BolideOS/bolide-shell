@@ -73,6 +73,66 @@ else()
         COMMAND tst_glanceregistry)
 endif()
 
+# The Sound page's volume control, with a stub preview player (the host has
+# no QtMultimedia) and fake powerd / PulseAudio services on a private bus.
+find_program(QDBUSXML2CPP NAMES qdbusxml2cpp-qt5 qdbusxml2cpp)
+if(NOT QDBUSXML2CPP)
+    message(FATAL_ERROR "qdbusxml2cpp not found")
+endif()
+add_custom_command(
+    OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/VolumeControl2.h
+           ${CMAKE_CURRENT_BINARY_DIR}/VolumeControl2.cpp
+    COMMAND ${QDBUSXML2CPP} -p VolumeControl2.h:VolumeControl2.cpp
+            ${CMAKE_CURRENT_SOURCE_DIR}/../src/VolumeControl2.xml
+    DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/../src/VolumeControl2.xml)
+add_executable(tst_volumecontrol
+    tst_volumecontrol.cpp
+    ../src/powerdaudiolease.cpp
+    ../src/powerdaudiolease.h
+    ../src/volumecontrolcore.cpp
+    ../src/volumecontrolcore.h
+    ../src/volumepreview.h
+    ${CMAKE_CURRENT_BINARY_DIR}/VolumeControl2.h
+    ${CMAKE_CURRENT_BINARY_DIR}/VolumeControl2.cpp)
+target_include_directories(tst_volumecontrol PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/../src
+    ${CMAKE_CURRENT_BINARY_DIR})
+target_link_libraries(tst_volumecontrol PRIVATE
+    Qt5::Core Qt5::DBus Qt5::Test)
+if(DBUS_RUN_SESSION)
+    add_test(NAME tst_volumecontrol
+        COMMAND ${DBUS_RUN_SESSION} -- $<TARGET_FILE:tst_volumecontrol>)
+else()
+    add_test(NAME tst_volumecontrol
+        COMMAND tst_volumecontrol)
+endif()
+
+# The shell's VolumeControl replaces lipstick's class of the same name, so its
+# size and forwarding are tested on their own.
+add_executable(tst_volumecontrolfacade
+    tst_volumecontrolfacade.cpp
+    ../src/powerdaudiolease.cpp
+    ../src/powerdaudiolease.h
+    ../src/volumecontrol.cpp
+    ../src/volumecontrol.h
+    ../src/volumecontrolcore.cpp
+    ../src/volumecontrolcore.h
+    ../src/volumepreview.h
+    ${CMAKE_CURRENT_BINARY_DIR}/VolumeControl2.h
+    ${CMAKE_CURRENT_BINARY_DIR}/VolumeControl2.cpp)
+target_include_directories(tst_volumecontrolfacade PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/../src
+    ${CMAKE_CURRENT_BINARY_DIR})
+target_link_libraries(tst_volumecontrolfacade PRIVATE
+    Qt5::Core Qt5::DBus Qt5::Test)
+if(DBUS_RUN_SESSION)
+    add_test(NAME tst_volumecontrolfacade
+        COMMAND ${DBUS_RUN_SESSION} -- $<TARGET_FILE:tst_volumecontrolfacade>)
+else()
+    add_test(NAME tst_volumecontrolfacade
+        COMMAND tst_volumecontrolfacade)
+endif()
+
 add_executable(tst_adaptiveui
     tst_adaptiveui.cpp
     ../src/fontcatalog.cpp

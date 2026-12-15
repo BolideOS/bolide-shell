@@ -17,6 +17,10 @@ FitnessShellHost::FitnessShellHost(
 {
     if (m_backend)
         m_backend->setParent(this);
+    m_glanceRefreshTimer.setSingleShot(true);
+    m_glanceRefreshTimer.setInterval(700);
+    connect(&m_glanceRefreshTimer, &QTimer::timeout,
+            this, &FitnessShellHost::refreshGlances);
 }
 
 bool FitnessShellHost::ready() const
@@ -111,8 +115,10 @@ void FitnessShellHost::setDisplayOn(bool on)
     if (m_displayOn == on)
         return;
     m_displayOn = on;
-    if (!on)
+    if (!on) {
+        m_glanceRefreshTimer.stop();
         setViewActive(false);
+    }
     updateRuntimeVisibility();
 }
 
@@ -201,6 +207,22 @@ void FitnessShellHost::refreshGlances()
 void FitnessShellHost::ensureGlancePublisher()
 {
     ensureRuntimeReady();
+}
+
+// The Glances page was shown. The Fitness runtime is the only publisher of
+// the Fitness cards and starts lazily, so without this they stay empty after
+// boot until a detail opens. The start is deferred (one-shot, restarted per
+// visit) until the swipe has settled, is dropped if the page is left or the
+// display turns off first, and never runs on the wake path.
+void FitnessShellHost::scheduleGlanceRefresh()
+{
+    if (m_displayOn)
+        m_glanceRefreshTimer.start();
+}
+
+void FitnessShellHost::cancelGlanceRefresh()
+{
+    m_glanceRefreshTimer.stop();
 }
 
 void FitnessShellHost::markWorkoutsViewReady()

@@ -93,11 +93,16 @@ MouseArea {
         }
     }
 
+    // Nothing here is ever dimmed to look unavailable: an off toggle is a
+    // solid dark button with a visible ring, an on toggle is filled light,
+    // so both read as live controls.
     Rectangle {
         anchors.fill: parent
         radius: width/2
-        color: "#222222"
-        opacity: ma.pressed ? 0.6 : ma.checked ?  0.75 : (ma.checkable ? 0.2 : 1)
+        color: ma.checkable && ma.checked ? "#f0f0f0" : "#222222"
+        border.width: ma.checkable && !ma.checked ? Math.max(2, width * 0.025) : 0
+        border.color: "#8c8c8c"
+        opacity: ma.pressed ? 0.7 : 1
     }
 
     Icon {
@@ -105,8 +110,7 @@ MouseArea {
         width: parent.width*0.5
         height: width
         anchors.centerIn: parent
-        color: ma.pressed ? "lightgrey" : "white"
-        opacity: ma.pressed ? 0.5 : ma.checked ? 1 : (ma.checkable ? 0.3 : 1)
+        color: ma.checkable && ma.checked ? "#161616" : "white"
+        opacity: ma.pressed ? 0.7 : 1
     }
 }
-

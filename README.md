@@ -246,6 +246,38 @@ states. They are never converted into simulated readings. SensorFW readiness
 means the SensorFW backend is both selected and reported ready; a Sysfs backend
 is labeled as such rather than called SensorFW.
 
+### Sound page and demand-gated audio
+
+On the watch the audio stack (PulseAudio plus the ADSP) is off until something
+needs it, so the Sound page must work with PulseAudio absent. It never looks
+disabled: the mute control is a solid circle (muted `#222222` with a `#8c8c8c`
+ring, unmuted `#f0f0f0`) and the slider stays live. While PulseAudio is down the
+page shows the last applied level (`/desktop/bolide/last-volume`).
+
+- Opening the page takes nothing. The first slider change or mute tap stores the
+  intent and calls `VolumeControl.requestAudio()`, which acquires a powerd audio
+  lease with `AcquireAudioLease("settings-sound", 30000)` on
+  `org.bolideos.powerd.ProfileManager` (system bus, asynchronous, never blocks
+  the GUI thread; the reply is JSON `{"ok", "leaseId", "ttlMs", "state",
+  "reason"}`). A missing powerd or `ok:false` is silent.
+- A single-shot timer renews the lease (`RenewAudioLease`) at half its TTL while
+  it is held. `ReleaseAudioLease` is sent about 10 s after the last interaction
+  (20 s if PulseAudio never appears), on `releaseAudio()`, and on destruction.
+  Nothing polls and no timer runs while idle.
+- `VolumeControl` is only a forwarding shell: all state lives in a
+  heap-allocated `VolumeControlCore`. Lipstick has its own `VolumeControl` and
+  `HomeApplication` allocates 48 bytes for it, then runs this executable's
+  constructor of the same name (symbol interposition). Any data member added to
+  `VolumeControl` overruns that block and crashes `bolide-shell` at start-up
+  (`static_assert` in `volumecontrol.h`, `tst_volumecontrolfacade`). Put new
+  state in the core.
+- `VolumeControlCore` connects to PulseAudio lazily and reconnects: it watches
+  `org.pulseaudio.Server` on the session bus, retries with a short bounded
+  back-off while `com.Meego.MainVolume2` is still being exported, and drops the
+  peer connection when PulseAudio goes away. `available` is true only while the
+  interface answers. When PulseAudio appears the pending volume or mute is
+  applied and the preview sound plays once.
+
 ### Powerd display/MCE adapter
 
 Production shell code does not call `com.nokia.mce` and no longer links or
@@ -373,6 +405,11 @@ generation, explicit fault/transition status, ambiguous policy outcomes, exact
 display contract introspection, serialized lease replacement, late release,
 service loss/reappearance, rejected renewal, expiry, and no active lease after
 unverified service disappearance.
+The `tst_volumecontrol` suite runs the audio-lease client and `VolumeControlCore`
+against a fake powerd and a fake PulseAudio peer on a private D-Bus; it needs a
+session bus, so ctest runs it under `dbus-run-session` when that is installed.
+`tst_volumecontrolfacade` checks that the `VolumeControl` the shell registers
+stays within lipstick's 48-byte allocation and forwards to the core.
 
 ### Remaining integration gates
 

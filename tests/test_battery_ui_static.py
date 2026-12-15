@@ -370,7 +370,19 @@ class BatteryUiStaticTests(unittest.TestCase):
         self.assertIn('Desktop.showSettingsPage("glances")', glance_layout)
         self.assertIn("contentY = originY", glance_layout)
         self.assertIn("function onGlancesPageRequested()", glance_layout)
+        # The Fitness runtime is the only publisher of the Fitness cards and
+        # starts lazily, so showing the page asks the host to schedule that
+        # start (the host defers it with a one-shot timer; this page holds
+        # no timer, and nothing runs inside the swipe or on the wake path).
         self.assertNotIn("fitnessHost.refreshGlances()", glance_layout)
+        self.assertEqual(
+            glance_layout.count("fitnessHost.scheduleGlanceRefresh()"), 1)
+        self.assertEqual(
+            glance_layout.count("fitnessHost.cancelGlanceRefresh()"), 1)
+        self.assertIn("neededSources.fitness === true", glance_layout)
+        host_source = self.read(ROOT / "src" / "fitnessshellhost.cpp")
+        self.assertIn("m_glanceRefreshTimer.setSingleShot(true)", host_source)
+        self.assertIn("m_glanceRefreshTimer.stop()", host_source)
         self.assertIn("function showPinnedGlances()", glance_layout)
         self.assertIn("import QtQuick 2.12", glance_layout)
         self.assertIn("\nListView {\n", glance_layout)
@@ -640,6 +652,75 @@ class BatteryUiStaticTests(unittest.TestCase):
                 'GlanceDetailPage { detailKey: "%s" } }' % (layer, key), main
             )
             self.assertIn('"%s-detail": %sDetailLayer' % (key, layer), main)
+
+    def test_quick_panel_toggles_never_look_disabled(self):
+        # An off toggle used to be drawn at 20-30 % opacity, so most of the
+        # pull-down looked greyed out. Every toggle state stays solid; the
+        # on/off difference is the fill, ring and icon colour.
+        source = self.read(QML / "quickpanel" / "QuickPanelToggle.qml")
+        opacities = [float(v) for v in re.findall(
+            r"opacity\s*:[^\n]*?\b(\d*\.\d+|\d+)\b", source)]
+        self.assertTrue(opacities)
+        self.assertGreaterEqual(min(opacities), 0.7, opacities)
+        self.assertNotIn("ma.checkable ? 0.", source)
+        self.assertIn("border.width: ma.checkable && !ma.checked", source)
+        self.assertIn('ma.checkable && ma.checked ? "#f0f0f0"', source)
+
+    def test_sound_page_never_looks_disabled_and_audio_is_demand_driven(self):
+        # Audio is demand-gated off on the watch. The Sound page used to draw
+        # its mute circle at 20-40 % opacity, so it looked greyed out, and
+        # VolumeControl connected to PulseAudio once and never again.
+        sound = self.read(SETTINGS / "SoundPage.qml")
+        opacities = [float(v) for v in re.findall(
+            r"opacity\s*:[^\n]*?\b(\d*\.\d+|\d+)\b", sound)]
+        self.assertTrue(opacities)
+        self.assertGreaterEqual(min(opacities), 1.0, opacities)
+        self.assertNotRegex(sound, r"\benabled\s*:")
+        for forbidden in ("Timer", "callLater", "Animation", "Behavior on"):
+            self.assertNotIn(forbidden, sound)
+        self.assertIn('objectName: "soundMuteButton"', sound)
+        self.assertIn("Math.max(Dims.w(27), UiScale.controlPx(56))", sound)
+        self.assertIn('"#222222"', sound)
+        self.assertIn('"#f0f0f0"', sound)
+        self.assertIn('key: "/desktop/bolide/last-volume"', sound)
+        # Opening the page never asks for audio; only a touch does.
+        self.assertEqual(sound.count("volumeControl.requestAudio()"), 1)
+        completed = sound.split("Component.onCompleted", 1)[1].split("\n    }", 1)[0]
+        self.assertNotIn("requestAudio", completed)
+
+        control = self.read(ROOT / "src" / "volumecontrolcore.cpp")
+        header = self.read(ROOT / "src" / "volumecontrolcore.h")
+        facade = self.read(ROOT / "src" / "volumecontrol.h")
+        lease = self.read(ROOT / "src" / "powerdaudiolease.cpp")
+        self.assertIn("Q_PROPERTY(bool available READ available", header)
+        # Lipstick allocates 48 bytes for its own VolumeControl and then runs
+        # this class's constructor: the shell's class must stay a thin shell
+        # with a single pointer, and the state belongs to the core.
+        self.assertIn("static_assert(sizeof(VolumeControl)", facade)
+        self.assertEqual(re.findall(r"^\s*(?:\w+\s*\*\s*|\w+\s+)m_\w+;",
+                                    facade, re.M),
+                         ["    VolumeControlCore *m_core;"])
+        self.assertIn("QDBusServiceWatcher", control)
+        self.assertIn("org.pulseaudio.Server", control)
+        # No polling: every timer is single shot and none starts in a
+        # constructor; the only ones that run exist while audio is wanted.
+        for source in (control, lease):
+            self.assertNotIn("setInterval", source)
+            self.assertNotIn("startTimer(", source)
+            self.assertNotIn("QTimer::singleShot(0", source)
+        self.assertIn("m_retryTimer.setSingleShot(true)", control)
+        self.assertIn("m_idleTimer.setSingleShot(true)", control)
+        self.assertIn("m_renewTimer.setSingleShot(true)", lease)
+        constructor = control.split("VolumeControlCore::VolumeControlCore", 1)[1].split(
+            "VolumeControlCore::~VolumeControlCore", 1)[0]
+        self.assertNotRegex(constructor, r"Timer\.start\(")
+        self.assertNotIn("armIdleTimer()", constructor)
+        # powerd lease: asynchronous, never a blocking call on the GUI thread.
+        self.assertIn("AcquireAudioLease", lease)
+        self.assertIn("RenewAudioLease", lease)
+        self.assertIn("ReleaseAudioLease", lease)
+        self.assertIn("asyncCall", lease)
+        self.assertNotIn("QDBusConnection::BlockWithGui", lease)
 
     def test_glance_tap_does_no_work_before_it_launches(self):
         # A tap hands over to the launcher or the detail page at once: the
