@@ -190,6 +190,9 @@ Item {
         path: "/net/connman/technology/wifi"
     }
 
+    // Follows the headless Songs player; see musiccontrol.h.
+    MusicControl { id: musicControl }
+
     // All actions share one adaptive, horizontally paged grid.
 
     // All toggles in a single ordered list
@@ -208,6 +211,11 @@ Item {
         var fixed = fixedToggles.value || []
         for (var i = 0; i < fixed.length; i++)
             append(fixed[i])
+
+        // Music that plays with the app closed gets its control up front on
+        // the first page, whether or not the Music tile is enabled.
+        if (musicControl.hasTrack)
+            append("musicButton")
 
         var slider = sliderToggles.value || []
         for (var j = 0; j < slider.length; j++) {
@@ -750,8 +758,20 @@ Item {
     Component {
         id: musicButtonComponent
         QuickPanelToggle {
-            icon: "ios-musical-notes-outline"
-            onClicked: appLauncher.launchApp("asteroid-music")
+            // With a track loaded this is the now-playing control: it shows
+            // pause while music plays (also after the app was closed) and
+            // play when paused. With nothing loaded it opens Songs.
+            icon: musicControl.hasTrack
+                ? (musicControl.playing ? "ios-pause" : "ios-play")
+                : "ios-musical-notes-outline"
+            checkable: musicControl.hasTrack
+            checked: musicControl.playing
+            onClicked: {
+                if (musicControl.hasTrack)
+                    musicControl.toggle()
+                else
+                    appLauncher.launchApp("bolide-music")
+            }
         }
     }
 

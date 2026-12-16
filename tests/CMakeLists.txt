@@ -151,6 +151,24 @@ else()
         COMMAND tst_radiocontrol)
 endif()
 
+# The quick panel's now-playing control, against a fake Songs service on a
+# private session bus.
+add_executable(tst_musiccontrol
+    tst_musiccontrol.cpp
+    ../src/musiccontrol.cpp
+    ../src/musiccontrol.h)
+target_include_directories(tst_musiccontrol PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/../src)
+target_link_libraries(tst_musiccontrol PRIVATE
+    Qt5::Core Qt5::DBus Qt5::Test)
+if(DBUS_RUN_SESSION)
+    add_test(NAME tst_musiccontrol
+        COMMAND ${DBUS_RUN_SESSION} -- $<TARGET_FILE:tst_musiccontrol>)
+else()
+    add_test(NAME tst_musiccontrol
+        COMMAND tst_musiccontrol)
+endif()
+
 add_executable(tst_adaptiveui
     tst_adaptiveui.cpp
     ../src/fontcatalog.cpp
