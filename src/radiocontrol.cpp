@@ -425,3 +425,77 @@ void RadioControl::attemptEnsure()
         }
     });
 }
+
+AirplaneControl::AirplaneControl(QObject *parent)
+    : AirplaneControl(new PowerdRadioBackend(), parent)
+{
+}
+
+AirplaneControl::AirplaneControl(RadioBackend *backend, QObject *parent)
+    : QObject(parent), m_backend(backend)
+{
+    m_backend->setParent(this);
+    connect(m_backend, &RadioBackend::statesChanged, this,
+            [this](quint32 states) {
+        // Newer than any query still in flight.
+        ++m_stateEpoch;
+        if (m_pendingChanges == 0)
+            applyStates(states);
+    });
+    connect(m_backend, &RadioBackend::powerdAvailable, this,
+            [this]() { refreshStates(); });
+    refreshStates();
+}
+
+void AirplaneControl::refreshStates()
+{
+    const quint64 epoch = m_stateEpoch;
+    m_backend->queryStates([this, epoch](bool ok, quint32 states) {
+        if (ok && epoch == m_stateEpoch && m_pendingChanges == 0)
+            applyStates(states);
+    });
+}
+
+void AirplaneControl::applyStates(quint32 states)
+{
+    setActiveInternal((states & MasterBit) == 0);
+}
+
+void AirplaneControl::setActiveInternal(bool on)
+{
+    ++m_stateEpoch;
+    if (m_active == on)
+        return;
+    m_active = on;
+    emit activeChanged();
+}
+
+void AirplaneControl::setLastError(const QString &error)
+{
+    if (m_lastError == error)
+        return;
+    m_lastError = error;
+    emit lastErrorChanged();
+}
+
+void AirplaneControl::setActive(bool on)
+{
+    if (on == m_active)
+        return;
+    setLastError(QString());
+    setActiveInternal(on);
+    ++m_pendingChanges;
+    m_backend->changeStates(
+        on ? 0 : MasterBit, MasterBit,
+        [this](bool ok, const QString &error) {
+            --m_pendingChanges;
+            if (ok)
+                return;
+            const QString reason = error.isEmpty()
+                ? QStringLiteral("airplane mode request refused") : error;
+            setLastError(reason);
+            if (m_pendingChanges == 0)
+                refreshStates();
+            emit failed(reason);
+        });
+}

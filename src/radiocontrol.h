@@ -148,4 +148,52 @@ private:
     quint64 m_stateEpoch = 0;
 };
 
+/*
+ * Airplane mode: the radio kill switch (the MCE master bit).
+ *
+ * Switching it on makes powerd shut Wi-Fi, Bluetooth and the modem down and
+ * keeps profiles and sync windows from starting them again; the user can
+ * still turn a radio on by hand. Switching it off only lifts that block,
+ * radios stay off until something asks for them. The tile follows powerd's
+ * radio_states_ind, so a change from another client shows up too.
+ */
+class AirplaneControl : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(bool active READ active NOTIFY activeChanged)
+    Q_PROPERTY(QString lastError READ lastError NOTIFY lastErrorChanged)
+
+public:
+    static constexpr quint32 MasterBit = 1u << 0;
+
+    // QML construction: talks to powerd over the system bus.
+    explicit AirplaneControl(QObject *parent = nullptr);
+    // Takes ownership of the backend.
+    explicit AirplaneControl(RadioBackend *backend, QObject *parent = nullptr);
+
+    bool active() const { return m_active; }
+    QString lastError() const { return m_lastError; }
+
+    Q_INVOKABLE void setActive(bool on);
+    Q_INVOKABLE void toggle() { setActive(!m_active); }
+
+signals:
+    void activeChanged();
+    void lastErrorChanged();
+    // powerd refused the change; the control is back on the real state.
+    void failed(const QString &reason);
+
+private:
+    void applyStates(quint32 states);
+    void setActiveInternal(bool on);
+    void setLastError(const QString &error);
+    void refreshStates();
+
+    RadioBackend *m_backend;
+    QString m_lastError;
+    bool m_active = false;
+    int m_pendingChanges = 0;
+    quint64 m_stateEpoch = 0;
+};
+
 #endif

@@ -12,6 +12,7 @@
 
 namespace {
 
+constexpr quint32 kMaster = 1u << 0;
 constexpr quint32 kWlan = 1u << 2;
 constexpr quint32 kBluetooth = 1u << 3;
 
@@ -122,6 +123,10 @@ private slots:
     void busRefusalWhenPowerdIsMissing();
     void busFollowsAnotherClientsRequest();
 
+    void airplaneStartsFromThePowerdMasterBit();
+    void airplaneToggleSendsOnlyTheMasterBit();
+    void airplaneFollowsAnotherClient();
+    void airplaneRefusalRestoresTheRealState();
 private:
     void startBus();
 
@@ -510,6 +515,67 @@ void TestRadioControl::busFollowsAnotherClientsRequest()
     ind.setArguments({QVariant::fromValue(uint(0))});
     QVERIFY(m_peer.send(ind));
     QTRY_VERIFY(!m_control->requested());
+}
+
+void TestRadioControl::airplaneStartsFromThePowerdMasterBit()
+{
+    auto *allowed = new FakeBackend();
+    allowed->states = kMaster;
+    AirplaneControl radiosOn(allowed);
+    QVERIFY(!radiosOn.active());
+
+    auto *killed = new FakeBackend();
+    killed->states = kWlan;
+    AirplaneControl radiosOff(killed);
+    QVERIFY(radiosOff.active());
+}
+
+void TestRadioControl::airplaneToggleSendsOnlyTheMasterBit()
+{
+    auto *fake = new FakeBackend();
+    fake->states = kMaster | kWlan;
+    AirplaneControl control(fake);
+    QSignalSpy changed(&control, &AirplaneControl::activeChanged);
+
+    control.toggle();
+    QVERIFY(control.active());
+    QCOMPARE(changed.count(), 1);
+    QCOMPARE(fake->changes.size(), 1);
+    QCOMPARE(fake->changes.last().mask, quint32(kMaster));
+    QCOMPARE(fake->changes.last().states, quint32(0));
+    QCOMPARE(fake->ensureCalls(), 0);
+
+    control.toggle();
+    QVERIFY(!control.active());
+    QCOMPARE(fake->changes.last().mask, quint32(kMaster));
+    QCOMPARE(fake->changes.last().states, quint32(kMaster));
+}
+
+void TestRadioControl::airplaneFollowsAnotherClient()
+{
+    auto *fake = new FakeBackend();
+    fake->states = kMaster;
+    AirplaneControl control(fake);
+    QVERIFY(!control.active());
+
+    emit fake->statesChanged(0);
+    QVERIFY(control.active());
+    emit fake->statesChanged(kMaster);
+    QVERIFY(!control.active());
+}
+
+void TestRadioControl::airplaneRefusalRestoresTheRealState()
+{
+    auto *fake = new FakeBackend();
+    fake->states = kMaster;
+    fake->changeOk = false;
+    AirplaneControl control(fake);
+    QSignalSpy failed(&control, &AirplaneControl::failed);
+
+    control.setActive(true);
+    QCOMPARE(failed.count(), 1);
+    QVERIFY(!control.active());
+    QVERIFY(!control.lastError().isEmpty());
 }
 
 QTEST_MAIN(TestRadioControl)

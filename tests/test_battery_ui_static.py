@@ -929,12 +929,11 @@ class BatteryUiStaticTests(unittest.TestCase):
             '"airplaneModeToggle": airplaneModeToggleComponent',
             quick,
         )
-        self.assertIn("NetworkManager { id: networkManager }", quick)
+        self.assertNotIn("NetworkManager { id: networkManager }", quick)
         self.assertIn("id: airplaneModeToggleComponent", quick)
-        self.assertIn(
-            "networkManager.offlineMode = !checked",
-            quick,
-        )
+        self.assertIn("AirplaneControl {", quick)
+        self.assertIn("onClicked: airplaneControl.toggle()", quick)
+        self.assertNotIn("networkManager.offlineMode", quick)
 
         self.assertIn(
             'id: airplaneModeToggleComponent',

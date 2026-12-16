@@ -190,8 +190,6 @@ Item {
         path: "/net/connman/technology/wifi"
     }
 
-    NetworkManager { id: networkManager }
-
     // All actions share one adaptive, horizontally paged grid.
 
     // All toggles in a single ordered list
@@ -572,12 +570,15 @@ Item {
         QuickPanelToggle {
             icon: "ios-plane-outline"
             checkable: true
-            checked: networkManager.offlineMode
-            enabled: networkManager.available
+            checked: airplaneControl.active
 
-            onClicked: {
-                networkManager.offlineMode = !checked
+            // Airplane mode is powerd's radio kill switch: it shuts Wi-Fi,
+            // Bluetooth and the modem down whatever the power profile says.
+            AirplaneControl {
+                id: airplaneControl
             }
+
+            onClicked: airplaneControl.toggle()
         }
     }
 

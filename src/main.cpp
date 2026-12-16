@@ -116,6 +116,7 @@ int main(int argc, char **argv)
     // Register settings QML types
     qmlRegisterType<VolumeControl>("org.bolide.settings", 1, 0, "VolumeControl");
     qmlRegisterType<RadioControl>("org.bolide.settings", 1, 0, "RadioControl");
+    qmlRegisterType<AirplaneControl>("org.bolide.settings", 1, 0, "AirplaneControl");
     qmlRegisterType<SysInfo>("org.bolide.settings", 1, 0, "SysInfo");
     qmlRegisterType<FontCatalog>("org.bolide.settings", 1, 0, "FontCatalog");
     qmlRegisterSingletonType(QUrl("qrc:/qml/settings/Theme.qml"), "org.bolide.theme", 1, 0, "Theme");
