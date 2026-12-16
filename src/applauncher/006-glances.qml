@@ -163,6 +163,14 @@ ListView {
         source: "qrc:/qml/glances/GlanceSourceAlarm.qml"
     }
 
+    Loader {
+        id: musicSource
+        asynchronous: true
+        active: glanceList.everShown
+                && glanceList.neededSources.music === true
+        source: "qrc:/qml/glances/GlanceSourceMusic.qml"
+    }
+
     function patchFor(source) {
         var loader =
             source === "calendar" ? calendarSource
@@ -170,6 +178,7 @@ ListView {
             : source === "weather" ? weatherSource
             : source === "sun" ? sunSource
             : source === "alarm" ? alarmSource
+            : source === "music" ? musicSource
             : null
         return loader && loader.item ? loader.item.patch : null
     }
@@ -245,6 +254,11 @@ ListView {
             break
         case "app":
             launchInstalledApp(glanceEntry.id)
+            break
+        case "music":
+            // The card shows what plays; a tap opens Songs, where the
+            // songs, their places and play/pause are.
+            launchInstalledApp(glanceEntry.appId)
             break
         default:
             launchInstalledApp(glanceEntry.target)

@@ -33,6 +33,7 @@
         <file alias="glances/SunGlance.js">qml/glances/SunGlance.js</file>
         <file alias="glances/GlanceSourceAlarm.qml">qml/glances/GlanceSourceAlarm.qml</file>
         <file alias="glances/AlarmGlance.js">qml/glances/AlarmGlance.js</file>
+        <file alias="glances/GlanceSourceMusic.qml">qml/glances/GlanceSourceMusic.qml</file>
         <file alias="glances/Solar.js">qml/glances/Solar.js</file>
         <file alias="weathericons.js">qml/weathericons.js</file>
         <file alias="details/DetailArrow.qml">qml/details/DetailArrow.qml</file>

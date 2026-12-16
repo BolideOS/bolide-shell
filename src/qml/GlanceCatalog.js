@@ -31,6 +31,9 @@ var weatherAppId = "app:asteroid-weather.desktop"
 // The alarm glance keeps the id the Alarm app had as a plain app entry, so a
 // stored list that has it keeps it.
 var alarmAppId = "app:asteroid-alarmclock.desktop"
+// The Songs player's glance is filed under the id of its app for the same
+// reason.
+var musicAppId = "app:bolide-music.desktop"
 
 // Shown when the list has never been edited.
 var defaultList = [
@@ -45,7 +48,7 @@ var defaultList = [
 var layouts = [
     "progress", "quality", "scale", "spark", "sleep-stages", "status",
     "value-pair",
-    "dual-icon", "counts", "timeline", "sun", "alarm", "name-only"
+    "dual-icon", "counts", "timeline", "sun", "alarm", "music", "name-only"
 ]
 
 // Desktop files that have their own glance (or are Fitness) and so are not
@@ -56,7 +59,8 @@ var excludedApps = [
     "bolide-fitness.desktop",
     "bolide-calendar.desktop",
     "asteroid-weather.desktop",
-    "asteroid-alarmclock.desktop"
+    "asteroid-alarmclock.desktop",
+    "bolide-music.desktop"
 ]
 
 // Scale bands. `w` is the share of the bar, `lo`/`hi` the value range the
@@ -236,6 +240,13 @@ var system = {
         "accent": "alarm", "source": "alarm", "target": alarmAppId,
         "noDataText": "No alarms"
     },
+    // The card shows the loaded song; a tap opens Songs.
+    "app:bolide-music.desktop": {
+        "title": "Songs", "layout": "music",
+        "icon": "ios-musical-notes-outline", "accent": "music",
+        "source": "music", "target": "music", "appId": musicAppId,
+        "noDataText": "Nothing playing"
+    },
     "sun": {
         "title": "Sun", "layout": "sun", "icon": "ios-sunny-outline",
         "accent": "sun", "source": "sun", "target": "detail",
@@ -252,7 +263,8 @@ var system = {
 // The order of the "Add" section of Settings -> Glances.
 var ids = [
     "steps", "heart-rate", "calories", "calendar", "notifications",
-    "weather", "sun", "app:asteroid-alarmclock.desktop", "workouts",
+    "weather", "sun", "app:asteroid-alarmclock.desktop",
+    "app:bolide-music.desktop", "workouts",
     "vo2max", "readiness", "training-status", "training-effect", "sleep",
     "hrv-status",
     "stress", "respiration", "sensors-lab", "distance", "endurance",

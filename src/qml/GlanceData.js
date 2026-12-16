@@ -27,6 +27,7 @@
  *   weather        { state, id, minK, maxK }
  *   sun            { state, kind, untilMs, sunriseMs, sunsetMs, progress }
  *   alarm          { state, alarms: [{nextMs}], nextDayOffset, use12h }
+ *   music          { state, hasTrack, playing, title }
  * `state` is "pending" until the source has loaded, "ready" with data and
  * "failed" when the source could not load; a failed source degrades the card
  * to its name (it still opens its app).
@@ -45,6 +46,7 @@ var todayText = " today"
 var maxAlarmTimes = 3
 var maxAlarmTimes12h = 2
 var noAlarmsText = "No alarms"
+var noMusicText = "Nothing playing"
 var shortWeekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
 
 var stageNames = ["deep", "light", "rem", "awake"]
@@ -645,8 +647,22 @@ function buildAlarm(model, entry, record, patch) {
         : shortWeekdays[new Date(alarms[0].nextMs).getDay()]
 }
 
+// The song the Songs service has loaded and whether it is playing. Without a
+// song the card says so. A tap opens Songs either way.
+function buildMusic(model, entry, record, patch) {
+    var ready = !!patch && patch.state === "ready"
+    if (!ready || !patch.hasTrack) {
+        model.noData = true
+        model.textLeft = entry.noDataText || noMusicText
+        return
+    }
+    model.textLeft = String(patch.title || "")
+    model.textRight = patch.playing ? "Playing" : "Paused"
+}
+
 var builders = {
     "alarm": buildAlarm,
+    "music": buildMusic,
     "sun": buildSun,
     "progress": buildProgress,
     "quality": buildQuality,

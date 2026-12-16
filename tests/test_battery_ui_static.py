@@ -420,13 +420,14 @@ class BatteryUiStaticTests(unittest.TestCase):
 
         # Calendar, notifications, weather and sun load lazily, after the
         # first visit and only while a glance of the list needs them.
-        for source in ("calendar", "notifications", "weather", "sun", "alarm"):
+        for source in ("calendar", "notifications", "weather", "sun", "alarm",
+                       "music"):
             self.assertIn(
                 "glanceList.neededSources.%s === true" % source,
                 glance_layout,
             )
-        self.assertEqual(5, glance_layout.count("asynchronous: true"))
-        self.assertEqual(5, glance_layout.count("active: glanceList.everShown"))
+        self.assertEqual(6, glance_layout.count("asynchronous: true"))
+        self.assertEqual(6, glance_layout.count("active: glanceList.everShown"))
 
     def test_glances_settings_page_shares_the_glance_list_catalogue(self):
         catalog = self.read(QML / "GlanceCatalog.js")
@@ -450,7 +451,7 @@ class BatteryUiStaticTests(unittest.TestCase):
                 re.MULTILINE,
             )
         )
-        self.assertEqual(21, len(catalog_ids))
+        self.assertEqual(22, len(catalog_ids))
         self.assertEqual(len(catalog_ids), len(set(catalog_ids)))
         self.assertEqual(set(catalog_ids), defined)
         # Daily Activity is gone; nothing is pinned or mandatory.
@@ -535,6 +536,8 @@ class BatteryUiStaticTests(unittest.TestCase):
             ("glances/GlanceSourceAlarm.qml",
              "qml/glances/GlanceSourceAlarm.qml"),
             ("glances/AlarmGlance.js", "qml/glances/AlarmGlance.js"),
+            ("glances/GlanceSourceMusic.qml",
+             "qml/glances/GlanceSourceMusic.qml"),
         ):
             self.assertIn(
                 '<file alias="%s">%s</file>' % (alias, path), qrc
@@ -591,6 +594,7 @@ class BatteryUiStaticTests(unittest.TestCase):
             QML / "glances" / "Solar.js",
             QML / "glances" / "GlanceSourceAlarm.qml",
             QML / "glances" / "AlarmGlance.js",
+            QML / "glances" / "GlanceSourceMusic.qml",
             QML / "details" / "DetailsSun.js",
             QML / "details" / "SunDetail.qml",
             QML / "details" / "DetailsHikes.js",

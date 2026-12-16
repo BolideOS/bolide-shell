@@ -234,6 +234,7 @@ QtObject {
         "vo2max": "#26A69A",
         "training-effect": "#FF7043",
         "alarm": "#7E57C2",
+        "music": "#EC407A",
         "app": "#9E9E9E",
         "edit": "#9E9E9E"
     })

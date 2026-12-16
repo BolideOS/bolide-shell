@@ -148,7 +148,8 @@ TestCase {
         { filePath: "/usr/share/applications/bolide-calculator.desktop", title: "Calculator", iconId: "ios-calculator-outline" },
         { filePath: "/usr/share/applications/asteroid-stopwatch.desktop", title: "Stopwatch", iconId: "ios-stopwatch" },
         { filePath: "/usr/share/applications/asteroid-weather.desktop", title: "Weather", iconId: "ios-sunny" },
-        { filePath: "/usr/share/applications/asteroid-alarmclock.desktop", title: "Alarm Clock", iconId: "ios-alarm-outline" }
+        { filePath: "/usr/share/applications/asteroid-alarmclock.desktop", title: "Alarm Clock", iconId: "ios-alarm-outline" },
+        { filePath: "/usr/share/applications/bolide-music.desktop", title: "Songs", iconId: "ios-musical-notes-outline" }
     ]
 
     function launcherOf(items) {
@@ -478,6 +479,59 @@ TestCase {
         compare(pending.noData, true)
         compare(pending.textLeft, "No data")
         var failed = model("app:asteroid-alarmclock.desktop", null,
+                           { state: "failed" })
+        compare(failed.layout, "name-only")
+    }
+
+    function musicPatch(hasTrack, playing, title) {
+        return { state: "ready", hasTrack: hasTrack, playing: playing,
+                 title: title }
+    }
+
+    // The glance keeps the id Songs had as a plain app entry; a tap opens
+    // that app.
+    function test_songs_glance_keeps_the_app_id_and_is_offered_once() {
+        var e = entryFor("app:bolide-music.desktop")
+        compare(e.layout, "music")
+        compare(e.source, "music")
+        compare(e.target, "music")
+        compare(e.appId, "app:bolide-music.desktop")
+        compare(e.title, "Songs")
+        verify(GlanceCatalog.ids.indexOf("app:bolide-music.desktop") >= 0)
+        var stored = ["steps", "app:bolide-music.desktop"]
+        compare(JSON.stringify(GlanceCatalog.normalizedList(stored, apps)),
+                JSON.stringify(stored))
+        var found = GlanceCatalog.installedApps(launcherOf(shippedLauncher))
+        compare(found.filter(function(app) {
+            return app.id === "app:bolide-music.desktop"
+        }).length, 0)
+        compare(GlanceCatalog.launcherItem(
+            launcherOf(shippedLauncher), e.appId).title, "Songs")
+    }
+
+    function test_songs_glance_shows_the_song_and_whether_it_plays() {
+        var playing = model("app:bolide-music.desktop", null,
+                            musicPatch(true, true, "Test Sound"))
+        compare(playing.layout, "music")
+        compare(playing.noData, false)
+        compare(playing.textLeft, "Test Sound")
+        compare(playing.textRight, "Playing")
+        compare(playing.bar, null)
+        var paused = model("app:bolide-music.desktop", null,
+                           musicPatch(true, false, "Test Sound"))
+        compare(paused.textRight, "Paused")
+    }
+
+    function test_songs_glance_without_a_song_says_nothing_is_playing() {
+        var none = model("app:bolide-music.desktop", null,
+                         musicPatch(false, false, ""))
+        compare(none.noData, true)
+        compare(none.textLeft, "Nothing playing")
+        compare(none.textRight, "")
+        var pending = model("app:bolide-music.desktop", null, null)
+        compare(pending.noData, true)
+        compare(pending.textLeft, "Nothing playing")
+        var failed = model("app:bolide-music.desktop", null,
                            { state: "failed" })
         compare(failed.layout, "name-only")
     }
