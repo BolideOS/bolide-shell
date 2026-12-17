@@ -104,6 +104,9 @@ void BluetoothAudioHold::onLeaseHeldChanged(bool held)
 {
     if (held && m_state == Waiting) {
         checkPulse();
+    } else if (held && m_state == Idle) {
+        // A grant nobody is waiting for: give it back, or it is renewed forever.
+        m_lease->release();
     } else if (!held && m_state != Idle) {
         // powerd took the lease back; whatever was waiting cannot finish.
         release();

@@ -41,14 +41,24 @@ public:
             return;
         if (deny)
             done(QString(), true);
+        else if (method.startsWith(QLatin1String("Renew"))
+                 && !renewRefusal.isEmpty())
+            done(QStringLiteral("{\"ok\":false,\"reason\":\"%1\"}")
+                     .arg(renewRefusal),
+                 false);
         else
             done(QStringLiteral(
-                     "{\"ok\":true,\"leaseId\":\"lease-1\",\"ttlMs\":60000}"),
+                     "{\"ok\":true,\"leaseId\":\"lease-1\",\"ttlMs\":%1}")
+                     .arg(ttlMs),
                  false);
     }
 
     QStringList methods;
     bool deny = false;
+    // Renewals are refused with this reason, as powerd does for a lease it
+    // reclaimed or forgot. A short TTL makes the renewal come quickly.
+    QString renewRefusal;
+    int ttlMs = 60000;
 };
 
 QString devicePath(const QString &id)
@@ -769,6 +779,57 @@ private slots:
         QTRY_COMPARE(ready, 0);
         QVERIFY(leaseReleased(powerd));
         QVERIFY(!hold.ready());
+    }
+
+    void aLeaseTakenBackAsIdleIsNotAskedForAgain()
+    {
+        QVERIFY(m_peer.registerService(kPulseService));
+        auto *powerd = new FakePowerd;
+        powerd->ttlMs = 500;
+        BluetoothAudioHold hold(powerd, clientBus());
+        QObject context;
+        int ready = -1;
+        hold.acquire(&context, [&ready](bool ok) { ready = ok; });
+        QTRY_COMPARE(ready, 1);
+        QVERIFY(hold.ready());
+
+        powerd->renewRefusal = QStringLiteral("idle-revoked");
+        QTRY_VERIFY_WITH_TIMEOUT(!hold.ready(), 3000);
+        QTest::qWait(600);
+        QCOMPARE(powerd->methods.count(QStringLiteral("AcquireAudioLease")), 1);
+    }
+
+    void aLeaseThatPowerdForgotIsNotReacquiredAndLeaked()
+    {
+        QVERIFY(m_peer.registerService(kPulseService));
+        auto *powerd = new FakePowerd;
+        powerd->ttlMs = 500;
+        BluetoothAudioHold hold(powerd, clientBus());
+        QObject context;
+        int ready = -1;
+        hold.acquire(&context, [&ready](bool ok) { ready = ok; });
+        QTRY_COMPARE(ready, 1);
+
+        // powerd restarted and knows nothing of the lease.
+        powerd->renewRefusal = QStringLiteral("unknown-lease");
+        QTRY_VERIFY_WITH_TIMEOUT(!hold.ready(), 3000);
+        QTest::qWait(1200);
+        QCOMPARE(powerd->methods.count(QStringLiteral("AcquireAudioLease")), 1);
+        QCOMPARE(powerd->methods.count(QStringLiteral("RenewAudioLease")), 1);
+    }
+
+    void aGrantNobodyWaitsForIsGivenBack()
+    {
+        auto *powerd = new FakePowerd;
+        BluetoothAudioHold hold(powerd, clientBus());
+        QObject context;
+        int ready = -1;
+        hold.acquire(&context, [&ready](bool ok) { ready = ok; });
+        QTRY_VERIFY(powerd->methods.contains(QStringLiteral("AcquireAudioLease")));
+        // The waiter gives up while the grant is in flight.
+        hold.release();
+        QTRY_VERIFY(leaseReleased(powerd));
+        QCOMPARE(ready, 0);
     }
 };
 
