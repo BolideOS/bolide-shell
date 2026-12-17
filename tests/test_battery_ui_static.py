@@ -181,7 +181,8 @@ class BatteryUiStaticTests(unittest.TestCase):
             selector,
         )
         self.assertIn('pageKey: "powermanager"', main)
-        self.assertIn('qsTr("Battery Profile Manager")', main)
+        self.assertIn('qsTr("Battery")', main)
+        self.assertNotIn('qsTr("Battery Profile Manager")', main)
         self.assertNotIn("property bool workoutsActive", main)
         self.assertIn('fitnessHost.requestWorkoutsPage()', main)
         self.assertNotIn("id: workoutsLoader", main)
@@ -1759,6 +1760,51 @@ class BatteryUiStaticTests(unittest.TestCase):
         )
         panel = self.read(SETTINGS / "QuickPanelPage.qml")
         self.assertNotIn("Dims.l(9)", panel)
+        for name in (
+            "PowerManagerPage", "ProfileSelectorPage", "ProfileListPage",
+            "ProfileEditPage", "AutomationEditPage", "FillBarRow",
+            "PowerPage", "ChargeLimitPage",
+        ):
+            self.assertNotIn(
+                "labelFontSize: UiScale.textPx(Dims.l(9))",
+                self.read(SETTINGS / (name + ".qml")), name)
+
+    def test_charge_limit_page_offers_four_limits_through_powerd(self):
+        page = self.read(SETTINGS / "ChargeLimitPage.qml")
+        manager = self.read(SETTINGS / "PowerManagerPage.qml")
+        ui = self.read(SETTINGS / "BatteryUi.js")
+        qrc = self.read(ROOT / "src" / "resources.qrc")
+        for limit in ("100", "95", "90", "85"):
+            self.assertIn("limit: %s;" % limit, page)
+        for call in (
+            "GetChargeLimitEnabled", "GetChargeLimitPercent",
+            "SetChargeLimitEnabled", "SetChargeLimitPercent",
+        ):
+            self.assertIn('typedCall("%s"' % call, page)
+        self.assertIn("chargeLimitChanged", page)
+        self.assertNotIn("enabled: false", page)
+        self.assertIn("ChargeLimitPage.qml", qrc)
+        self.assertIn("ChargeLimitPage {}", manager)
+        self.assertIn("layerStack.push(chargeLimitLayer)", manager)
+        self.assertIn("charging_paused", ui)
+        self.assertIn("charge_limit_percent", ui)
+
+    def test_power_mode_picker_shows_descriptions(self):
+        selector = self.read(SETTINGS / "ProfileSelectorPage.qml")
+        item = self.read(SETTINGS / "CompactListItem.qml")
+        self.assertIn('qsTr("Power mode")', selector)
+        self.assertIn("subtitle:", selector)
+        self.assertIn("property string subtitle", item)
+        self.assertIn("maximumLineCount: 2", item)
+
+    def test_battery_health_is_clamped_and_shown_near_the_top(self):
+        manager = self.read(SETTINGS / "PowerManagerPage.qml")
+        ui = self.read(SETTINGS / "BatteryUi.js")
+        self.assertIn("Math.min(100, healthPercent)", ui)
+        self.assertLess(
+            manager.index('qsTr("Battery health")'),
+            manager.index('objectName: "batteryHistoryHeading"'))
+        self.assertIn('objectName: "batteryHealthPercent"', manager)
 
     def test_relative_script_imports_resolve_inside_the_qrc(self):
         # The qrc aliases files away from the source layout, so a relative

@@ -600,7 +600,7 @@ Application {
                 //% "Power"
                 menuModel.append({title: qsTr("Power"), iconName: "ios-power-outline", pageKey: "power"})
                 //% "Battery Profile Manager"
-                menuModel.append({title: qsTr("Battery Profile Manager"), iconName: "ios-battery-full", pageKey: "powermanager"})
+                menuModel.append({title: qsTr("Battery"), iconName: "ios-battery-full", pageKey: "powermanager"})
                 //% "Health"
                 menuModel.append({title: qsTr("Health"), iconName: "ios-heart-outline", pageKey: "health"})
                 //% "About"

@@ -306,6 +306,16 @@ function batteryTelemetry(currentState) {
     var learnedCapacityMah = Number(battery.learned_capacity_mah)
     var designCapacityMah = Number(battery.design_capacity_mah)
     var cycleCount = Number(battery.cycle_count)
+    var chargeLimitPercent = Number(battery.charge_limit_percent)
+    var chargeLimitKnown = typeof battery.charge_limit_enabled === "boolean"
+        && typeof battery.charge_limit_percent === "number"
+        && isFinite(chargeLimitPercent)
+        && chargeLimitPercent >= 50 && chargeLimitPercent <= 100
+    // The gauge can read a little above the design capacity on a fresh cell;
+    // show that as 100% rather than hiding the indicator.
+    var healthKnown = typeof battery.health_percent === "number"
+        && isFinite(healthPercent) && healthPercent >= 0
+        && healthPercent <= 150
 
     return {
         "levelKnown": typeof battery.level === "number"
@@ -316,10 +326,12 @@ function batteryTelemetry(currentState) {
         "chargerConnectedKnown":
             typeof battery.charger_connected === "boolean",
         "chargerConnected": battery.charger_connected === true,
-        "healthPercentKnown": typeof battery.health_percent === "number"
-            && isFinite(healthPercent)
-            && healthPercent >= 0 && healthPercent <= 100,
-        "healthPercent": healthPercent,
+        "chargeLimitKnown": chargeLimitKnown,
+        "chargeLimit": chargeLimitKnown && battery.charge_limit_enabled
+            ? chargeLimitPercent : 100,
+        "chargingPaused": battery.charging_paused === true,
+        "healthPercentKnown": healthKnown,
+        "healthPercent": healthKnown ? Math.min(100, healthPercent) : healthPercent,
         "learnedCapacityKnown":
             typeof battery.learned_capacity_mah === "number"
             && isFinite(learnedCapacityMah) && learnedCapacityMah > 0,

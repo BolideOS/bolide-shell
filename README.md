@@ -202,6 +202,14 @@ profile selector. A selection is shown as active only after
 failed read-back remains explicitly unconfirmed; it does not restore the old
 highlight. If read-back reports a different valid active profile, that profile
 is shown.
+The Battery page (Settings > Battery) lists the day-to-day power mode picker
+(the profile selector, with each mode's description), a Charge limit page
+(100, 95, 90 or 85 %, through `SetChargeLimitEnabled` and
+`SetChargeLimitPercent`), the current state (including "charging paused" from
+`GetCurrentState().battery.charging_paused`), battery health, and the 7-day
+history. Battery health is clamped to 100 % because the fuel gauge can report
+slightly more than the design capacity. Fitness workouts choose their own power
+mode per workout type in the workout settings.
 The power page summarizes reported profile policy (AOD, radios, GNSS, audio,
 raw sensors, steps, and HR) and does not infer runtime, fabricate emulator
 telemetry, or draw a battery-life projection. AOD, ambient-light and tilt are

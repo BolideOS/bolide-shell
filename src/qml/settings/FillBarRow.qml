@@ -46,7 +46,6 @@ ListRow {
 
     implicitHeight: UiScale.controlPx(Dims.h(15))
     height: implicitHeight
-    labelFontSize: UiScale.textPx(Dims.l(9))
 
     // Shrink the action slot so the bar is compact and doesn't overflow
     iconSize: Dims.l(10)

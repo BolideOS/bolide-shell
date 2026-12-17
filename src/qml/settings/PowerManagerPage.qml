@@ -71,6 +71,24 @@ Item {
         ProfileListPage {}
     }
 
+    Component {
+        id: chargeLimitLayer
+        ChargeLimitPage {}
+    }
+
+    function chargeLimitLabel() {
+        if (currentStateLoadState === "loading")
+            return qsTr("Loading charge limit")
+        if (!batteryTelemetry.chargeLimitKnown)
+            return qsTr("Charge limit unavailable")
+        if (batteryTelemetry.chargingPaused)
+            return qsTr("Charging paused at %1%")
+                .arg(batteryTelemetry.chargeLimit)
+        return batteryTelemetry.chargeLimit >= 100
+            ? qsTr("Charge to full")
+            : qsTr("Stops charging at %1%").arg(batteryTelemetry.chargeLimit)
+    }
+
     function operationFault(operation, error) {
         return qsTr("%1 failed: %2").arg(operation).arg(error)
     }
@@ -134,6 +152,8 @@ Item {
         }
 
         var result = batteryTelemetry.level + "%"
+        if (batteryTelemetry.chargingPaused)
+            return result + qsTr(" | charging paused")
         if (batteryTelemetry.chargingKnown && batteryTelemetry.charging)
             result += qsTr(" charging")
         if (batteryTelemetry.chargerConnectedKnown) {
@@ -392,6 +412,10 @@ Item {
             loadHealthSettings()
         }
 
+        function chargeLimitChanged() {
+            loadCurrentState()
+        }
+
         function workoutStarted() {
             loadCurrentState()
         }
@@ -453,8 +477,8 @@ Item {
                             width: parent.width
                             horizontalAlignment: Text.AlignHCenter
                             wrapMode: Text.WordWrap
-                            text: qsTr("Active battery profile")
-                            font.pixelSize: UiScale.textPx(Dims.l(5))
+                            text: qsTr("Power mode")
+                            font.pixelSize: UiScale.textPx(Dims.l(4.5))
                             font.family: UiScale.fontFamily || Theme.fontFamily
                             opacity: 0.6
                         }
@@ -502,13 +526,25 @@ Item {
                             horizontalAlignment: Text.AlignHCenter
                             wrapMode: Text.WordWrap
                             visible: activeProfileState === "ready"
+                                && text !== ""
+                            text: String(activeProfile.description || "")
+                            font.pixelSize: UiScale.textPx(Dims.l(3.8))
+                            font.family: UiScale.fontFamily || Theme.fontFamily
+                            opacity: 0.75
+                        }
+
+                        AdaptiveLabel {
+                            width: parent.width
+                            horizontalAlignment: Text.AlignHCenter
+                            wrapMode: Text.WordWrap
+                            visible: activeProfileState === "ready"
                             text: BatteryUi.profilePolicySummary(
                                 activeProfile,
                                 healthSettingsState === "ready"
                                     ? healthSettings : null)
-                            font.pixelSize: UiScale.textPx(Dims.l(4))
+                            font.pixelSize: UiScale.textPx(Dims.l(3.5))
                             font.family: UiScale.fontFamily || Theme.fontFamily
-                            opacity: 0.8
+                            opacity: 0.6
                         }
                     }
                 }
@@ -541,23 +577,22 @@ Item {
             CompactListItem {
                 width: parent.width
                 height: Math.max(
-                    UiScale.controlPx(Dims.h(17)), implicitHeight)
-                labelFontSize: UiScale.textPx(Dims.l(9))
-                title: qsTr("Edit profiles")
-                iconName: "ios-settings-outline"
+                    UiScale.controlPx(Dims.h(19)), implicitHeight)
+                title: qsTr("Charge limit")
+                subtitle: chargeLimitLabel()
+                iconName: "ios-battery-charging"
                 highlight: false
-                onClicked: layerStack.push(profileListLayer)
+                onClicked: layerStack.push(chargeLimitLayer)
             }
 
             CompactListItem {
                 width: parent.width
                 height: Math.max(
-                    UiScale.controlPx(Dims.h(17)), implicitHeight)
-                labelFontSize: UiScale.textPx(Dims.l(9))
-                title: profilesLabel()
-                iconName: "ios-battery-full"
+                    UiScale.controlPx(Dims.h(19)), implicitHeight)
+                title: qsTr("Edit power modes")
+                subtitle: profilesLabel()
+                iconName: "ios-settings-outline"
                 highlight: false
-                enabled: profilesState === "ready"
                 onClicked: layerStack.push(profileListLayer)
             }
 
@@ -580,7 +615,7 @@ Item {
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap
                 text: qsTr("Current state")
-                font.pixelSize: UiScale.textPx(Dims.l(7))
+                font.pixelSize: UiScale.textPx(Dims.l(6))
                 font.family: UiScale.fontFamily || Theme.fontFamily
                 font.weight: Font.DemiBold
             }
@@ -591,7 +626,7 @@ Item {
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap
                 text: batteryStatusLabel()
-                font.pixelSize: UiScale.textPx(Dims.l(7))
+                font.pixelSize: UiScale.textPx(Dims.l(5))
                 font.family: UiScale.fontFamily || Theme.fontFamily
             }
 
@@ -634,12 +669,117 @@ Item {
             RowSeparator {}
 
             AdaptiveLabel {
+                width: parent.width
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.WordWrap
+                text: qsTr("Battery health")
+                font.pixelSize: UiScale.textPx(Dims.l(6))
+                font.family: UiScale.fontFamily || Theme.fontFamily
+                font.weight: Font.DemiBold
+            }
+
+            AdaptiveLabel {
+                objectName: "batteryHealthPercent"
+                width: parent.width
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.WordWrap
+                text: batteryTelemetry.healthPercentKnown
+                    ? Math.round(batteryTelemetry.healthPercent) + "%"
+                    : "--"
+                color: !batteryTelemetry.healthPercentKnown
+                    ? Theme.textSecondary
+                    : batteryTelemetry.healthPercent >= 80
+                    ? Theme.healthGood
+                    : batteryTelemetry.healthPercent >= 60
+                    ? Theme.healthWarn : Theme.healthBad
+                font.pixelSize: UiScale.textPx(Dims.l(9))
+                font.family: UiScale.fontFamily || Theme.fontFamily
+                font.weight: Font.DemiBold
+            }
+
+            Rectangle {
+                width: parent.width * 0.7
+                height: Math.max(4, Dims.h(1.8))
+                anchors.horizontalCenter: parent.horizontalCenter
+                radius: height / 2
+                color: Theme.graphBorderColor
+                visible: batteryTelemetry.healthPercentKnown
+
+                Rectangle {
+                    width: parent.width * Math.max(
+                        0, Math.min(1, batteryTelemetry.healthPercent / 100))
+                    height: parent.height
+                    radius: parent.radius
+                    color: batteryTelemetry.healthPercent >= 80
+                        ? Theme.healthGood
+                        : batteryTelemetry.healthPercent >= 60
+                        ? Theme.healthWarn : Theme.healthBad
+                }
+            }
+
+            AdaptiveLabel {
+                width: parent.width * 0.88
+                anchors.horizontalCenter: parent.horizontalCenter
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.WordWrap
+                text: {
+                    if (currentStateLoadState === "loading")
+                        return qsTr("Loading battery health")
+                    if (currentStateLoadState === "error")
+                        return qsTr("Battery health unavailable")
+                    if (!batteryTelemetry.learnedCapacityKnown
+                            || !batteryTelemetry.designCapacityKnown) {
+                        return qsTr("Capacity estimate unavailable")
+                    }
+                    return batteryTelemetry.learnedCapacityMah
+                        + " / " + batteryTelemetry.designCapacityMah
+                        + " mAh | " + qsTr("confidence: %1")
+                            .arg(batteryTelemetry.healthConfidence)
+                }
+                font.pixelSize: UiScale.textPx(Dims.l(4.2))
+                font.family: UiScale.fontFamily || Theme.fontFamily
+                opacity: 0.8
+            }
+
+            AdaptiveLabel {
+                width: parent.width * 0.88
+                anchors.horizontalCenter: parent.horizontalCenter
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.WordWrap
+                text: currentStateLoadState === "loading"
+                    ? qsTr("Loading cycle count")
+                    : currentStateLoadState === "error"
+                    ? qsTr("Cycle count unavailable")
+                    : batteryTelemetry.cycleCountKnown
+                    ? qsTr("%1 charge cycles reported")
+                        .arg(batteryTelemetry.cycleCount)
+                    : qsTr("Cycle count unavailable")
+                font.pixelSize: UiScale.textPx(Dims.l(4.2))
+                font.family: UiScale.fontFamily || Theme.fontFamily
+                opacity: 0.7
+            }
+
+            AdaptiveLabel {
+                width: parent.width * 0.88
+                anchors.horizontalCenter: parent.horizontalCenter
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.WordWrap
+                text: qsTr(
+                    "Values are reported by bolide-powerd; no battery-life qualification is claimed")
+                font.pixelSize: UiScale.textPx(Dims.l(3.6))
+                font.family: UiScale.fontFamily || Theme.fontFamily
+                opacity: 0.55
+            }
+
+            RowSeparator {}
+
+            AdaptiveLabel {
                 objectName: "batteryHistoryHeading"
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap
                 text: qsTr("Battery history")
-                font.pixelSize: UiScale.textPx(Dims.l(7))
+                font.pixelSize: UiScale.textPx(Dims.l(6))
                 font.family: UiScale.fontFamily || Theme.fontFamily
                 font.weight: Font.DemiBold
             }
@@ -714,7 +854,7 @@ Item {
                 text: predictionLabel()
                 color: predictionState === "error"
                     ? Theme.healthBad : Theme.textPrimary
-                font.pixelSize: UiScale.textPx(Dims.l(6))
+                font.pixelSize: UiScale.textPx(Dims.l(5))
                 font.family: UiScale.fontFamily || Theme.fontFamily
                 font.weight: Font.DemiBold
             }
@@ -733,81 +873,6 @@ Item {
 
             RowSeparator {}
 
-            AdaptiveLabel {
-                width: parent.width
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap
-                text: qsTr("Battery health")
-                font.pixelSize: UiScale.textPx(Dims.l(7))
-                font.family: UiScale.fontFamily || Theme.fontFamily
-                font.weight: Font.DemiBold
-            }
-
-            AdaptiveLabel {
-                width: parent.width
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap
-                text: batteryTelemetry.healthPercentKnown
-                    ? batteryTelemetry.healthPercent + "%"
-                    : "--"
-                font.pixelSize: UiScale.textPx(Dims.l(10))
-                font.family: UiScale.fontFamily || Theme.fontFamily
-            }
-
-            AdaptiveLabel {
-                width: parent.width * 0.88
-                anchors.horizontalCenter: parent.horizontalCenter
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap
-                text: {
-                    if (currentStateLoadState === "loading")
-                        return qsTr("Loading battery health")
-                    if (currentStateLoadState === "error")
-                        return qsTr("Battery health unavailable")
-                    if (!batteryTelemetry.learnedCapacityKnown
-                            || !batteryTelemetry.designCapacityKnown) {
-                        return qsTr("Capacity estimate unavailable")
-                    }
-                    return batteryTelemetry.learnedCapacityMah
-                        + " / " + batteryTelemetry.designCapacityMah
-                        + " mAh | " + qsTr("confidence: %1")
-                            .arg(batteryTelemetry.healthConfidence)
-                }
-                font.pixelSize: UiScale.textPx(Dims.l(4.5))
-                font.family: UiScale.fontFamily || Theme.fontFamily
-                opacity: 0.8
-            }
-
-            AdaptiveLabel {
-                width: parent.width * 0.88
-                anchors.horizontalCenter: parent.horizontalCenter
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap
-                text: currentStateLoadState === "loading"
-                    ? qsTr("Loading cycle count")
-                    : currentStateLoadState === "error"
-                    ? qsTr("Cycle count unavailable")
-                    : batteryTelemetry.cycleCountKnown
-                    ? qsTr("%1 charge cycles reported")
-                        .arg(batteryTelemetry.cycleCount)
-                    : qsTr("Cycle count unavailable")
-                font.pixelSize: UiScale.textPx(Dims.l(4.5))
-                font.family: UiScale.fontFamily || Theme.fontFamily
-                opacity: 0.7
-            }
-
-            AdaptiveLabel {
-                width: parent.width * 0.88
-                anchors.horizontalCenter: parent.horizontalCenter
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap
-                text: qsTr(
-                    "Values are reported by bolide-powerd; no battery-life qualification is claimed")
-                font.pixelSize: UiScale.textPx(Dims.l(4))
-                font.family: UiScale.fontFamily || Theme.fontFamily
-                opacity: 0.6
-            }
-
             AdaptiveActionButton {
                 width: parent.width
                 height: Math.max(
@@ -821,6 +886,6 @@ Item {
 
     PageTitle {
         id: batteryTitle
-        text: qsTr("Battery Profile Manager")
+        text: qsTr("Battery")
     }
 }

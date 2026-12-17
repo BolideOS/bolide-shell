@@ -72,8 +72,19 @@ Item {
             typedCall("GetProfiles", [], function(result) {
                 try {
                     var profiles = BatteryUi.profilesFromJson(result)
+                    var everyday = ["week", "steps_only", "time_only", "workout"]
+                    profiles = profiles.map(function(profile, index) {
+                        var rank = everyday.indexOf(profile.id)
+                        return {
+                            profile: profile,
+                            key: (rank < 0 ? everyday.length : rank) * 1000 + index
+                        }
+                    }).sort(function(a, b) { return a.key - b.key })
+                        .map(function(entry) { return entry.profile })
                     profilesModel.clear()
                     for (var i = 0; i < profiles.length; i++) {
+                        profiles[i].description = String(
+                            profiles[i].description || profiles[i].desc || "")
                         profilesModel.append(profiles[i])
                     }
                 } catch (error) {
@@ -242,18 +253,19 @@ Item {
         }
         model: profilesModel
         itemHeight: Math.max(
-            UiScale.controlPx(Dims.h(17)),
-            UiScale.textPx(Dims.l(13))
-                + UiScale.textPx(Dims.l(4)) + Dims.h(4))
+            UiScale.controlPx(Dims.h(19)),
+            UiScale.textPx(Dims.l(5.5))
+                + UiScale.textPx(Dims.l(3.8)) * 2 + Dims.h(5))
 
         delegate: CompactListItem {
             title: model.name
+            subtitle: model.id === pendingProfileId
+                ? "" : (model.description || "")
             iconName: model.icon || "ios-battery-full"
             highlight: model.id === activeProfileId
             enabled: pendingProfileId === ""
             width: profileListView.width
             height: Math.max(profileListView.itemHeight, implicitHeight)
-            labelFontSize: UiScale.textPx(Dims.l(9))
 
             onClicked: {
                 powerd.activateProfile(model.id)
@@ -367,7 +379,7 @@ Item {
     }
 
     PageTitle {
-        //% "Select Profile"
-        text: qsTr("Select Profile")
+        //% "Power mode"
+        text: qsTr("Power mode")
     }
 }

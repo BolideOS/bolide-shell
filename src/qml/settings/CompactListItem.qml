@@ -20,12 +20,17 @@ Item {
     property bool highlight: false
     property int iconSize: UiScale.controlPx(34)
     property int labelFontSize: UiScale.textPx(Dims.l(5.5))
+    property string subtitle: ""
+    property int subtitleFontSize: UiScale.textPx(Dims.l(3.8))
     property color iconColor: Theme.iconActive
     signal clicked()
 
     width: parent ? parent.width : 0
     implicitHeight: Math.max(
-        UiScale.controlPx(44), label.implicitHeight + Dims.h(4))
+        UiScale.controlPx(44),
+        label.implicitHeight
+            + (subtitleLabel.visible ? subtitleLabel.implicitHeight : 0)
+            + Dims.h(4))
     height: implicitHeight
     LayoutMirroring.enabled: Qt.application.layoutDirection === Qt.RightToLeft
 
@@ -306,6 +311,8 @@ Item {
             right: parent.right
             rightMargin: Dims.w(6)
             verticalCenter: parent.verticalCenter
+            verticalCenterOffset: subtitleLabel.visible
+                ? -subtitleLabel.implicitHeight / 2 : 0
         }
         wrapMode: Text.WordWrap
         horizontalAlignment: Text.AlignLeft
@@ -315,6 +322,28 @@ Item {
             family: Theme.fontFamily
             weight: root.highlight ? Theme.menuSelectedWeight : Theme.menuUnselectedWeight
             letterSpacing: Theme.letterSpacing
+        }
+    }
+
+    AdaptiveLabel {
+        id: subtitleLabel
+        objectName: "adaptiveMenuSubtitle"
+        visible: root.subtitle !== ""
+        text: root.subtitle
+        opacity: 0.7
+        color: root.highlight ? Theme.menuSelectedText : Theme.menuUnselectedText
+        anchors {
+            left: label.left
+            right: label.right
+            top: label.bottom
+        }
+        wrapMode: Text.WordWrap
+        maximumLineCount: 2
+        elide: Text.ElideRight
+        horizontalAlignment: Text.AlignLeft
+        font {
+            pixelSize: root.subtitleFontSize
+            family: Theme.fontFamily
         }
     }
 }

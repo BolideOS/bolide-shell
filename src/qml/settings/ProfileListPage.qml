@@ -104,7 +104,6 @@ Item {
             highlight: ListView.isCurrentItem
             width: profileListView.width
             height: Math.max(profileListView.itemHeight, implicitHeight)
-            labelFontSize: UiScale.textPx(Dims.l(9))
 
             property bool isBuiltin: model.builtin === true
 
@@ -143,7 +142,6 @@ Item {
             highlight: false
             width: profileListView.width
             height: Math.max(profileListView.itemHeight, implicitHeight)
-            labelFontSize: UiScale.textPx(Dims.l(9))
 
             onClicked: {
                 layerStack.push(profileEditLayer, {profileId: "", isNewProfile: true})
@@ -205,7 +203,7 @@ Item {
     }
 
     PageTitle {
-        //% "Profiles"
-        text: qsTr("Profiles")
+        //% "Power modes"
+        text: qsTr("Power modes")
     }
 }

@@ -846,7 +846,6 @@ Item {
                 //% "Battery / Time Rules"
                 title: qsTr("Battery Time Rules")
                 iconName: "ios-cog-outline"
-                labelFontSize: UiScale.textPx(Dims.l(9))
                 
                 onClicked: {
                     layerStack.push(automationEditLayer)

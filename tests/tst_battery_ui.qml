@@ -183,6 +183,36 @@ TestCase {
         compare(prediction.confidence, "medium")
     }
 
+    function test_charge_limit_and_health_telemetry() {
+        var telemetry = BatteryUi.batteryTelemetry({
+            "battery": {
+                "level": 90,
+                "health_percent": 102,
+                "charge_limit_enabled": true,
+                "charge_limit_percent": 90,
+                "charging_paused": true
+            }
+        })
+        compare(telemetry.healthPercentKnown, true)
+        compare(telemetry.healthPercent, 100)
+        compare(telemetry.chargeLimitKnown, true)
+        compare(telemetry.chargeLimit, 90)
+        compare(telemetry.chargingPaused, true)
+
+        var disabled = BatteryUi.batteryTelemetry({
+            "battery": {
+                "charge_limit_enabled": false,
+                "charge_limit_percent": 90
+            }
+        })
+        compare(disabled.chargeLimit, 100)
+        compare(disabled.chargingPaused, false)
+
+        var legacy = BatteryUi.batteryTelemetry({"battery": {"level": 50}})
+        compare(legacy.chargeLimitKnown, false)
+        compare(legacy.chargingPaused, false)
+    }
+
     function test_current_state_keeps_charger_connection_independent() {
         var state = BatteryUi.currentStateFromJson(JSON.stringify({
             "active_profile": "week",

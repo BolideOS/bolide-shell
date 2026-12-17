@@ -135,7 +135,6 @@ Item {
                         width: parent.width
                         title: modelData.threshold + "% → " + modelData.switch_to_profile
                         iconName: "ios-battery-charging"
-                        labelFontSize: UiScale.textPx(Dims.l(9))
                     }
 
                     MouseArea {
@@ -165,7 +164,6 @@ Item {
                 //% "Add Battery Rule"
                 title: qsTr("Add Battery Rule")
                 iconName: "ios-add-circle-outline"
-                labelFontSize: UiScale.textPx(Dims.l(9))
                 enabled: false
                 opacity: 0.5
             }
@@ -218,7 +216,6 @@ Item {
                         width: parent.width
                         title: modelData.start + " - " + modelData.end + " → " + modelData.switch_to_profile
                         iconName: "ios-time-outline"
-                        labelFontSize: UiScale.textPx(Dims.l(9))
                     }
 
                     MouseArea {
@@ -248,7 +245,6 @@ Item {
                 //% "Add Time Rule"
                 title: qsTr("Add Time Rule")
                 iconName: "ios-add-circle-outline"
-                labelFontSize: UiScale.textPx(Dims.l(9))
                 enabled: false
                 opacity: 0.5
             }

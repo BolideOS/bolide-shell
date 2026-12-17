@@ -57,7 +57,6 @@ Item {
             highlight: ListView.isCurrentItem
             width: powerItems.width
             height: Math.max(powerItems.itemHeight, implicitHeight)
-            labelFontSize: UiScale.textPx(Dims.l(9))
             onClicked: {
                 pendingIndex = index
                 remorse.action = model.text

@@ -127,6 +127,7 @@
         <file alias="settings/HealthPage.qml">qml/settings/HealthPage.qml</file>
         <file alias="settings/BatteryUi.js">qml/settings/BatteryUi.js</file>
         <file alias="settings/ProfileSelectorPage.qml">qml/settings/ProfileSelectorPage.qml</file>
+        <file alias="settings/ChargeLimitPage.qml">qml/settings/ChargeLimitPage.qml</file>
         <file alias="settings/ProfileListPage.qml">qml/settings/ProfileListPage.qml</file>
         <file alias="settings/ProfileEditPage.qml">qml/settings/ProfileEditPage.qml</file>
         <file alias="settings/AutomationEditPage.qml">qml/settings/AutomationEditPage.qml</file>
