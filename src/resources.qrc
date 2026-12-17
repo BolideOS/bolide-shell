@@ -116,6 +116,7 @@
         <file alias="settings/WorkoutsPage.qml">qml/settings/WorkoutsPage.qml</file>
         <file alias="settings/WallpaperPage.qml">qml/settings/WallpaperPage.qml</file>
         <file alias="Wallpaper.js">qml/Wallpaper.js</file>
+        <file alias="GShockLcd.js">qml/GShockLcd.js</file>
         <file alias="settings/WatchfacePage.qml">qml/settings/WatchfacePage.qml</file>
         <file alias="settings/WatchfaceChooser.qml">qml/settings/WatchfaceChooser.qml</file>
         <file alias="settings/WatchfaceSelector.qml">qml/settings/WatchfaceSelector.qml</file>

@@ -5274,7 +5274,8 @@ void TestAdaptiveUi::minuteWatchfacesLoad_data()
               QStringLiteral("009-*.qml"), QStringLiteral("010-*.qml"),
               QStringLiteral("013-*.qml"), QStringLiteral("014-*.qml"),
               QStringLiteral("016-*.qml"), QStringLiteral("017-*.qml"),
-              QStringLiteral("019-*.qml")}, QDir::Files))
+              QStringLiteral("019-*.qml"),
+              QStringLiteral("022-*.qml")}, QDir::Files))
         QTest::newRow(qPrintable(filename)) << faces.filePath(filename);
 }
 

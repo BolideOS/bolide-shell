@@ -1494,11 +1494,53 @@ class BatteryUiStaticTests(unittest.TestCase):
                 path,
             )
 
+    def test_gshock_lcd_face_is_minute_driven_idle_free_and_complete(self):
+        source = self.read(ROOT / "src" / "watchfaces" / "022-gshock-lcd.qml")
+        helper = self.read(ROOT / "src" / "qml" / "GShockLcd.js")
+        # Nothing runs between minutes: no timers, animations or seconds.
+        self.assertNotRegex(
+            source, r"\bTimer\s*\{|Animation|Behavior on|callLater|interval:")
+        self.assertNotRegex(source + helper, r"getSeconds|WallClock\.Second")
+        # Health is only fetched while the face is awake, visible and not a
+        # picker preview, and only once per minute change.
+        self.assertIn("readonly property bool healthActive: ready && renderingActive", source)
+        self.assertIn("&& !previewMode && !ambient", source)
+        self.assertIn("onCurrentMinuteChanged:", source)
+        self.assertIn("signalsEnabled: false", source)
+        # Ambient keeps the loaded art and shows only the hands and marks.
+        self.assertIn("visible: !face.ambient", source)
+        self.assertNotRegex(source, r"active:\s*[^\n]*ambient")
+        # Unsynced weather shows the crossed-out cloud, not a wrong icon.
+        self.assertIn("gshock-cloud-off.png", source)
+        # Faces load from a directory holding only .qml files: the helper
+        # comes from the shell resources and the art falls back to the
+        # install directory.
+        self.assertIn('import "qrc:/qml/GShockLcd.js" as Gs', source)
+        self.assertIn('<file alias="GShockLcd.js">qml/GShockLcd.js</file>',
+                      self.read(ROOT / "src" / "resources.qrc"))
+        self.assertNotRegex(source, r'import\s+[\'"][a-z]+\.js[\'"]')
+        self.assertIn("file:///usr/share/bolide-shell/watchfaces-img/", source)
+        # The art the face needs is installed and small enough to keep warm.
+        img = ROOT / "src" / "watchfaces-img"
+        for name in ("gshock-lcd-face.jpg", "gshock-hour.png",
+                     "gshock-hour-shadow.png", "gshock-minute.png",
+                     "gshock-minute-shadow.png", "gshock-needle.png",
+                     "gshock-needle-shadow.png", "gshock-overlay.png",
+                     "gshock-cloud-off.png", "gshock-bolt.png"):
+            self.assertTrue((img / name).is_file(), name)
+            self.assertIn(name, source)
+        total = sum(p.stat().st_size for p in img.glob("gshock-*"))
+        self.assertLess(total, 1024 * 1024)
+        for size in (112, 128, 144, 160, 182):
+            preview = (ROOT / "src" / "watchfaces-preview" / str(size)
+                       / "022-gshock-lcd.png")
+            self.assertTrue(preview.is_file(), preview)
+
     def test_all_shell_text_surfaces_use_shared_scale_contract(self):
         settings_sources = list(SETTINGS.glob("*.qml"))
         watchfaces = list((ROOT / "src" / "watchfaces").glob("*.qml"))
         launchers = list((ROOT / "src" / "applauncher").glob("*.qml"))
-        self.assertEqual(len(watchfaces), 21)
+        self.assertEqual(len(watchfaces), 22)
         self.assertGreaterEqual(len(launchers), 7)
 
         for path in watchfaces + launchers:
