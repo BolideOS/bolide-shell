@@ -266,6 +266,117 @@ public:
     Q_INVOKABLE void setSystemLocale(const QString &, int) {}
 };
 
+class MockRadioControl : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(QString radio MEMBER m_radio NOTIFY radioChanged)
+    Q_PROPERTY(bool requested READ requested NOTIFY requestedChanged)
+    Q_PROPERTY(bool starting READ starting CONSTANT)
+    Q_PROPERTY(bool serviceAvailable READ serviceAvailable CONSTANT)
+    Q_PROPERTY(QString lastError READ lastError CONSTANT)
+
+public:
+    bool requested() const { return m_requested; }
+    bool starting() const { return false; }
+    bool serviceAvailable() const { return true; }
+    QString lastError() const { return {}; }
+    Q_INVOKABLE void setRequested(bool on)
+    {
+        if (m_requested != on) {
+            m_requested = on;
+            emit requestedChanged();
+        }
+    }
+    Q_INVOKABLE void toggle() { setRequested(!m_requested); }
+
+signals:
+    void radioChanged();
+    void requestedChanged();
+    void failed(const QString &reason);
+
+private:
+    QString m_radio;
+    bool m_requested = false;
+};
+
+class MockBluetoothModel : public QAbstractListModel
+{
+    Q_OBJECT
+    Q_PROPERTY(bool available READ available CONSTANT)
+    Q_PROPERTY(bool powered READ powered CONSTANT)
+    Q_PROPERTY(bool connected READ connected CONSTANT)
+    Q_PROPERTY(bool scanning MEMBER m_scanning NOTIFY scanningChanged)
+    Q_PROPERTY(bool discovering READ discovering CONSTANT)
+    Q_PROPERTY(QString lastError READ lastError CONSTANT)
+
+public:
+    int rowCount(const QModelIndex &parent = QModelIndex()) const override
+    {
+        Q_UNUSED(parent)
+        return 0;
+    }
+    QVariant data(const QModelIndex &, int) const override { return {}; }
+    QHash<int, QByteArray> roleNames() const override
+    {
+        return {{Qt::UserRole + 1, "name"}, {Qt::UserRole + 2, "address"},
+                {Qt::UserRole + 3, "paired"}, {Qt::UserRole + 4, "connected"},
+                {Qt::UserRole + 5, "status"}};
+    }
+    bool available() const { return true; }
+    bool powered() const { return false; }
+    bool connected() const { return false; }
+    bool discovering() const { return false; }
+    QString lastError() const { return {}; }
+    Q_INVOKABLE void activate(int) {}
+    Q_INVOKABLE void rescan() {}
+
+signals:
+    void scanningChanged();
+
+private:
+    bool m_scanning = false;
+};
+
+// Stand-ins for the libconnman-qt types the Wi-Fi page and quick panel use.
+class MockConnmanTechnologyModel : public QAbstractListModel
+{
+    Q_OBJECT
+    Q_PROPERTY(QString name MEMBER m_name)
+    Q_PROPERTY(bool powered READ powered NOTIFY poweredChanged)
+    Q_PROPERTY(bool scanning READ scanning CONSTANT)
+    Q_PROPERTY(bool connected READ connected CONSTANT)
+
+public:
+    int rowCount(const QModelIndex &parent = QModelIndex()) const override
+    {
+        Q_UNUSED(parent)
+        return 0;
+    }
+    QVariant data(const QModelIndex &, int) const override { return {}; }
+    bool powered() const { return false; }
+    bool scanning() const { return false; }
+    bool connected() const { return false; }
+    Q_INVOKABLE void requestScan() {}
+
+signals:
+    void poweredChanged();
+
+private:
+    QString m_name;
+};
+
+class MockConnmanObject : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(QString path MEMBER m_path)
+
+public:
+    Q_INVOKABLE void sendUserReply(const QVariantMap &) {}
+
+private:
+    QString m_path;
+};
+
 class MockAboutSettings : public QObject
 {
     Q_OBJECT
@@ -911,6 +1022,7 @@ private slots:
     void strideFaceLayouts();
     void strideFaceLoadsInTheCanonicalPickerWithoutHealthRequests();
     void strideBackgroundSettingsUseAnIndependentPreference();
+    void strideBackgroundCanShowTheWatchWallpaper();
     void bundledStrideBackgroundsCanBeSelected_data();
     void bundledStrideBackgroundsCanBeSelected();
     void minuteWatchfacesLoad_data();
@@ -953,6 +1065,7 @@ void TestAdaptiveUi::initTestCase()
     qmlRegisterModule("QtSensors", 5, 11);
     m_engine = new QQmlEngine;
     m_engine->addImportPath(QStringLiteral(SHELL_MOCK_QML_DIR));
+    m_engine->addImportPath(QStringLiteral(SHELL_TEST_MOCK_QML_DIR));
     m_engine->rootContext()->setContextProperty(
         QStringLiteral("powerdDisplay"), &m_powerd);
     m_engine->rootContext()->setContextProperty(
@@ -4882,6 +4995,62 @@ void TestAdaptiveUi::strideBackgroundSettingsUseAnIndependentPreference()
     QVERIFY(QMetaObject::invokeMethod(m_settingsRoot, "backToMainMenu"));
 }
 
+void TestAdaptiveUi::strideBackgroundCanShowTheWatchWallpaper()
+{
+    MockConfigurationValue preference;
+    preference.setKey(QStringLiteral("/desktop/bolide/watchfaces/stride/background"));
+    preference.setDefaultValue(QStringLiteral("solid:#000000"));
+    const QVariant previous = preference.value();
+    const auto restore = qScopeGuard([&] { preference.setValue(previous); });
+
+    MockWallClock clock;
+    QQmlContext context(m_engine->rootContext());
+    context.setContextProperty(QStringLiteral("wallClock"), &clock);
+    context.setContextProperty(QStringLiteral("watchfacePreview"), true);
+    context.setContextProperty(QStringLiteral("displayAmbient"), false);
+    QQmlComponent faceComponent(m_engine, QUrl::fromLocalFile(
+        QStringLiteral(STRIDE_WATCHFACE_QML)));
+    const std::unique_ptr<QQuickItem> face(
+        qobject_cast<QQuickItem *>(faceComponent.create(&context)));
+    QVERIFY2(face, qPrintable(faceComponent.errorString()));
+    auto *fill = face->findChild<QQuickItem *>(QStringLiteral("strideBackgroundFill"));
+    auto *loader = face->findChild<QObject *>(QStringLiteral("strideBackgroundLoader"));
+    QVERIFY(fill && loader);
+    QVERIFY(fill->isVisible());
+
+    QQmlComponent pageComponent(m_engine, QUrl(QStringLiteral(
+        "qrc:/qml/settings/WallpaperPage.qml")));
+    std::unique_ptr<QObject> page(pageComponent.beginCreate(m_engine->rootContext()));
+    QVERIFY2(page, qPrintable(pageComponent.errorString()));
+    page->setProperty("configurationKey", preference.key());
+    page->setProperty("offerWatchWallpaper", true);
+    pageComponent.completeCreate();
+    QVERIFY(QMetaObject::invokeMethod(page.get(), "selectWatchWallpaper"));
+    QCOMPARE(preference.value().toString(), QStringLiteral("wallpaper:shell"));
+    QVERIFY(page->property("followsWallpaper").toBool());
+
+    // The face draws nothing, loads nothing, and keeps the readable outline.
+    QTRY_VERIFY(!fill->isVisible());
+    QVERIFY(!loader->property("active").toBool());
+    QVERIFY(!face->findChild<QQuickItem *>(QStringLiteral("strideBackgroundImage")));
+    QCOMPARE(face->property("foregroundStyle").toInt(), 1); // Text.Outline
+    QCOMPARE(face->property("failedBackground").toString(), QString());
+
+    // Ambient mode is always black.
+    context.setContextProperty(QStringLiteral("displayAmbient"), true);
+    QTRY_VERIFY(fill->isVisible());
+    QCOMPARE(fill->property("color").value<QColor>(), QColor(Qt::black));
+    context.setContextProperty(QStringLiteral("displayAmbient"), false);
+    QTRY_VERIFY(!fill->isVisible());
+
+    // Choosing a solid colour again covers the wallpaper.
+    QVERIFY(QMetaObject::invokeMethod(page.get(), "selectSolid",
+                                     Q_ARG(QVariant, QStringLiteral("#10284A"))));
+    QTRY_VERIFY(fill->isVisible());
+    QCOMPARE(fill->property("color").value<QColor>(), QColor(0x10, 0x28, 0x4A));
+    QVERIFY(!page->property("followsWallpaper").toBool());
+}
+
 void TestAdaptiveUi::bundledStrideBackgroundsCanBeSelected_data()
 {
     QTest::addColumn<QString>("filename");
@@ -5769,6 +5938,14 @@ void registerAdaptiveTypes()
         "org.nemomobile.systemsettings", 1, 0, "LanguageModel");
     qmlRegisterType<MockAboutSettings>(
         "org.nemomobile.systemsettings", 1, 0, "AboutSettings");
+    qmlRegisterType<MockRadioControl>(
+        "org.bolide.settings", 1, 0, "RadioControl");
+    qmlRegisterType<MockBluetoothModel>(
+        "org.bolide.settings", 1, 0, "BluetoothModel");
+    qmlRegisterType<MockConnmanTechnologyModel>("Connman", 0, 2, "TechnologyModel");
+    qmlRegisterType<MockConnmanObject>("Connman", 0, 2, "UserAgent");
+    qmlRegisterType<MockConnmanObject>("Connman", 0, 2, "NetworkService");
+    qmlRegisterType<MockConnmanObject>("Connman", 0, 2, "NetworkTechnology");
     qmlRegisterType<MockDiskUsage>(
         "org.nemomobile.systemsettings", 1, 0, "DiskUsage");
     qmlRegisterSingletonType<MockDeviceSpecs>(

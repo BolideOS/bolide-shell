@@ -213,6 +213,7 @@ target_compile_definitions(tst_adaptiveui PRIVATE
     PROFILE_EDIT_QML="${CMAKE_CURRENT_SOURCE_DIR}/../src/qml/settings/ProfileEditPage.qml"
     AUTOMATION_EDIT_QML="${CMAKE_CURRENT_SOURCE_DIR}/../src/qml/settings/AutomationEditPage.qml"
     SHELL_MOCK_QML_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../../bolide-settings/tests/mock-qml"
+    SHELL_TEST_MOCK_QML_DIR="${CMAKE_CURRENT_SOURCE_DIR}/mock-qml"
     UI_SCALE_QML="${CMAKE_CURRENT_SOURCE_DIR}/../../meta-bolide/recipes-bolide/bolide-ui/files/UiScale.qml"
     SHELL_UI_SCALE_QML="${CMAKE_CURRENT_SOURCE_DIR}/../src/qml/settings/ShellUiScale.qml"
     THEME_QML="${CMAKE_CURRENT_SOURCE_DIR}/../src/qml/settings/Theme.qml"

@@ -153,8 +153,10 @@ The original Stride face (`020-stride.qml`) shows time, date, battery and today'
 persisted steps, with a round-safe layout and shared text/font preferences.
 It defaults to pure black independently of the system wallpaper. Select Stride
 in Settings > Watch face, then use Face background to choose a wallpaper or
-solid color; the choice persists at
-`/desktop/bolide/watchfaces/stride/background` without changing other faces.
+solid color, or Watch wallpaper to draw nothing so the shell wallpaper
+(Settings > Wallpaper) shows through like the other faces; the choice persists at
+`/desktop/bolide/watchfaces/stride/background` (`wallpaper:shell` for Watch
+wallpaper) without changing other faces.
 Ambient mode always uses black. Image/QML backgrounds are unloaded when the
 face is hidden or the display clock is stopped.
 Stride reads `GetHealthSummary` on activation and at minute changes of the

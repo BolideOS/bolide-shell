@@ -192,6 +192,7 @@ Application {
                 anchors.topMargin: title.height
                 configurationKey: "/desktop/bolide/watchfaces/stride/background"
                 defaultBackground: "solid:#000000"
+                offerWatchWallpaper: true
             }
             PageTitle {
                 id: title

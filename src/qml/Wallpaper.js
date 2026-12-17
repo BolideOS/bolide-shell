@@ -4,6 +4,8 @@ var shellRoot = "file:///usr/share/bolide-shell/wallpapers/"
 var launcherRoot = "file:///usr/share/bolide-launcher/wallpapers/"
 var asteroidRoot = "file:///usr/share/asteroid-launcher/wallpapers/"
 var solidPrefix = "solid:"
+// A watchface background that draws nothing so the shell wallpaper shows.
+var followSource = "wallpaper:shell"
 
 // Bundled wallpapers that were renamed. A saved selection under the old name
 // is migrated to the new one instead of falling back to the default.
@@ -28,6 +30,10 @@ function defaultSource(root) {
 
 function isSolid(source) {
     return /^solid:#[0-9a-fA-F]{6}$/.test(String(source || ""))
+}
+
+function isFollowing(source) {
+    return String(source || "") === followSource
 }
 
 function isBundledImage(source, root) {
@@ -59,7 +65,7 @@ function solidSource(color) {
 
 function canonicalSource(source, root) {
     var value = renamedSource(String(source || ""))
-    if (isSolid(value))
+    if (isSolid(value) || isFollowing(value))
         return value
     if (value.length === 0)
         return defaultSource(root)
@@ -75,7 +81,7 @@ function canonicalSource(source, root) {
 
 function previewSource(source, root, size) {
     var value = canonicalSource(source, root)
-    if (isSolid(value))
+    if (isSolid(value) || isFollowing(value))
         return ""
     var marker = "full/"
     var sourceRoot = value.indexOf(shellRoot) === 0 ? shellRoot

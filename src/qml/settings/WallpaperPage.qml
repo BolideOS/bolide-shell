@@ -34,6 +34,10 @@ Item {
     property string assetPath: "file:///usr/share/bolide-shell/wallpapers/"
     property string configurationKey: "/desktop/bolide/background-filename"
     property string defaultBackground: Wallpaper.defaultSource(assetPath)
+    // Only a watchface background can follow the shell wallpaper.
+    property bool offerWatchWallpaper: false
+    readonly property bool followsWallpaper:
+        Wallpaper.isFollowing(wallpaperSource.value)
     readonly property var solidChoices: [
         {name: qsTr("Black"), color: "#000000"},
         {name: qsTr("Midnight"), color: "#08101F"},
@@ -45,6 +49,10 @@ Item {
 
     function selectSolid(color) {
         wallpaperSource.value = Wallpaper.solidSource(color)
+    }
+
+    function selectWatchWallpaper() {
+        wallpaperSource.value = Wallpaper.followSource
     }
 
     ConfigurationValue {
@@ -88,6 +96,53 @@ Item {
                         grid.positionViewAtIndex(i, GridView.Center)
                     }
                     i = i + 1
+                }
+            }
+        }
+
+        header: Component {
+            Item {
+                objectName: "watchWallpaperChoice"
+                width: grid.width
+                height: root.offerWatchWallpaper ? UiScale.controlPx(88) : 0
+                visible: root.offerWatchWallpaper
+
+                MouseArea {
+                    anchors.fill: parent
+                    onClicked: root.selectWatchWallpaper()
+                }
+
+                Rectangle {
+                    anchors.fill: parent
+                    anchors.margins: 1
+                    color: "transparent"
+                    radius: 2
+                    border.width: root.followsWallpaper ? 3 : 1
+                    border.color: root.followsWallpaper
+                        ? Theme.textPrimary : Theme.menuBorderColor
+
+                    AdaptiveLabel {
+                        anchors.centerIn: parent
+                        width: parent.width * 0.8
+                        text: qsTr("Watch wallpaper")
+                        color: Theme.textPrimary
+                        font.pixelSize: UiScale.textPx(Dims.l(5.5))
+                        font.family: Theme.fontFamily
+                        font.bold: true
+                        horizontalAlignment: Text.AlignHCenter
+                    }
+
+                    Icon {
+                        name: "ios-checkmark-circle"
+                        anchors {
+                            right: parent.right
+                            rightMargin: Dims.w(3)
+                            verticalCenter: parent.verticalCenter
+                        }
+                        height: width
+                        width: Math.min(parent.height * 0.5, Dims.w(10))
+                        visible: root.followsWallpaper
+                    }
                 }
             }
         }
