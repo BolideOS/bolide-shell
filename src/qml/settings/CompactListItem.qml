@@ -19,7 +19,7 @@ Item {
     property alias iconName: icon.name
     property bool highlight: false
     property int iconSize: UiScale.controlPx(34)
-    property int labelFontSize: UiScale.textPx(Dims.l(7.2))
+    property int labelFontSize: UiScale.textPx(Dims.l(5.5))
     property color iconColor: Theme.iconActive
     signal clicked()
 

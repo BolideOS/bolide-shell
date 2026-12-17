@@ -622,7 +622,9 @@ Item {
 
             checkable: true
             checked: btRadio.requested
-            BluetoothStatus {
+            // Passive: it only follows BlueZ and never scans, so a busy
+            // bluetoothd cannot stall the panel.
+            BluetoothModel {
                 id: btStatus
             }
 

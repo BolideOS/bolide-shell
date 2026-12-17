@@ -616,7 +616,7 @@ Item {
                     horizontalAlignment: quickPanelPage.LayoutMirroring.enabled
                         ? Text.AlignRight : Text.AlignLeft
                     font {
-                        pixelSize: UiScale.textPx(Dims.l(9))
+                        pixelSize: UiScale.textPx(Dims.l(5.5))
                         family: UiScale.fontFamily || Theme.fontFamily
                         weight: Font.Normal
                         letterSpacing: -0.5
@@ -903,7 +903,7 @@ Item {
             horizontalAlignment: quickPanelPage.LayoutMirroring.enabled
                 ? Text.AlignRight : Text.AlignLeft
             font {
-                pixelSize: UiScale.textPx(Dims.l(9))
+                pixelSize: UiScale.textPx(Dims.l(5.5))
                 family: UiScale.fontFamily || Theme.fontFamily
                 weight: Font.Normal
                 letterSpacing: -0.5

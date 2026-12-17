@@ -34,6 +34,7 @@
 
 // Settings types
 #include "volumecontrol.h"
+#include "bluetoothmodel.h"
 #include "musiccontrol.h"
 #include "radiocontrol.h"
 #include "sysinfo.h"
@@ -119,6 +120,7 @@ int main(int argc, char **argv)
     qmlRegisterType<RadioControl>("org.bolide.settings", 1, 0, "RadioControl");
     qmlRegisterType<AirplaneControl>("org.bolide.settings", 1, 0, "AirplaneControl");
     qmlRegisterType<MusicControl>("org.bolide.settings", 1, 0, "MusicControl");
+    qmlRegisterType<BluetoothModel>("org.bolide.settings", 1, 0, "BluetoothModel");
     qmlRegisterType<SysInfo>("org.bolide.settings", 1, 0, "SysInfo");
     qmlRegisterType<FontCatalog>("org.bolide.settings", 1, 0, "FontCatalog");
     qmlRegisterSingletonType(QUrl("qrc:/qml/settings/Theme.qml"), "org.bolide.theme", 1, 0, "Theme");

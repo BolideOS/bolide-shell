@@ -1,0 +1,588 @@
+// BluetoothModel follows BlueZ without ever blocking the GUI thread or
+// starting bluetoothd, scans only while asked to, and drives pair / connect /
+// disconnect. BlueZ is a fake org.bluez on a private session bus.
+
+#include <QCoreApplication>
+#include <QDBusConnection>
+#include <QDBusConnectionInterface>
+#include <QDBusMessage>
+#include <QDBusMetaType>
+#include <QDBusVariant>
+#include <QDBusVirtualObject>
+#include <QElapsedTimer>
+#include <QSignalSpy>
+#include <QtTest>
+
+#include <memory>
+
+#include "bluetoothmodel.h"
+
+namespace {
+
+const QString kAdapterPath = QStringLiteral("/org/bluez/hci0");
+const QString kAdapterIface = QStringLiteral("org.bluez.Adapter1");
+const QString kDeviceIface = QStringLiteral("org.bluez.Device1");
+const char *kService = "org.bluez";
+
+QString devicePath(const QString &id)
+{
+    return kAdapterPath + QStringLiteral("/dev_") + id;
+}
+
+class FakeBluez : public QDBusVirtualObject
+{
+public:
+    explicit FakeBluez(const QDBusConnection &bus) : m_bus(bus) {}
+
+    QString introspect(const QString &) const override { return QString(); }
+
+    bool handleMessage(const QDBusMessage &message,
+                       const QDBusConnection &) override
+    {
+        const QString member = message.member();
+        const QString subject = message.path().section('/', -1);
+        if (member == QLatin1String("Set"))
+            calls << message.arguments().at(1).toString() + ':' + subject;
+        else if (message.path() == kAdapterPath
+                 || message.path() == QLatin1String("/"))
+            calls << member;
+        else
+            calls << member + ':' + subject;
+
+        if (hold.contains(member)) {
+            held << message;
+            return true;
+        }
+        complete(message);
+        return true;
+    }
+
+    void addAdapter(bool powered)
+    {
+        objects[kAdapterPath][kAdapterIface] = {
+            {QStringLiteral("Powered"), powered},
+            {QStringLiteral("Discovering"), false},
+        };
+    }
+
+    QVariantMap deviceProperties(const QString &id, const QString &name,
+                                 bool paired, bool connected) const
+    {
+        QVariantMap properties{
+            {QStringLiteral("Address"), QStringLiteral("00:00:00:00:00:") + id},
+            {QStringLiteral("Alias"),
+             name.isEmpty() ? QStringLiteral("00-") + id : name},
+            {QStringLiteral("Paired"), paired},
+            {QStringLiteral("Connected"), connected},
+        };
+        if (!name.isEmpty())
+            properties.insert(QStringLiteral("Name"), name);
+        return properties;
+    }
+
+    void addDevice(const QString &id, const QString &name, bool paired,
+                   bool connected)
+    {
+        objects[devicePath(id)][kDeviceIface] =
+            deviceProperties(id, name, paired, connected);
+    }
+
+    void announceDevice(const QString &id, const QString &name, bool paired,
+                        bool connected)
+    {
+        addDevice(id, name, paired, connected);
+        QDBusMessage signal = QDBusMessage::createSignal(
+            QStringLiteral("/"),
+            QStringLiteral("org.freedesktop.DBus.ObjectManager"),
+            QStringLiteral("InterfacesAdded"));
+        signal << QVariant::fromValue(QDBusObjectPath(devicePath(id)))
+               << QVariant::fromValue(objects.value(devicePath(id)));
+        m_bus.send(signal);
+    }
+
+    void dropDevice(const QString &id)
+    {
+        objects.remove(devicePath(id));
+        QDBusMessage signal = QDBusMessage::createSignal(
+            QStringLiteral("/"),
+            QStringLiteral("org.freedesktop.DBus.ObjectManager"),
+            QStringLiteral("InterfacesRemoved"));
+        signal << QVariant::fromValue(QDBusObjectPath(devicePath(id)))
+               << QStringList{kDeviceIface};
+        m_bus.send(signal);
+    }
+
+    void change(const QString &path, const QString &iface,
+                const QVariantMap &changed)
+    {
+        for (auto it = changed.constBegin(); it != changed.constEnd(); ++it)
+            objects[path][iface][it.key()] = it.value();
+        QDBusMessage signal = QDBusMessage::createSignal(
+            path, QStringLiteral("org.freedesktop.DBus.Properties"),
+            QStringLiteral("PropertiesChanged"));
+        signal << iface << changed << QStringList();
+        m_bus.send(signal);
+    }
+
+    void changeDevice(const QString &id, const QVariantMap &changed)
+    {
+        change(devicePath(id), kDeviceIface, changed);
+    }
+
+    void changeAdapter(const QVariantMap &changed)
+    {
+        change(kAdapterPath, kAdapterIface, changed);
+    }
+
+    void releaseHeld()
+    {
+        hold.clear();
+        const QList<QDBusMessage> pending = held;
+        held.clear();
+        for (const QDBusMessage &message : pending)
+            complete(message);
+    }
+
+    int count(const QString &call) const { return calls.count(call); }
+
+    QStringList calls;
+    QSet<QString> hold;
+    QMap<QString, QString> fail;
+    QMap<QString, BluezInterfaces> objects;
+    QList<QDBusMessage> held;
+
+private:
+    void complete(const QDBusMessage &message)
+    {
+        const QString member = message.member();
+        const QString path = message.path();
+        if (fail.contains(member)) {
+            m_bus.send(message.createErrorReply(fail.value(member),
+                                                QStringLiteral("fake")));
+            return;
+        }
+        if (member == QLatin1String("GetManagedObjects")) {
+            BluezObjects reply;
+            for (auto it = objects.constBegin(); it != objects.constEnd();
+                 ++it)
+                reply.insert(QDBusObjectPath(it.key()), it.value());
+            m_bus.send(message.createReply(QVariant::fromValue(reply)));
+            return;
+        }
+        m_bus.send(message.createReply());
+        if (member == QLatin1String("StartDiscovery"))
+            changeAdapter({{QStringLiteral("Discovering"), true}});
+        else if (member == QLatin1String("StopDiscovery"))
+            changeAdapter({{QStringLiteral("Discovering"), false}});
+        else if (member == QLatin1String("Pair"))
+            change(path, kDeviceIface, {{QStringLiteral("Paired"), true}});
+        else if (member == QLatin1String("Connect"))
+            change(path, kDeviceIface, {{QStringLiteral("Connected"), true}});
+        else if (member == QLatin1String("Disconnect"))
+            change(path, kDeviceIface, {{QStringLiteral("Connected"), false}});
+    }
+
+    QDBusConnection m_bus;
+};
+
+QStringList names(const BluetoothModel &model)
+{
+    QStringList list;
+    for (int row = 0; row < model.rowCount(); ++row)
+        list << model.data(model.index(row, 0), BluetoothModel::NameRole)
+                    .toString();
+    return list;
+}
+
+QString status(const BluetoothModel &model, int row)
+{
+    return model.data(model.index(row, 0), BluetoothModel::StatusRole)
+        .toString();
+}
+
+QDBusConnection clientBus() { return QDBusConnection::sessionBus(); }
+
+} // namespace
+
+class TstBluetoothModel : public QObject
+{
+    Q_OBJECT
+
+private:
+    void publish()
+    {
+        QVERIFY(m_peer.registerService(kService));
+    }
+
+    void withdraw() { m_peer.unregisterService(kService); }
+
+    // Calls that reached BlueZ, without the initial object listing.
+    QStringList calls() const
+    {
+        QStringList list = m_fake->calls;
+        list.removeAll(QStringLiteral("GetManagedObjects"));
+        return list;
+    }
+
+    QDBusConnection m_peer = QDBusConnection(QString());
+    std::unique_ptr<FakeBluez> m_fake;
+
+private slots:
+    void initTestCase()
+    {
+        qDBusRegisterMetaType<BluezInterfaces>();
+        qDBusRegisterMetaType<BluezObjects>();
+        m_peer = QDBusConnection::connectToBus(QDBusConnection::SessionBus,
+                                               QStringLiteral("fake-bluez"));
+    }
+
+    void init()
+    {
+        m_fake.reset(new FakeBluez(m_peer));
+        QVERIFY(m_peer.registerVirtualObject(QStringLiteral("/"),
+                                             m_fake.get(),
+                                             QDBusConnection::SubPath));
+    }
+
+    void cleanup()
+    {
+        withdraw();
+        m_peer.unregisterObject(QStringLiteral("/"));
+        m_fake.reset();
+    }
+
+    void idleWithoutBluezAndNeverStartsIt()
+    {
+        BluetoothModel model(clientBus());
+        model.setScanning(true);
+        QTest::qWait(100);
+        QVERIFY(!model.available());
+        QVERIFY(!model.powered());
+        QVERIFY(!model.connected());
+        QCOMPARE(model.rowCount(), 0);
+        model.activate(0);
+        model.rescan();
+        QTest::qWait(100);
+        QVERIFY(!QDBusConnection::sessionBus().interface()->isServiceRegistered(
+            kService));
+    }
+
+    void listsDevicesConnectedFirstThenPairedThenByName()
+    {
+        m_fake->addAdapter(true);
+        m_fake->addDevice(QStringLiteral("A"), QStringLiteral("Zed"), true,
+                          false);
+        m_fake->addDevice(QStringLiteral("B"), QStringLiteral("Beta"), true,
+                          true);
+        // BlueZ hears every advertiser; the nameless ones are noise.
+        m_fake->addDevice(QStringLiteral("C"), QString(), false, false);
+        m_fake->addDevice(QStringLiteral("D"), QStringLiteral("alpha"), false,
+                          false);
+        m_fake->addDevice(QStringLiteral("E"), QStringLiteral("Charlie"), true,
+                          false);
+        publish();
+
+        BluetoothModel model(clientBus());
+        QTRY_VERIFY(model.available());
+        QVERIFY(model.powered());
+        QVERIFY(model.connected());
+        QCOMPARE(names(model), (QStringList{QStringLiteral("Beta"),
+                                            QStringLiteral("Charlie"),
+                                            QStringLiteral("Zed"),
+                                            QStringLiteral("alpha")}));
+        QCOMPARE(status(model, 0), QStringLiteral("connected"));
+        QCOMPARE(status(model, 1), QStringLiteral("paired"));
+        QCOMPARE(status(model, 3), QStringLiteral("available"));
+    }
+
+    void followsBluezComingAndGoing()
+    {
+        BluetoothModel model(clientBus());
+        QTest::qWait(100);
+        QVERIFY(!model.available());
+
+        m_fake->addAdapter(true);
+        m_fake->addDevice(QStringLiteral("A"), QStringLiteral("Speaker"), true,
+                          true);
+        publish();
+        QTRY_VERIFY(model.available());
+        QTRY_COMPARE(model.rowCount(), 1);
+        QVERIFY(model.powered());
+        QVERIFY(model.connected());
+
+        withdraw();
+        QTRY_VERIFY(!model.available());
+        QCOMPARE(model.rowCount(), 0);
+        QVERIFY(!model.powered());
+        QVERIFY(!model.connected());
+    }
+
+    void liveChangesUpdateRowsWithoutResettingTheList()
+    {
+        m_fake->addAdapter(true);
+        m_fake->addDevice(QStringLiteral("A"), QStringLiteral("Zed"), true,
+                          false);
+        m_fake->addDevice(QStringLiteral("B"), QStringLiteral("Beta"), true,
+                          false);
+        publish();
+        BluetoothModel model(clientBus());
+        QTRY_COMPARE(model.rowCount(), 2);
+        QSignalSpy resets(&model, &QAbstractItemModel::modelReset);
+        QSignalSpy moves(&model, &QAbstractItemModel::rowsMoved);
+        QVERIFY(!model.connected());
+
+        m_fake->announceDevice(QStringLiteral("N"), QStringLiteral("Nova"),
+                               false, false);
+        QTRY_COMPARE(names(model), (QStringList{QStringLiteral("Beta"),
+                                                QStringLiteral("Zed"),
+                                                QStringLiteral("Nova")}));
+
+        m_fake->changeDevice(QStringLiteral("A"),
+                             {{QStringLiteral("Connected"), true}});
+        QTRY_COMPARE(names(model), (QStringList{QStringLiteral("Zed"),
+                                                QStringLiteral("Beta"),
+                                                QStringLiteral("Nova")}));
+        QVERIFY(model.connected());
+        QCOMPARE(moves.count(), 1);
+
+        m_fake->changeDevice(QStringLiteral("A"),
+                             {{QStringLiteral("Connected"), false}});
+        QTRY_VERIFY(!model.connected());
+        QCOMPARE(names(model).first(), QStringLiteral("Beta"));
+
+        // A nameless advertiser shows up once it has a name.
+        m_fake->announceDevice(QStringLiteral("X"), QString(), false, false);
+        QTest::qWait(100);
+        QCOMPARE(model.rowCount(), 3);
+        m_fake->changeDevice(QStringLiteral("X"),
+                             {{QStringLiteral("Name"), QStringLiteral("Xray")},
+                              {QStringLiteral("Alias"),
+                               QStringLiteral("Xray")}});
+        QTRY_COMPARE(model.rowCount(), 4);
+        QVERIFY(names(model).contains(QStringLiteral("Xray")));
+
+        m_fake->dropDevice(QStringLiteral("N"));
+        QTRY_COMPARE(model.rowCount(), 3);
+        QVERIFY(!names(model).contains(QStringLiteral("Nova")));
+        QCOMPARE(resets.count(), 0);
+    }
+
+    void discoveryRunsOnlyWhileScanning()
+    {
+        m_fake->addAdapter(true);
+        publish();
+        BluetoothModel model(clientBus());
+        QTRY_VERIFY(model.powered());
+        QTest::qWait(100);
+        QCOMPARE(m_fake->count(QStringLiteral("StartDiscovery")), 0);
+
+        model.setScanning(true);
+        QTRY_VERIFY(model.discovering());
+        QCOMPARE(m_fake->count(QStringLiteral("StartDiscovery")), 1);
+
+        model.setScanning(false);
+        QTRY_VERIFY(!model.discovering());
+        QCOMPARE(m_fake->count(QStringLiteral("StopDiscovery")), 1);
+    }
+
+    void scanStopsByItselfAndRescanRestartsIt()
+    {
+        m_fake->addAdapter(true);
+        publish();
+        BluetoothModel model(clientBus());
+        QTRY_VERIFY(model.powered());
+        model.setScanTimeout(100);
+
+        model.setScanning(true);
+        QTRY_VERIFY(model.discovering());
+        QTRY_VERIFY(!model.discovering());
+        QCOMPARE(m_fake->count(QStringLiteral("StopDiscovery")), 1);
+        QTest::qWait(250);
+        QCOMPARE(m_fake->count(QStringLiteral("StartDiscovery")), 1);
+        QVERIFY(model.scanning());
+
+        model.rescan();
+        QTRY_VERIFY(model.discovering());
+        QCOMPARE(m_fake->count(QStringLiteral("StartDiscovery")), 2);
+    }
+
+    void scanWaitsForThePowerAndStopsWhenTheModelGoesAway()
+    {
+        m_fake->addAdapter(false);
+        publish();
+        {
+            BluetoothModel model(clientBus());
+            QTRY_VERIFY(model.available());
+            model.setScanning(true);
+            QTest::qWait(100);
+            QVERIFY(!model.powered());
+            QCOMPARE(m_fake->count(QStringLiteral("StartDiscovery")), 0);
+
+            m_fake->changeAdapter({{QStringLiteral("Powered"), true}});
+            QTRY_VERIFY(model.powered());
+            QTRY_VERIFY(model.discovering());
+        }
+        QTRY_COMPARE(m_fake->count(QStringLiteral("StopDiscovery")), 1);
+    }
+
+    void tappingAPairedDeviceStopsTheScanAndConnects()
+    {
+        m_fake->addAdapter(true);
+        m_fake->addDevice(QStringLiteral("A"), QStringLiteral("Speaker"), true,
+                          false);
+        publish();
+        BluetoothModel model(clientBus());
+        QTRY_COMPARE(model.rowCount(), 1);
+        model.setScanning(true);
+        QTRY_VERIFY(model.discovering());
+
+        m_fake->hold = {QStringLiteral("Connect")};
+        model.activate(0);
+        QCOMPARE(status(model, 0), QStringLiteral("connecting"));
+        QTRY_VERIFY(m_fake->calls.contains(QStringLiteral("Connect:dev_A")));
+        const int stopped = m_fake->calls.indexOf(
+            QStringLiteral("StopDiscovery"));
+        QVERIFY(stopped >= 0);
+        QVERIFY(stopped < m_fake->calls.indexOf(
+                              QStringLiteral("Connect:dev_A")));
+
+        // A second tap while it is busy does nothing.
+        model.activate(0);
+        QTest::qWait(50);
+        QCOMPARE(m_fake->count(QStringLiteral("Connect:dev_A")), 1);
+
+        m_fake->releaseHeld();
+        QTRY_VERIFY(model.connected());
+        QTRY_COMPARE(status(model, 0), QStringLiteral("connected"));
+        QVERIFY(model.lastError().isEmpty());
+        QCOMPARE(m_fake->count(QStringLiteral("StartDiscovery")), 1);
+    }
+
+    void tappingANewDevicePairsTrustsAndConnects()
+    {
+        m_fake->addAdapter(true);
+        m_fake->addDevice(QStringLiteral("A"), QStringLiteral("Phones"), false,
+                          false);
+        publish();
+        BluetoothModel model(clientBus());
+        QTRY_COMPARE(model.rowCount(), 1);
+
+        m_fake->hold = {QStringLiteral("Pair")};
+        model.activate(0);
+        QCOMPARE(status(model, 0), QStringLiteral("pairing"));
+        QTRY_VERIFY(m_fake->calls.contains(QStringLiteral("Pair:dev_A")));
+
+        m_fake->releaseHeld();
+        QTRY_VERIFY(model.connected());
+        QCOMPARE(calls(),
+                 (QStringList{QStringLiteral("Pair:dev_A"),
+                              QStringLiteral("Trusted:dev_A"),
+                              QStringLiteral("Connect:dev_A")}));
+    }
+
+    void tappingAConnectedDeviceDisconnectsIt()
+    {
+        m_fake->addAdapter(true);
+        m_fake->addDevice(QStringLiteral("A"), QStringLiteral("Speaker"), true,
+                          true);
+        publish();
+        BluetoothModel model(clientBus());
+        QTRY_VERIFY(model.connected());
+
+        model.activate(0);
+        QCOMPARE(status(model, 0), QStringLiteral("disconnecting"));
+        QTRY_VERIFY(!model.connected());
+        QCOMPARE(calls(), (QStringList{QStringLiteral("Disconnect:dev_A")}));
+        QCOMPARE(status(model, 0), QStringLiteral("paired"));
+    }
+
+    void failuresAreReportedByCodeAndClearedByTheNextTap()
+    {
+        m_fake->addAdapter(true);
+        m_fake->addDevice(QStringLiteral("A"), QStringLiteral("New"), false,
+                          false);
+        m_fake->addDevice(QStringLiteral("B"), QStringLiteral("Old"), true,
+                          false);
+        m_fake->addDevice(QStringLiteral("C"), QStringLiteral("Live"), true,
+                          true);
+        publish();
+        BluetoothModel model(clientBus());
+        QTRY_COMPARE(model.rowCount(), 3);
+        // Rows: Live (connected), Old (paired), New.
+
+        m_fake->fail[QStringLiteral("Pair")] =
+            QStringLiteral("org.bluez.Error.AuthenticationFailed");
+        model.activate(2);
+        QTRY_COMPARE(model.lastError(), QStringLiteral("pair-failed"));
+        QCOMPARE(status(model, 2), QStringLiteral("available"));
+        QVERIFY(!m_fake->calls.contains(QStringLiteral("Connect:dev_A")));
+
+        m_fake->fail.clear();
+        m_fake->fail[QStringLiteral("Connect")] =
+            QStringLiteral("org.bluez.Error.Failed");
+        model.activate(1);
+        QVERIFY(model.lastError().isEmpty());
+        QTRY_COMPARE(model.lastError(), QStringLiteral("connect-failed"));
+        QCOMPARE(status(model, 1), QStringLiteral("paired"));
+
+        m_fake->fail.clear();
+        m_fake->fail[QStringLiteral("Disconnect")] =
+            QStringLiteral("org.bluez.Error.Failed");
+        model.activate(0);
+        QTRY_COMPARE(model.lastError(), QStringLiteral("disconnect-failed"));
+        QCOMPARE(status(model, 0), QStringLiteral("connected"));
+    }
+
+    void alreadyPairedOrConnectedCountsAsSuccess()
+    {
+        m_fake->addAdapter(true);
+        m_fake->addDevice(QStringLiteral("A"), QStringLiteral("New"), false,
+                          false);
+        publish();
+        BluetoothModel model(clientBus());
+        QTRY_COMPARE(model.rowCount(), 1);
+
+        m_fake->fail[QStringLiteral("Pair")] =
+            QStringLiteral("org.bluez.Error.AlreadyExists");
+        m_fake->fail[QStringLiteral("Connect")] =
+            QStringLiteral("org.bluez.Error.AlreadyConnected");
+        model.activate(0);
+        QTRY_VERIFY(m_fake->calls.contains(QStringLiteral("Connect:dev_A")));
+        QTest::qWait(100);
+        QVERIFY(model.lastError().isEmpty());
+        QCOMPARE(status(model, 0), QStringLiteral("available"));
+        QCOMPARE(calls(),
+                 (QStringList{QStringLiteral("Pair:dev_A"),
+                              QStringLiteral("Trusted:dev_A"),
+                              QStringLiteral("Connect:dev_A")}));
+    }
+
+    void aSlowBluezNeverBlocksTheEventLoop()
+    {
+        m_fake->addAdapter(true);
+        m_fake->addDevice(QStringLiteral("A"), QStringLiteral("Speaker"), true,
+                          false);
+        m_fake->hold = {QStringLiteral("GetManagedObjects")};
+        publish();
+
+        QElapsedTimer elapsed;
+        elapsed.start();
+        BluetoothModel model(clientBus());
+        QVERIFY2(elapsed.elapsed() < 500, "model construction blocked");
+
+        int ticks = 0;
+        QTimer ticker;
+        connect(&ticker, &QTimer::timeout, [&ticks] { ++ticks; });
+        ticker.start(10);
+        QTest::qWait(300);
+        QVERIFY(ticks > 10);
+        QCOMPARE(model.rowCount(), 0);
+
+        m_fake->releaseHeld();
+        QTRY_COMPARE(model.rowCount(), 1);
+        QVERIFY(model.available());
+    }
+};
+
+QTEST_MAIN(TstBluetoothModel)
+#include "tst_bluetoothmodel.moc"

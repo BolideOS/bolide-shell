@@ -1713,6 +1713,53 @@ class BatteryUiStaticTests(unittest.TestCase):
             self.read(ROOT / "tests" / "tst_adaptiveui.cpp"),
         )
 
+    def test_bluetooth_uses_the_async_model_not_the_blocking_status(self):
+        # qml-asteroid's BluetoothStatus asks BlueZ synchronously on the GUI
+        # thread, which froze the whole shell while bluetoothd streamed audio.
+        import xml.etree.ElementTree as ET
+
+        resources = ET.parse(ROOT / "src" / "resources.qrc").getroot()
+        for entry in resources.iter("file"):
+            if entry.text.endswith(".qml"):
+                self.assertNotIn(
+                    "BluetoothStatus",
+                    self.read(ROOT / "src" / entry.text),
+                    entry.text,
+                )
+
+        page = self.read(SETTINGS / "BluetoothPage.qml")
+        self.assertIn("BluetoothModel {", page)
+        self.assertIn('radio: "bluetooth"', page)
+        self.assertIn("AdaptiveLabeledSwitch", page)
+        self.assertIn("radio.setRequested(nextChecked)", page)
+        self.assertIn("model: bt", page)
+        self.assertIn("bt.activate(index)", page)
+        # Scanning costs battery: only while the page shows and the radio is on.
+        self.assertIn("scanning: root.visible && radio.requested", page)
+
+        panel = self.read(QML / "QuickPanel.qml")
+        self.assertIn("BluetoothModel {", panel)
+        self.assertNotIn("scanning", panel.split("BluetoothModel {", 1)[1]
+                         .split("}", 1)[0])
+
+        main = self.read(ROOT / "src" / "main.cpp")
+        self.assertIn('"BluetoothModel"', main)
+        cmake = self.read(ROOT / "src" / "CMakeLists.txt")
+        self.assertIn("bluetoothmodel.cpp", cmake)
+
+        model = self.read(ROOT / "src" / "bluetoothmodel.cpp")
+        self.assertIn("setAutoStartService(false)", model)
+        self.assertNotIn("QDBusInterface", model)
+        self.assertNotRegex(model, r"\bcall\(")
+
+    def test_settings_menu_labels_are_not_oversized(self):
+        item = self.read(SETTINGS / "CompactListItem.qml")
+        self.assertRegex(
+            item, r"property int labelFontSize:\s*UiScale\.textPx\(Dims\.l\(5\.5\)\)"
+        )
+        panel = self.read(SETTINGS / "QuickPanelPage.qml")
+        self.assertNotIn("Dims.l(9)", panel)
+
     def test_relative_script_imports_resolve_inside_the_qrc(self):
         # The qrc aliases files away from the source layout, so a relative
         # import that works in the source tree (and in host tests) can be

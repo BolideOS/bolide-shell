@@ -169,6 +169,24 @@ else()
         COMMAND tst_musiccontrol)
 endif()
 
+# The Bluetooth page and quick panel tile's asynchronous BlueZ model, against
+# a fake org.bluez on a private session bus.
+add_executable(tst_bluetoothmodel
+    tst_bluetoothmodel.cpp
+    ../src/bluetoothmodel.cpp
+    ../src/bluetoothmodel.h)
+target_include_directories(tst_bluetoothmodel PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/../src)
+target_link_libraries(tst_bluetoothmodel PRIVATE
+    Qt5::Core Qt5::DBus Qt5::Test)
+if(DBUS_RUN_SESSION)
+    add_test(NAME tst_bluetoothmodel
+        COMMAND ${DBUS_RUN_SESSION} -- $<TARGET_FILE:tst_bluetoothmodel>)
+else()
+    add_test(NAME tst_bluetoothmodel
+        COMMAND tst_bluetoothmodel)
+endif()
+
 add_executable(tst_adaptiveui
     tst_adaptiveui.cpp
     ../src/fontcatalog.cpp

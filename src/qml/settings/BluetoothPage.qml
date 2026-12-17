@@ -16,6 +16,13 @@
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
+/*
+ * The radio is switched through powerd (RadioControl) because Bluetooth is
+ * demand-gated and BlueZ only exists while it is requested. The device list
+ * is BluetoothModel, which asks BlueZ asynchronously and scans only while this
+ * page is showing.
+ */
+
 import QtQuick 2.9
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
@@ -25,68 +32,204 @@ import org.bolide.settings 1.0
 
 Item {
     id: root
-    BluetoothStatus { id: btStatus }
 
-    // Bluetooth is demand-gated by powerd, so the toggle asks powerd for the
-    // radio instead of writing BlueZ's Powered property.
+    readonly property real sideMargin: Dims.w(12)
+    readonly property int rowHeight: UiScale.controlPx(60)
+
     RadioControl {
         id: radio
         radio: "bluetooth"
     }
 
-    MouseArea {
-        anchors.fill: parent
-        onClicked: radio.toggle()
+    BluetoothModel {
+        id: bt
+        scanning: root.visible && radio.requested
     }
 
-    Column {
-        anchors {
-            horizontalCenter: parent.horizontalCenter
-            verticalCenter: parent.verticalCenter
+    readonly property string errorText: {
+        switch (bt.lastError) {
+        case "pair-failed":
+            //% "Could not pair"
+            return qsTr("Could not pair")
+        case "connect-failed":
+            //% "Could not connect"
+            return qsTr("Could not connect")
+        case "disconnect-failed":
+            //% "Could not disconnect"
+            return qsTr("Could not disconnect")
         }
-        width: parent.width * 0.84
-        spacing: Dims.h(4)
+        return ""
+    }
 
-        Icon {
-            anchors.horizontalCenter: parent.horizontalCenter
-            width: UiScale.controlPx(72)
-            height: width
-            name: radio.requested
-                ? "ios-bluetooth-outline"
-                : "ios-bluetooth-off-outline"
-            color: radio.requested
-                ? Theme.iconActive : Theme.iconInactive
+    readonly property string statusText: {
+        if (!radio.requested) {
+            //% "Bluetooth is off"
+            return radio.lastError !== "" ? radio.lastError : qsTr("Bluetooth is off")
+        }
+        if (radio.starting || !bt.powered) {
+            //% "Starting Bluetooth…"
+            return qsTr("Starting Bluetooth…")
+        }
+        if (root.errorText !== "") {
+            return root.errorText
+        }
+        if (bt.discovering) {
+            //% "Scanning…"
+            return qsTr("Scanning…")
+        }
+        if (bt.connected) {
+            //% "Connected"
+            return qsTr("Connected")
+        }
+        //% "Bluetooth is on"
+        return qsTr("Bluetooth is on")
+    }
+
+    ListView {
+        id: list
+        anchors.fill: parent
+        model: bt
+        clip: true
+        boundsBehavior: Flickable.DragOverBounds
+        flickableDirection: Flickable.VerticalFlick
+
+        header: Column {
+            width: list.width
+
+            Item { width: 1; height: UiScale.controlPx(60) }
+
+            AdaptiveLabeledSwitch {
+                width: parent.width
+                height: Math.max(implicitHeight, UiScale.controlPx(60))
+                horizontalPadding: root.sideMargin
+                //% "Bluetooth"
+                text: qsTr("Bluetooth")
+                checked: radio.requested
+                onToggled: radio.setRequested(nextChecked)
+            }
+
+            AdaptiveLabel {
+                x: root.sideMargin
+                width: parent.width - 2 * root.sideMargin
+                color: Theme.textSecondary
+                font.pixelSize: UiScale.textPx(Dims.l(4))
+                wrapMode: Text.WordWrap
+                text: root.statusText
+            }
+
+            Item { width: 1; height: Dims.h(2) }
         }
 
-        AdaptiveLabel {
-            width: parent.width
-            text: radio.starting
-                ? qsTr("Bluetooth Starting…")
-                : radio.requested
-                    ? qsTr("Bluetooth On")
-                    : qsTr("Bluetooth Off")
-            color: Theme.textPrimary
-            font.pixelSize: UiScale.textPx(Dims.l(7))
-            font.family: Theme.fontFamily
-            horizontalAlignment: Text.AlignHCenter
-            wrapMode: Text.WordWrap
+        delegate: Item {
+            id: row
+            width: list.width
+            height: root.rowHeight
+
+            readonly property string deviceState: model.status
+            readonly property string subtitle: {
+                switch (row.deviceState) {
+                case "connected":
+                    //% "Connected"
+                    return qsTr("Connected")
+                case "connecting":
+                    //% "Connecting…"
+                    return qsTr("Connecting…")
+                case "pairing":
+                    //% "Pairing…"
+                    return qsTr("Pairing…")
+                case "disconnecting":
+                    //% "Disconnecting…"
+                    return qsTr("Disconnecting…")
+                case "paired":
+                    //% "Paired"
+                    return qsTr("Paired")
+                }
+                //% "Tap to pair"
+                return qsTr("Tap to pair")
+            }
+
+            Rectangle {
+                anchors.fill: parent
+                color: area.pressed ? Theme.menuHighlightColor : "transparent"
+            }
+
+            Icon {
+                id: deviceIcon
+                anchors {
+                    left: parent.left
+                    leftMargin: root.sideMargin
+                    verticalCenter: parent.verticalCenter
+                }
+                width: UiScale.controlPx(30)
+                height: width
+                name: model.connected ? "ios-bluetooth-connected" : "ios-bluetooth"
+                color: model.connected ? Theme.iconActive : Theme.iconInactive
+            }
+
+            Column {
+                anchors {
+                    left: deviceIcon.right
+                    leftMargin: Dims.w(3)
+                    right: parent.right
+                    rightMargin: root.sideMargin
+                    verticalCenter: parent.verticalCenter
+                }
+
+                AdaptiveLabel {
+                    width: parent.width
+                    elide: Text.ElideRight
+                    maximumLineCount: 1
+                    color: Theme.textPrimary
+                    font.pixelSize: UiScale.textPx(Dims.l(5))
+                    text: model.name
+                }
+                AdaptiveLabel {
+                    width: parent.width
+                    elide: Text.ElideRight
+                    maximumLineCount: 1
+                    color: Theme.textSecondary
+                    font.pixelSize: UiScale.textPx(Dims.l(4))
+                    text: row.subtitle
+                }
+            }
+
+            MouseArea {
+                id: area
+                anchors.fill: parent
+                onClicked: bt.activate(index)
+            }
         }
 
-        AdaptiveLabel {
-            width: parent.width
-            text: !radio.requested && radio.lastError !== ""
-                ? radio.lastError
-                : radio.starting
-                    ? ""
-                    : btStatus.connected
-                        ? qsTr("Connected")
-                        : qsTr("Disconnected")
-            color: Theme.textSecondary
-            font.pixelSize: UiScale.textPx(Dims.l(5))
-            font.family: Theme.fontFamily
-            horizontalAlignment: Text.AlignHCenter
-            wrapMode: Text.WordWrap
+        footer: Column {
+            width: list.width
+
+            AdaptiveLabel {
+                visible: bt.powered && list.count === 0 && !bt.discovering
+                x: root.sideMargin
+                width: parent.width - 2 * root.sideMargin
+                horizontalAlignment: Text.AlignHCenter
+                color: Theme.textSecondary
+                font.pixelSize: UiScale.textPx(Dims.l(4))
+                //% "No devices found"
+                text: qsTr("No devices found")
+            }
+
+            AdaptiveActionButton {
+                visible: bt.powered
+                width: parent.width
+                height: Math.max(implicitHeight, UiScale.controlPx(56))
+                //% "Scan again"
+                text: qsTr("Scan again")
+                icon: "ios-refresh"
+                onClicked: bt.rescan()
+            }
+
+            Item { width: 1; height: Dims.h(14) }
         }
+    }
+
+    PageTitle {
+        //% "Bluetooth"
+        text: qsTr("Bluetooth")
     }
 }
-

@@ -266,30 +266,6 @@ public:
     Q_INVOKABLE void setSystemLocale(const QString &, int) {}
 };
 
-class MockBluetoothStatus : public QObject
-{
-    Q_OBJECT
-    Q_PROPERTY(bool powered READ powered WRITE setPowered NOTIFY poweredChanged)
-    Q_PROPERTY(bool connected READ connected CONSTANT)
-
-public:
-    bool powered() const { return m_powered; }
-    void setPowered(bool powered)
-    {
-        if (m_powered != powered) {
-            m_powered = powered;
-            emit poweredChanged();
-        }
-    }
-    bool connected() const { return false; }
-
-signals:
-    void poweredChanged();
-
-private:
-    bool m_powered = true;
-};
-
 class MockAboutSettings : public QObject
 {
     Q_OBJECT
@@ -5791,8 +5767,6 @@ void registerAdaptiveTypes()
         "org.nemomobile.systemsettings", 1, 0, "DateTimeSettings");
     qmlRegisterType<MockLanguageModel>(
         "org.nemomobile.systemsettings", 1, 0, "LanguageModel");
-    qmlRegisterType<MockBluetoothStatus>(
-        "org.asteroid.controls", 1, 0, "BluetoothStatus");
     qmlRegisterType<MockAboutSettings>(
         "org.nemomobile.systemsettings", 1, 0, "AboutSettings");
     qmlRegisterType<MockDiskUsage>(
