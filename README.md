@@ -305,7 +305,17 @@ BlueZ `hci0` adapter once the stack appears.
   (`WiFiConnectionDialog.qml`) with an on-screen keyboard for passwords,
   Connect/Disconnect, Autoconnect and Forget. It owns the single Connman
   `UserAgent` (only one may be registered) and the dialog answers it.
-  `settings/BluetoothPage.qml` (route `bluetooth`) is the Bluetooth power page.
+  `settings/BluetoothPage.qml` (route `bluetooth`) is the Bluetooth page: the
+  power switch plus a device list driven by `BluetoothModel`, which talks to
+  BlueZ asynchronously (connect, pair, disconnect, scan) and never blocks the
+  GUI thread. Tapping an A2DP speaker goes through `BluetoothAudioHold`: BlueZ
+  registers the A2DP endpoint only while PulseAudio runs, and powerd keeps
+  PulseAudio up only while an audio lease exists. The hold takes a powerd audio
+  lease, waits for `org.PulseAudio1` on the session bus, then connects (retrying
+  twice). It keeps the lease for a 120 s grace after the connect so the speaker
+  survives the move to the player, which then holds its own lease. After that,
+  or on an explicit disconnect or failed connect, it releases the lease and an
+  idle speaker drops with the audio stack. Non-audio devices never wake it.
   Both pages are ported from upstream AsteroidOS (GPL-3.0 headers kept).
 
 ### Powerd display/MCE adapter

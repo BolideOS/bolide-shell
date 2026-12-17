@@ -15,7 +15,9 @@
 
 #include <memory>
 
+#include "bluetoothaudiohold.h"
 #include "bluetoothmodel.h"
+#include "powerdaudiolease.h"
 
 namespace {
 
@@ -23,6 +25,31 @@ const QString kAdapterPath = QStringLiteral("/org/bluez/hci0");
 const QString kAdapterIface = QStringLiteral("org.bluez.Adapter1");
 const QString kDeviceIface = QStringLiteral("org.bluez.Device1");
 const char *kService = "org.bluez";
+const QString kPulseService = QStringLiteral("org.PulseAudio1");
+const QString kA2dpSink =
+    QStringLiteral("0000110b-0000-1000-8000-00805f9b34fb");
+
+// powerd's audio lease API: grants every lease unless told to refuse.
+class FakePowerd : public AudioLeaseTransport
+{
+public:
+    void call(const QString &method, const QVariantList &,
+              Done done) override
+    {
+        methods << method;
+        if (!done)
+            return;
+        if (deny)
+            done(QString(), true);
+        else
+            done(QStringLiteral(
+                     "{\"ok\":true,\"leaseId\":\"lease-1\",\"ttlMs\":60000}"),
+                 false);
+    }
+
+    QStringList methods;
+    bool deny = false;
+};
 
 QString devicePath(const QString &id)
 {
@@ -216,6 +243,21 @@ private:
 
     void withdraw() { m_peer.unregisterService(kService); }
 
+    // A paired A2DP speaker; PulseAudio and powerd are the test's to fake.
+    void addSpeaker(bool connected = false)
+    {
+        m_fake->addAdapter(true);
+        m_fake->addDevice(QStringLiteral("A"), QStringLiteral("Speaker"), true,
+                          connected);
+        m_fake->objects[devicePath(QStringLiteral("A"))][kDeviceIface]
+                       [QStringLiteral("UUIDs")] = QStringList{kA2dpSink};
+    }
+
+    bool leaseReleased(const FakePowerd *powerd) const
+    {
+        return powerd->methods.contains(QStringLiteral("ReleaseAudioLease"));
+    }
+
     // Calls that reached BlueZ, without the initial object listing.
     QStringList calls() const
     {
@@ -247,6 +289,7 @@ private slots:
     void cleanup()
     {
         withdraw();
+        m_peer.unregisterService(kPulseService);
         m_peer.unregisterObject(QStringLiteral("/"));
         m_fake.reset();
     }
@@ -581,6 +624,151 @@ private slots:
         m_fake->releaseHeld();
         QTRY_COMPARE(model.rowCount(), 1);
         QVERIFY(model.available());
+    }
+    void aSpeakerWaitsForTheAudioStackBeforeItConnects()
+    {
+        addSpeaker();
+        publish();
+        auto *powerd = new FakePowerd;
+        BluetoothAudioHold hold(powerd, clientBus());
+        hold.setTimings(60000, 5000, 50);
+        BluetoothModel model(clientBus());
+        model.setAudioHold(&hold);
+        QTRY_COMPARE(model.rowCount(), 1);
+
+        model.activate(0);
+        QCOMPARE(status(model, 0), QStringLiteral("connecting"));
+        QTRY_VERIFY(powerd->methods.contains(
+            QStringLiteral("AcquireAudioLease")));
+        // PulseAudio is down, so BlueZ would refuse the A2DP profile.
+        QTest::qWait(200);
+        QVERIFY(!m_fake->calls.contains(QStringLiteral("Connect:dev_A")));
+        QCOMPARE(status(model, 0), QStringLiteral("connecting"));
+
+        QVERIFY(m_peer.registerService(kPulseService));
+        QTRY_VERIFY(m_fake->calls.contains(QStringLiteral("Connect:dev_A")));
+        QTRY_COMPARE(status(model, 0), QStringLiteral("connected"));
+        QVERIFY(model.lastError().isEmpty());
+        // The lease stays for the grace period so the speaker survives the
+        // trip to the player.
+        QVERIFY(!leaseReleased(powerd));
+    }
+
+    void aSpeakerConnectsAtOnceWhenAudioIsAlreadyUp()
+    {
+        addSpeaker();
+        QVERIFY(m_peer.registerService(kPulseService));
+        publish();
+        auto *powerd = new FakePowerd;
+        BluetoothAudioHold hold(powerd, clientBus());
+        BluetoothModel model(clientBus());
+        model.setAudioHold(&hold);
+        QTRY_COMPARE(model.rowCount(), 1);
+
+        model.activate(0);
+        QTRY_COMPARE(status(model, 0), QStringLiteral("connected"));
+    }
+
+    void aRefusedSpeakerConnectIsRetriedThenGivesTheAudioStackBack()
+    {
+        addSpeaker();
+        QVERIFY(m_peer.registerService(kPulseService));
+        publish();
+        auto *powerd = new FakePowerd;
+        BluetoothAudioHold hold(powerd, clientBus());
+        BluetoothModel model(clientBus());
+        model.setAudioHold(&hold);
+        model.setConnectRetryDelay(20);
+        QTRY_COMPARE(model.rowCount(), 1);
+
+        m_fake->fail = {{QStringLiteral("Connect"),
+                         QStringLiteral("org.bluez.Error.Failed")}};
+        model.activate(0);
+        QTRY_COMPARE(model.lastError(), QStringLiteral("connect-failed"));
+        QCOMPARE(m_fake->count(QStringLiteral("Connect:dev_A")), 3);
+        QCOMPARE(status(model, 0), QStringLiteral("paired"));
+        QVERIFY(leaseReleased(powerd));
+    }
+
+    void aSpeakerStillTriesToConnectWhenPowerdRefuses()
+    {
+        addSpeaker();
+        publish();
+        auto *powerd = new FakePowerd;
+        powerd->deny = true;
+        BluetoothAudioHold hold(powerd, clientBus());
+        BluetoothModel model(clientBus());
+        model.setAudioHold(&hold);
+        QTRY_COMPARE(model.rowCount(), 1);
+
+        model.activate(0);
+        QTRY_COMPARE(status(model, 0), QStringLiteral("connected"));
+    }
+
+    void aDeviceWithoutA2dpNeverTouchesTheAudioStack()
+    {
+        m_fake->addAdapter(true);
+        m_fake->addDevice(QStringLiteral("A"), QStringLiteral("Heart rate"),
+                          true, false);
+        publish();
+        auto *powerd = new FakePowerd;
+        BluetoothAudioHold hold(powerd, clientBus());
+        BluetoothModel model(clientBus());
+        model.setAudioHold(&hold);
+        QTRY_COMPARE(model.rowCount(), 1);
+
+        model.activate(0);
+        QTRY_COMPARE(status(model, 0), QStringLiteral("connected"));
+        QVERIFY(powerd->methods.isEmpty());
+    }
+
+    void disconnectingASpeakerGivesTheAudioStackBack()
+    {
+        addSpeaker();
+        QVERIFY(m_peer.registerService(kPulseService));
+        publish();
+        auto *powerd = new FakePowerd;
+        BluetoothAudioHold hold(powerd, clientBus());
+        BluetoothModel model(clientBus());
+        model.setAudioHold(&hold);
+        QTRY_COMPARE(model.rowCount(), 1);
+        model.activate(0);
+        QTRY_COMPARE(status(model, 0), QStringLiteral("connected"));
+        QVERIFY(!leaseReleased(powerd));
+
+        model.activate(0);
+        QTRY_COMPARE(status(model, 0), QStringLiteral("paired"));
+        QVERIFY(leaseReleased(powerd));
+    }
+
+    void theHoldReleasesAfterTheGracePeriod()
+    {
+        QVERIFY(m_peer.registerService(kPulseService));
+        auto *powerd = new FakePowerd;
+        BluetoothAudioHold hold(powerd, clientBus());
+        hold.setTimings(150, 5000, 50);
+        QObject context;
+        int ready = -1;
+        hold.acquire(&context, [&ready](bool ok) { ready = ok; });
+        QTRY_COMPARE(ready, 1);
+        QVERIFY(hold.ready());
+        QVERIFY(!leaseReleased(powerd));
+
+        QTRY_VERIFY(leaseReleased(powerd));
+        QVERIFY(!hold.ready());
+    }
+
+    void theHoldGivesUpWhenPulseAudioNeverAppears()
+    {
+        auto *powerd = new FakePowerd;
+        BluetoothAudioHold hold(powerd, clientBus());
+        hold.setTimings(60000, 100, 50);
+        QObject context;
+        int ready = -1;
+        hold.acquire(&context, [&ready](bool ok) { ready = ok; });
+        QTRY_COMPARE(ready, 0);
+        QVERIFY(leaseReleased(powerd));
+        QVERIFY(!hold.ready());
     }
 };
 

@@ -173,8 +173,12 @@ endif()
 # a fake org.bluez on a private session bus.
 add_executable(tst_bluetoothmodel
     tst_bluetoothmodel.cpp
+    ../src/bluetoothaudiohold.cpp
+    ../src/bluetoothaudiohold.h
     ../src/bluetoothmodel.cpp
-    ../src/bluetoothmodel.h)
+    ../src/bluetoothmodel.h
+    ../src/powerdaudiolease.cpp
+    ../src/powerdaudiolease.h)
 target_include_directories(tst_bluetoothmodel PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/../src)
 target_link_libraries(tst_bluetoothmodel PRIVATE

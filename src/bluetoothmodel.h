@@ -17,6 +17,11 @@
  * `scanning` is set (the Bluetooth page is open), stops on its own after
  * ScanTimeoutMs, stops before a pair/connect attempt and stops when the model
  * goes away.
+ *
+ * A2DP speakers need PulseAudio, which is demand-gated off too (BlueZ's A2DP
+ * endpoint is PulseAudio's). Connecting one therefore goes through
+ * BluetoothAudioHold, which brings the audio stack up first and keeps it up
+ * for a short grace period.
  */
 
 #ifndef BLUETOOTHMODEL_H
@@ -32,6 +37,8 @@
 #include <QVariantMap>
 
 #include <functional>
+
+class BluetoothAudioHold;
 
 typedef QMap<QString, QVariantMap> BluezInterfaces;
 typedef QMap<QDBusObjectPath, BluezInterfaces> BluezObjects;
@@ -94,7 +101,10 @@ public:
     // Restarts the scan after it timed out or was stopped for a connection.
     Q_INVOKABLE void rescan();
 
-    // Tests shorten the scan timeout.
+    // Tests substitute a hold with a fake powerd and PulseAudio and shorten
+    // the scan timeout and the connect retry delay.
+    void setAudioHold(BluetoothAudioHold *hold) { m_audioHold = hold; }
+    void setConnectRetryDelay(int ms) { m_connectRetryMs = ms; }
     void setScanTimeout(int ms) { m_scanTimer.setInterval(ms); }
 
 signals:
@@ -117,6 +127,7 @@ private:
         QString name;
         QString alias;
         QString busy;
+        QStringList uuids;
         bool paired = false;
         bool connected = false;
     };
@@ -125,6 +136,7 @@ private:
     static bool before(const Device &a, const Device &b);
     static QString displayName(const Device &device);
     static QString statusOf(const Device &device);
+    static bool isAudioSink(const Device &device);
 
     void refresh();
     void reset();
@@ -148,13 +160,18 @@ private:
     void deviceCall(const QString &path, const QString &method,
                     const QString &busy, int timeoutMs,
                     const QString &failure,
-                    std::function<void()> onSuccess);
+                    std::function<void()> onSuccess,
+                    std::function<void()> onFailure = nullptr,
+                    int retries = 0);
     void pairDevice(const QString &path);
     void connectDevice(const QString &path);
+    BluetoothAudioHold *audioHold();
 
     QDBusConnection m_bus;
     QDBusServiceWatcher m_watcher;
     QTimer m_scanTimer;
+    BluetoothAudioHold *m_audioHold = nullptr;
+    int m_connectRetryMs = 2500;
     QMap<QString, Device> m_devices;
     QStringList m_rows;
     QString m_adapterPath;

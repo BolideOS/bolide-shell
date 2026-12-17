@@ -43,6 +43,7 @@ set(SETTINGS_SRC
 	${SETTINGS_SRC_DIR}/volumecontrol.cpp
 	${SETTINGS_SRC_DIR}/radiocontrol.cpp
 	${SETTINGS_SRC_DIR}/musiccontrol.cpp
+	${SETTINGS_SRC_DIR}/bluetoothaudiohold.cpp
 	${SETTINGS_SRC_DIR}/bluetoothmodel.cpp)
 set(SETTINGS_HEADERS
 	${SETTINGS_SRC_DIR}/sysinfo.h
@@ -56,6 +57,7 @@ set(SETTINGS_HEADERS
 	${SETTINGS_SRC_DIR}/volumecontrol.h
 	${SETTINGS_SRC_DIR}/radiocontrol.h
 	${SETTINGS_SRC_DIR}/musiccontrol.h
+	${SETTINGS_SRC_DIR}/bluetoothaudiohold.h
 	${SETTINGS_SRC_DIR}/bluetoothmodel.h)
 
 # Our own main.cpp

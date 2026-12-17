@@ -1,5 +1,7 @@
 #include "bluetoothmodel.h"
 
+#include "bluetoothaudiohold.h"
+
 #include <QDBusArgument>
 #include <QDBusMessage>
 #include <QDBusMetaType>
@@ -17,11 +19,16 @@ const QString kObjectManager =
 const QString kProperties = QStringLiteral("org.freedesktop.DBus.Properties");
 const QString kAdapter = QStringLiteral("org.bluez.Adapter1");
 const QString kDevice = QStringLiteral("org.bluez.Device1");
+const QString kA2dpSink =
+    QStringLiteral("0000110b-0000-1000-8000-00805f9b34fb");
 
 const int kQueryTimeoutMs = 5000;
 const int kDisconnectTimeoutMs = 10000;
 // Connect can sit in a page timeout for ~30 s before BlueZ gives up.
 const int kConnectTimeoutMs = 45000;
+// PulseAudio may still be registering its A2DP endpoint when the first
+// attempt goes out.
+const int kAudioConnectRetries = 2;
 // Pairing waits for the person to confirm on the other device.
 const int kPairTimeoutMs = 70000;
 
@@ -150,6 +157,19 @@ QString BluetoothModel::statusOf(const Device &device)
     return QStringLiteral("available");
 }
 
+bool BluetoothModel::isAudioSink(const Device &device)
+{
+    for (const QString &uuid : device.uuids) {
+        if (uuid.compare(kA2dpSink, Qt::CaseInsensitive) == 0)
+            return true;
+    }
+    return false;
+}
+
+BluetoothAudioHold *BluetoothModel::audioHold()
+{
+    return m_audioHold ? m_audioHold : BluetoothAudioHold::shared();
+}
 void BluetoothModel::refresh()
 {
     const quint64 generation = ++m_generation;
@@ -240,6 +260,8 @@ void BluetoothModel::applyDevice(const QString &path,
     if (properties.contains(QStringLiteral("Connected")))
         device.connected =
             properties.value(QStringLiteral("Connected")).toBool();
+    if (properties.contains(QStringLiteral("UUIDs")))
+        device.uuids = stringList(properties.value(QStringLiteral("UUIDs")));
     sync(path);
     updateConnected();
 }
@@ -509,9 +531,17 @@ void BluetoothModel::activate(int row)
     setLastError(QString());
     pauseScan();
     if (device.connected) {
+        std::function<void()> afterDisconnect;
+        if (isAudioSink(device)) {
+            // Nothing is using the speaker now; let the audio stack go.
+            afterDisconnect = [this, path] {
+                audioHold()->release();
+                setBusy(path, QString());
+            };
+        }
         deviceCall(path, QStringLiteral("Disconnect"),
                    QStringLiteral("disconnecting"), kDisconnectTimeoutMs,
-                   QStringLiteral("disconnect-failed"), nullptr);
+                   QStringLiteral("disconnect-failed"), afterDisconnect);
     } else if (device.paired) {
         connectDevice(path);
     } else {
@@ -522,7 +552,8 @@ void BluetoothModel::activate(int row)
 void BluetoothModel::deviceCall(const QString &path, const QString &method,
                                 const QString &busy, int timeoutMs,
                                 const QString &failure,
-                                std::function<void()> onSuccess)
+                                std::function<void()> onSuccess,
+                                std::function<void()> onFailure, int retries)
 {
     setBusy(path, busy);
     QDBusMessage message = QDBusMessage::createMethodCall(
@@ -532,8 +563,8 @@ void BluetoothModel::deviceCall(const QString &path, const QString &method,
     auto *watcher = new QDBusPendingCallWatcher(
         m_bus.asyncCall(message, timeoutMs), this);
     connect(watcher, &QDBusPendingCallWatcher::finished, this,
-            [this, watcher, generation, path, failure,
-             onSuccess](QDBusPendingCallWatcher *) {
+            [this, watcher, generation, path, method, busy, timeoutMs, failure,
+             onSuccess, onFailure, retries](QDBusPendingCallWatcher *) {
         QDBusPendingReply<> reply = *watcher;
         watcher->deleteLater();
         if (generation != m_generation)
@@ -543,9 +574,21 @@ void BluetoothModel::deviceCall(const QString &path, const QString &method,
         const bool ok = error.isEmpty()
             || error == QLatin1String("org.bluez.Error.AlreadyConnected")
             || error == QLatin1String("org.bluez.Error.AlreadyExists");
+        if (!ok && retries > 0) {
+            QTimer::singleShot(m_connectRetryMs, this,
+                               [=] {
+                if (generation == m_generation) {
+                    deviceCall(path, method, busy, timeoutMs, failure,
+                               onSuccess, onFailure, retries - 1);
+                }
+            });
+            return;
+        }
         if (!ok) {
             setBusy(path, QString());
             setLastError(failure);
+            if (onFailure)
+                onFailure();
             return;
         }
         if (onSuccess)
@@ -572,6 +615,26 @@ void BluetoothModel::pairDevice(const QString &path)
 
 void BluetoothModel::connectDevice(const QString &path)
 {
-    deviceCall(path, QStringLiteral("Connect"), QStringLiteral("connecting"),
-               kConnectTimeoutMs, QStringLiteral("connect-failed"), nullptr);
+    const QString failure = QStringLiteral("connect-failed");
+    const auto it = m_devices.constFind(path);
+    if (it == m_devices.constEnd() || !isAudioSink(it.value())) {
+        deviceCall(path, QStringLiteral("Connect"),
+                   QStringLiteral("connecting"), kConnectTimeoutMs, failure,
+                   nullptr);
+        return;
+    }
+
+    // A2DP needs PulseAudio, which is off unless something asked for audio.
+    setBusy(path, QStringLiteral("connecting"));
+    const quint64 generation = m_generation;
+    audioHold()->acquire(this, [this, path, failure, generation](bool) {
+        if (generation != m_generation)
+            return;
+        // Without powerd or PulseAudio the attempt is still worth making:
+        // the audio stack may be running on its own.
+        deviceCall(path, QStringLiteral("Connect"),
+                   QStringLiteral("connecting"), kConnectTimeoutMs, failure,
+                   [this, path] { setBusy(path, QString()); },
+                   [this] { audioHold()->release(); }, kAudioConnectRetries);
+    });
 }
