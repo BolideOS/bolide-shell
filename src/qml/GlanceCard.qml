@@ -33,7 +33,7 @@ MouseArea {
     property var glance: null
     // Keeps the content clear of the round screen's corners.
     property real safeInset: 0
-    // The card at the middle of the list: a wider white bar over an accent tint.
+    // The card at the middle of the list: a wider bar over an accent tint.
     property bool selected: false
 
     readonly property var info: glance || ({})
@@ -85,7 +85,7 @@ MouseArea {
                              : GlanceStyle.accentBarWidth
         height: Math.max(0, card.height - 2 * GlanceStyle.cardPadding)
         radius: width / 2
-        color: card.selected ? GlanceStyle.selectedBar : card.accentColor
+        color: card.accentColor
     }
 
     Column {
@@ -110,7 +110,7 @@ MouseArea {
                 width: GlanceStyle.iconSize
                 height: GlanceStyle.iconSize
                 name: card.info.icon || ""
-                color: card.accentColor
+                color: GlanceStyle.iconColor(card.accentColor)
             }
 
             Label {
@@ -207,7 +207,7 @@ MouseArea {
                         width: GlanceStyle.iconSize
                         height: GlanceStyle.iconSize
                         name: modelData.icon || ""
-                        color: card.accentColor
+                        color: GlanceStyle.iconColor(card.accentColor)
                     }
 
                     Label {

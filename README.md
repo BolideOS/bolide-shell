@@ -58,8 +58,8 @@ a notch on the active one). Name-only cards (Calculator, any installed app)
 and two-line cards (Weather, Last Activity) use the same view.
 Long and scaled text wraps and the card grows; nothing is clipped.
 The card at the middle of the list is the selected one, as on Garmin: its
-left bar is wider and white over a tint of the card's accent colour, and the
-other cards keep a thinner bar in their accent colour. The first card is
+left bar is wider, in the same accent colour, over a tint of that colour, and
+the other cards keep a thinner bar. The first card is
 selected at the top of the list and the last one at the bottom. The text sits
 clear of the wider bar, so it does not move when the selection changes.
 

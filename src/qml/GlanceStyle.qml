@@ -65,12 +65,12 @@ QtObject {
 
     // ---- Left edge: accent bar + small icon ------------------------------
     // The bar of the card at the middle of the list is the selected one: it is
-    // wider and white, over a tint of the card's accent colour. Text starts
-    // after the wider bar so it does not move when the selection changes.
+    // wider, over a tint of the card's accent colour. Text starts after the
+    // wider bar so it does not move when the selection changes.
     readonly property real accentBarWidth: Dims.l(1.6)
     readonly property real accentBarWidthSelected: Dims.l(2.8)
     readonly property real accentBarGap: Dims.l(2.0)
-    readonly property real iconSize: Math.round(UiScale.textPx(Dims.l(4.6)))
+    readonly property real iconSize: Math.round(UiScale.textPx(Dims.l(6.0)))
     readonly property real iconMargin: Dims.l(1.5)
     // Space between the two parts of line 3 and between line-2 items.
     readonly property real itemSpacing: Dims.l(2.5)
@@ -197,10 +197,11 @@ QtObject {
     readonly property color notch: "#FFFFFF"
     readonly property color pressed: "#262626"
     readonly property color separator: "#2E2E2E"
-    // The selected card: its bar, and the opacity of its accent-colour tint
-    // (a background, so it may be translucent) at the bar's side.
-    readonly property color selectedBar: "#FFFFFF"
+    // The selected card: the opacity of its accent-colour tint (a background,
+    // so it may be translucent) at the bar's side.
     readonly property real selectedTintOpacity: 0.32
+    // The small icons are thin outlines, so they are lighter than the accent.
+    readonly property real iconLightness: 1.5
 
     // The scale palette.
     readonly property var palette: ({
@@ -266,6 +267,11 @@ QtObject {
         if (text.indexOf("stage:") === 0)
             return stageColors[text.substring(6)] || noData
         return palette[text] || accents[text] || noData
+    }
+
+    // The colour of a card's small icons: its accent, lighter.
+    function iconColor(accent) {
+        return Qt.lighter(accent, iconLightness)
     }
 
     // A translucent copy of an accent colour for the selected card's

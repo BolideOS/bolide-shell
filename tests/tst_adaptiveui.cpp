@@ -973,7 +973,7 @@ private slots:
     void settingsRootSurvivesDisplayOffWithoutFitnessPreload();
     void menuRowsGrowAndWrapAtExtraLarge();
     void glanceCardUsesReadableRolesAtStandardSize();
-    void selectedGlanceCardHasAFatWhiteBarAndKeepsItsText();
+    void selectedGlanceCardHasAFatBarAndKeepsItsText();
     void longGlanceCardGrowsAtExtraLarge();
     void detailPagerPagesByKeysAndShowsDots();
     void detailPagerBuildsOnlyTheShownPage();
@@ -1343,7 +1343,7 @@ void TestAdaptiveUi::glanceCardUsesReadableRolesAtStandardSize()
     QCOMPARE(segments.size(), 2);
 }
 
-void TestAdaptiveUi::selectedGlanceCardHasAFatWhiteBarAndKeepsItsText()
+void TestAdaptiveUi::selectedGlanceCardHasAFatBarAndKeepsItsText()
 {
     applyScale(QStringLiteral("standard"), QStringLiteral("standard"));
     const QScopedPointer<QQuickItem> card(createGlanceCard(
@@ -1370,7 +1370,7 @@ void TestAdaptiveUi::selectedGlanceCardHasAFatWhiteBarAndKeepsItsText()
 
     card->setProperty("selected", true);
     QVERIFY(bar->width() > restingWidth * 1.5);
-    QCOMPARE(bar->property("color").value<QColor>(), QColor("#FFFFFF"));
+    QCOMPARE(bar->property("color").value<QColor>(), accent);
     QVERIFY(tint->isVisible());
     // The text does not move, and still clears the bar.
     QCOMPARE(name->mapToItem(card.data(), QPointF()).x(), nameX);
