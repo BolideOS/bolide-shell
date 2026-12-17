@@ -278,6 +278,22 @@ ListView {
     property int currentPos: 0
     property bool pullingFromTop: false
 
+    // The card under a line across the middle of the viewport is the selected
+    // one. The line runs from the middle of the shortest card at the top of
+    // the list to the middle of the shortest card at the bottom, so every
+    // card, the first and the last too, is selected at some scroll position.
+    readonly property real selectionInset: GlanceStyle.cardMinHeight / 2
+    readonly property real scrollRange: Math.max(0, contentHeight - height)
+    readonly property real scrollProgress:
+        scrollRange > 0
+        ? Math.min(1, Math.max(0, (contentY - originY) / scrollRange))
+        : 0
+    readonly property int selectedIndex:
+        count > 0
+        ? indexAt(width / 2, contentY + selectionInset
+                             + scrollProgress * (height - 2 * selectionInset))
+        : -1
+
     function showPinnedGlances() {
         cancelFlick()
         contentY = originY
@@ -400,6 +416,9 @@ ListView {
                 })
                 item.glance = Qt.binding(function() {
                     return cardLoader.glanceModel
+                })
+                item.selected = Qt.binding(function() {
+                    return index === glanceList.selectedIndex
                 })
                 item.enabled = Qt.binding(function() {
                     return !glanceList.dragging

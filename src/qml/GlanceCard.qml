@@ -33,10 +33,12 @@ MouseArea {
     property var glance: null
     // Keeps the content clear of the round screen's corners.
     property real safeInset: 0
+    // The card at the middle of the list: a wider white bar over an accent tint.
+    property bool selected: false
 
     readonly property var info: glance || ({})
     readonly property real contentLeft:
-        safeInset + GlanceStyle.accentBarWidth + GlanceStyle.accentBarGap
+        safeInset + GlanceStyle.accentBarWidthSelected + GlanceStyle.accentBarGap
     readonly property real contentWidth:
         Math.max(0, width - contentLeft - safeInset)
     readonly property real preferredHeight:
@@ -59,13 +61,31 @@ MouseArea {
     }
 
     Rectangle {
+        objectName: "glanceCardTint"
+        anchors.fill: parent
+        visible: card.selected && !card.pressed
+        gradient: Gradient {
+            orientation: Gradient.Horizontal
+            GradientStop {
+                position: 0
+                color: GlanceStyle.selectedTint(card.accentColor, true)
+            }
+            GradientStop {
+                position: 1
+                color: GlanceStyle.selectedTint(card.accentColor, false)
+            }
+        }
+    }
+
+    Rectangle {
         objectName: "glanceCardAccent"
         x: card.safeInset
         y: GlanceStyle.cardPadding
-        width: GlanceStyle.accentBarWidth
+        width: card.selected ? GlanceStyle.accentBarWidthSelected
+                             : GlanceStyle.accentBarWidth
         height: Math.max(0, card.height - 2 * GlanceStyle.cardPadding)
         radius: width / 2
-        color: card.accentColor
+        color: card.selected ? GlanceStyle.selectedBar : card.accentColor
     }
 
     Column {

@@ -973,6 +973,7 @@ private slots:
     void settingsRootSurvivesDisplayOffWithoutFitnessPreload();
     void menuRowsGrowAndWrapAtExtraLarge();
     void glanceCardUsesReadableRolesAtStandardSize();
+    void selectedGlanceCardHasAFatWhiteBarAndKeepsItsText();
     void longGlanceCardGrowsAtExtraLarge();
     void detailPagerPagesByKeysAndShowsDots();
     void detailPagerBuildsOnlyTheShownPage();
@@ -1340,6 +1341,46 @@ void TestAdaptiveUi::glanceCardUsesReadableRolesAtStandardSize()
     QList<QQuickItem *> segments;
     collectNamedItems(bar, QStringLiteral("glanceBarSegment"), &segments);
     QCOMPARE(segments.size(), 2);
+}
+
+void TestAdaptiveUi::selectedGlanceCardHasAFatWhiteBarAndKeepsItsText()
+{
+    applyScale(QStringLiteral("standard"), QStringLiteral("standard"));
+    const QScopedPointer<QQuickItem> card(createGlanceCard(
+        sampleGlance(QStringLiteral("Readiness"),
+                     QStringLiteral("Ready to train"),
+                     QStringLiteral("82")),
+        320, 120));
+    QVERIFY(card);
+    auto *bar = card->findChild<QQuickItem *>(
+        QStringLiteral("glanceCardAccent"));
+    auto *tint = card->findChild<QQuickItem *>(
+        QStringLiteral("glanceCardTint"));
+    auto *name = card->findChild<QQuickItem *>(
+        QStringLiteral("glanceCardName"));
+    QVERIFY(bar && tint && name);
+
+    // A card that is not selected: a bar of the accent colour, no tint.
+    QVERIFY(!card->property("selected").toBool());
+    const qreal restingWidth = bar->width();
+    const QColor accent = bar->property("color").value<QColor>();
+    QVERIFY(restingWidth >= 5);
+    QVERIFY(!tint->isVisible());
+    const qreal nameX = name->mapToItem(card.data(), QPointF()).x();
+
+    card->setProperty("selected", true);
+    QVERIFY(bar->width() > restingWidth * 1.5);
+    QCOMPARE(bar->property("color").value<QColor>(), QColor("#FFFFFF"));
+    QVERIFY(tint->isVisible());
+    // The text does not move, and still clears the bar.
+    QCOMPARE(name->mapToItem(card.data(), QPointF()).x(), nameX);
+    QVERIFY(nameX > bar->x() + bar->width());
+    verifyCardContentInside(card.data());
+
+    card->setProperty("selected", false);
+    QCOMPARE(bar->width(), restingWidth);
+    QCOMPARE(bar->property("color").value<QColor>(), accent);
+    QVERIFY(!tint->isVisible());
 }
 
 void TestAdaptiveUi::longGlanceCardGrowsAtExtraLarge()
@@ -3889,6 +3930,30 @@ void TestAdaptiveUi::glanceListLoadsSourcesLazilyAndOpensTheEditor()
     QCOMPARE(glanceOf(visible.at(5)).value("id").toString(),
              QStringLiteral("edit"));
 
+    // The card at the middle of the list is the selected one: the first at
+    // the top of the list, the following ones while scrolling, the Edit row
+    // at the bottom.
+    const auto selectedOf = [](QQuickItem *loader) {
+        auto *card = loader->property("item").value<QObject *>();
+        return card && card->property("selected").toBool();
+    };
+    const auto selectedCards = [&]() {
+        QList<int> indexes;
+        const auto all = cards();
+        for (int i = 0; i < all.size(); ++i) {
+            if (selectedOf(all.at(i)))
+                indexes.append(i);
+        }
+        return indexes;
+    };
+    QTRY_COMPARE(selectedCards(), QList<int>{0});
+    glanceList->setProperty("contentY", visible.at(1)->y());
+    QTRY_COMPARE(selectedCards(), QList<int>{2});
+    glanceList->setProperty("contentY", glanceList->property("contentHeight")
+        .toReal() - glanceList->height());
+    QTRY_COMPARE(selectedCards(), QList<int>{5});
+    glanceList->setProperty("contentY", 0);
+    QTRY_COMPARE(selectedCards(), QList<int>{0});
     // A tap on the Edit row, and a long press on any card, open the menu.
     auto *edit = visible.at(5);
     glanceList->setProperty("contentY", glanceList->property("contentHeight")
