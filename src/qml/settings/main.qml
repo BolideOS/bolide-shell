@@ -166,6 +166,7 @@ Application {
     Component { id: languageLayer; LanguagePage {} }
     Component { id: bluetoothLayer; BluetoothPage {} }
     Component { id: wifiLayer; WiFiPage {} }
+    Component { id: syncScheduleLayer; SyncSchedulePage {} }
     Component { id: displayLayer; DisplayPage {} }
     Component { id: soundLayer; SoundPage {} }
     Component { id: nightstandLayer; NightstandPage {} }
@@ -408,6 +409,7 @@ Application {
             "language": languageLayer,
             "bluetooth": bluetoothLayer,
             "wifi": wifiLayer,
+            "syncschedule": syncScheduleLayer,
             "display": displayLayer,
             "sound": soundLayer,
             "nightstand": nightstandLayer,
@@ -595,6 +597,8 @@ Application {
                 }
                 //% "Bluetooth"
                 menuModel.append({title: qsTr("Bluetooth"), iconName: "ios-bluetooth-outline", pageKey: "bluetooth"})
+                //% "Scheduled sync"
+                menuModel.append({title: qsTr("Scheduled sync"), iconName: "ios-sync", pageKey: "syncschedule"})
                 //% "USB"
                 menuModel.append({title: qsTr("USB"), iconName: "ios-usb", pageKey: "usb"})
                 //% "Power"
