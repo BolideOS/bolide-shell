@@ -92,7 +92,13 @@ Item {
                      && Desktop.desktop.watchfaceChooserActive)
         z: 5
         anchors.fill: parent
-        acceptsDown: true
+        // A window that disables the system gestures (the ringing alarm) is
+        // modal: swiping it away would close it without a snooze or dismiss
+        // answer and the alarm would keep ringing.
+        acceptsDown: settingsPanel.active
+                     || (Desktop.desktop
+                         && Desktop.desktop.watchfaceChooserActive)
+                     || (comp && !comp.topmostWindowRequestsGesturesDisabled)
         acceptsRight: settingsPanel.active
                       || (Desktop.desktop
                           && Desktop.desktop.watchfaceChooserActive)

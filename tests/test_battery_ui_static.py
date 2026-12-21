@@ -1248,6 +1248,18 @@ class BatteryUiStaticTests(unittest.TestCase):
         self.assertIn("settingsPanel.suspend()", compositor)
         self.assertIn("settingsLoader.item.backToMainMenu()", panel)
 
+    def test_gesture_disabling_window_cannot_be_swiped_closed(self):
+        compositor = self.read(QML / "compositor.qml")
+        area = compositor.split("id: gestureArea", 1)[1].split(
+            "property real swipeThreshold", 1
+        )[0]
+        for edge in ("acceptsDown", "acceptsRight"):
+            body = area.split(edge + ":", 1)[1]
+            body = re.split(r"\n\s+\w+:", body, maxsplit=1)[0]
+            self.assertIn(
+                "!comp.topmostWindowRequestsGesturesDisabled", body, edge
+            )
+
     def test_ambient_refresh_does_not_latch_display_on(self):
         compositor = self.read(QML / "compositor.qml")
         about = compositor.split("onDisplayAboutToBeOn: {", 1)[1].split(
