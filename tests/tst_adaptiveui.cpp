@@ -1027,6 +1027,8 @@ private slots:
     void strideBackgroundCanShowTheWatchWallpaper();
     void bundledStrideBackgroundsCanBeSelected_data();
     void bundledStrideBackgroundsCanBeSelected();
+    void lowPowerFaceReadsOnlyTodaysStepsWhileAwake();
+    void lowPowerFaceShowsHeartRateAndDimsWhenStale();
     void minuteWatchfacesLoad_data();
     void minuteWatchfacesLoad();
     void actualGlanceSwipeReturnsToWatchFaceFromBeginning_data();
@@ -5371,6 +5373,136 @@ void TestAdaptiveUi::bundledStrideBackgroundsCanBeSelected()
     QTRY_VERIFY(!face->findChild<QQuickItem *>(QStringLiteral("strideBackgroundImage")));
 }
 
+void TestAdaptiveUi::lowPowerFaceReadsOnlyTodaysStepsWhileAwake()
+{
+    MockWallClock clock;
+    clock.setTime(QDateTime(QDate(2026, 12, 9), QTime(10, 8)));
+    clock.setEnabled(false);
+    QQmlContext context(m_engine->rootContext());
+    context.setContextProperty(QStringLiteral("wallClock"), &clock);
+    context.setContextProperty(QStringLiteral("watchfacePreview"), false);
+    context.setContextProperty(QStringLiteral("watchfaceVisible"), true);
+    context.setContextProperty(QStringLiteral("displayAmbient"), false);
+    QQmlComponent component(m_engine, QUrl::fromLocalFile(
+        QStringLiteral(LOWPOWER_WATCHFACE_QML)));
+    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+    const std::unique_ptr<QQuickItem> face(
+        qobject_cast<QQuickItem *>(component.create(&context)));
+    QVERIFY2(face, qPrintable(component.errorString()));
+    face->setSize(QSizeF(320, 360));
+    auto *health = face->findChild<MockDBusInterface *>(
+        QStringLiteral("lowPowerHealth"));
+    QVERIFY(health);
+    QCOMPARE(health->service(), QStringLiteral("org.bolideos.powerd"));
+    QVERIFY(!health->signalsEnabled());
+    QVERIFY(health->methods().isEmpty());
+    QCOMPARE(face->property("todaySteps").toDouble(), -1.0);
+
+    auto summary = [](const QString &day, const QJsonValue &total) {
+        return QString::fromUtf8(QJsonDocument(QJsonObject{
+            {"version", 1}, {"available", true}, {"day", day},
+            {"steps", QJsonObject{{"available", true}, {"total", total}}}
+        }).toJson(QJsonDocument::Compact));
+    };
+    const QString valid = summary(QStringLiteral("2026-12-09"), 3457);
+    clock.setEnabled(true);
+    QCOMPARE(health->methods(), QStringList{QStringLiteral("GetHealthSummary")});
+    health->replyHealth(valid);
+    QCOMPARE(face->property("todaySteps").toDouble(), 3457.0);
+    QVERIFY(face->property("healthFault").toString().isEmpty());
+
+    // A reachable store with no step rows today is a real 0, not an error.
+    const QString noStepRows = QStringLiteral(
+        "{\"version\":1,\"available\":false,\"day\":\"2026-12-09\","
+        "\"steps\":{\"available\":false,\"total\":0,"
+        "\"sample_count\":0,\"latest_ts_ms\":0}}");
+    clock.setTime(clock.time().addSecs(60));
+    health->replyHealth(noStepRows);
+    QCOMPARE(face->property("todaySteps").toDouble(), 0.0);
+    QVERIFY(face->property("healthFault").toString().isEmpty());
+
+    const QString invalidDay = summary(QStringLiteral("2026-12-08"), 7000);
+    clock.setTime(clock.time().addSecs(60));
+    health->replyHealth(invalidDay);
+    QCOMPARE(face->property("todaySteps").toDouble(), -1.0);
+    QVERIFY(!face->property("healthFault").toString().isEmpty());
+
+    // No new health request while ambient or hidden; last cached value stays.
+    clock.setTime(clock.time().addSecs(60));
+    health->replyHealth(summary(QStringLiteral("2026-12-09"), 5000));
+    QCOMPARE(face->property("todaySteps").toDouble(), 5000.0);
+    context.setContextProperty(QStringLiteral("displayAmbient"), true);
+    const int ambientCalls = health->methods().size();
+    clock.setTime(clock.time().addSecs(60));
+    QCOMPARE(health->methods().size(), ambientCalls);
+    QCOMPARE(face->property("todaySteps").toDouble(), 5000.0);
+
+    context.setContextProperty(QStringLiteral("displayAmbient"), false);
+    context.setContextProperty(QStringLiteral("watchfaceVisible"), false);
+    const int hiddenCalls = health->methods().size();
+    clock.setTime(clock.time().addSecs(60));
+    QCOMPARE(health->methods().size(), hiddenCalls);
+}
+
+void TestAdaptiveUi::lowPowerFaceShowsHeartRateAndDimsWhenStale()
+{
+    MockWallClock clock;
+    clock.setTime(QDateTime(QDate(2026, 12, 9), QTime(10, 8)));
+    QQmlContext context(m_engine->rootContext());
+    context.setContextProperty(QStringLiteral("wallClock"), &clock);
+    context.setContextProperty(QStringLiteral("watchfacePreview"), false);
+    context.setContextProperty(QStringLiteral("watchfaceVisible"), true);
+    context.setContextProperty(QStringLiteral("displayAmbient"), false);
+    context.setContextProperty(QStringLiteral("powerdDisplay"),
+                               QVariantMap{{"batteryKnown", true}, {"batteryLevel", 86},
+                                           {"chargingVisualActive", false}});
+    QQmlComponent component(m_engine, QUrl::fromLocalFile(
+        QStringLiteral(LOWPOWER_WATCHFACE_QML)));
+    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+    const std::unique_ptr<QQuickItem> face(
+        qobject_cast<QQuickItem *>(component.create(&context)));
+    QVERIFY2(face, qPrintable(component.errorString()));
+    face->setSize(QSizeF(320, 360));
+    auto *health = face->findChild<MockDBusInterface *>(
+        QStringLiteral("lowPowerHealth"));
+    QVERIFY(health);
+
+    const qint64 nowMs = clock.time().toMSecsSinceEpoch();
+    auto summaryWithHr = [&](qint64 tsMs) {
+        return QString::fromUtf8(QJsonDocument(QJsonObject{
+            {"version", 1}, {"available", true},
+            {"day", QStringLiteral("2026-12-09")},
+            {"steps", QJsonObject{{"available", true}, {"total", 3457}}},
+            {"heart_rate", QJsonObject{
+                 {"available", true}, {"bpm", 89}, {"ts_ms", double(tsMs)}}}
+        }).toJson(QJsonDocument::Compact));
+    };
+    QVERIFY(QMetaObject::invokeMethod(face.get(), "refreshSummary"));
+    health->replyHealth(summaryWithHr(nowMs));
+    QCOMPARE(face->property("hrBpm").toInt(), 89);
+    QVERIFY(!face->property("hrStale").toBool());
+    QCOMPARE(face->findChild<QQuickItem *>(QStringLiteral("lowPowerBattery"))
+                 ->property("text").toString(), QStringLiteral("86%"));
+
+    // Stale beyond the 10-minute threshold: value stays, but is dimmed.
+    clock.setTime(clock.time().addSecs(11 * 60));
+    health->replyHealth(summaryWithHr(nowMs));
+    QCOMPARE(face->property("hrBpm").toInt(), 89);
+    QVERIFY(face->property("hrStale").toBool());
+
+    // No heart rate available at all: shown as "--".
+    const QString noHr = QString::fromUtf8(QJsonDocument(QJsonObject{
+        {"version", 1}, {"available", true},
+        {"day", QStringLiteral("2026-12-09")},
+        {"steps", QJsonObject{{"available", true}, {"total", 3457}}}
+    }).toJson(QJsonDocument::Compact));
+    clock.setTime(clock.time().addSecs(60));
+    health->replyHealth(noHr);
+    QCOMPARE(face->property("hrBpm").toInt(), -1);
+    QCOMPARE(face->findChild<QQuickItem *>(QStringLiteral("lowPowerHr"))
+                 ->property("text").toString(), QStringLiteral("--"));
+}
+
 void TestAdaptiveUi::minuteWatchfacesLoad_data()
 {
     QTest::addColumn<QString>("filename");
@@ -5382,7 +5514,7 @@ void TestAdaptiveUi::minuteWatchfacesLoad_data()
               QStringLiteral("013-*.qml"), QStringLiteral("014-*.qml"),
               QStringLiteral("016-*.qml"), QStringLiteral("017-*.qml"),
               QStringLiteral("019-*.qml"), QStringLiteral("021-*.qml"),
-              QStringLiteral("022-*.qml")}, QDir::Files))
+              QStringLiteral("022-*.qml"), QStringLiteral("023-*.qml")}, QDir::Files))
         QTest::newRow(qPrintable(filename)) << faces.filePath(filename);
 }
 

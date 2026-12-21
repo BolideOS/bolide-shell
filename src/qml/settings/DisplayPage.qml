@@ -39,6 +39,14 @@ Item {
         defaultValue: DeviceSpecs.needsBurnInProtection ? 1.0 : 0.0
     }
 
+    // Default unchanged: off keeps showing the regular active watchface in
+    // ambient mode, as today.
+    ConfigurationValue {
+        id: ambientUseCustomWatchface
+        key: "/desktop/bolide/watchface/ambient-use-custom"
+        defaultValue: false
+    }
+
     property var bipLabels: [
         //% "Off"
         qsTr("Off"),
@@ -253,13 +261,20 @@ Item {
             RowSeparator {}
 
             AdaptiveLabeledSwitch {
+                objectName: "alwaysOnDisplaySwitch"
                 height: rowHeight
                 width: parent.width
-                enabled: false
-                opacity: 0.65
+                enabled: powerdDisplay.serviceAvailable
+                    && powerdDisplay.stateKnown
                 //% "Always on Display"
-                text: qsTr("Always-on display (profile managed)")
-                checked: booleanPolicyState("always_on_display") === 1
+                text: qsTr("Always-on display")
+                checked: powerdDisplay.stateKnown
+                    && powerdDisplay.aodEnabled
+                onToggled: {
+                    if (enabled
+                            && nextChecked !== powerdDisplay.aodEnabled)
+                        powerdDisplay.setAodEnabled(nextChecked)
+                }
             }
 
             AdaptiveLabel {
@@ -267,10 +282,42 @@ Item {
                 anchors.horizontalCenter: parent.horizontalCenter
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap
-                text: profileState(booleanPolicyState("always_on_display"))
+                text: powerdDisplay.stateKnown
+                    ? qsTr("Applied by bolide-powerd")
+                    : qsTr("Always-on policy unavailable: %1").arg(
+                        powerdDisplay.fault || powerdDisplay.stateStatus)
+                color: powerdDisplay.stateKnown
+                    ? Theme.textSecondary : Theme.healthBad
                 font.pixelSize: UiScale.textPx(Dims.l(4))
                 font.family: Theme.fontFamily
-                opacity: 0.65
+                opacity: 0.7
+            }
+
+            RowSeparator {}
+
+            AdaptiveLabeledSwitch {
+                objectName: "ambientUseCustomWatchfaceSwitch"
+                height: rowHeight
+                width: parent.width
+                //% "Custom ambient watchface"
+                text: qsTr("Custom Ambient Watchface")
+                checked: ambientUseCustomWatchface.value
+                onToggled: {
+                    if (ambientUseCustomWatchface.value !== nextChecked)
+                        ambientUseCustomWatchface.value = nextChecked
+                }
+            }
+
+            AdaptiveActionButton {
+                objectName: "ambientWatchfaceButton"
+                width: parent.width
+                height: Math.max(rowHeight, implicitHeight)
+                //% "Select ambient watchface"
+                text: qsTr("Ambient Watchface")
+                icon: "ios-arrow-dropright"
+                opacity: ambientUseCustomWatchface.value ? 1.0 : 0.4
+                enabled: ambientUseCustomWatchface.value
+                onClicked: app.openPage("ambientwatchface")
             }
 
             RowSeparator {}
@@ -289,13 +336,20 @@ Item {
             RowSeparator {}
 
             AdaptiveLabeledSwitch {
+                objectName: "tiltToWakeSwitch"
                 height: rowHeight
                 width: parent.width
-                opacity: 0.65
-                enabled: false
+                enabled: powerdDisplay.serviceAvailable
+                    && powerdDisplay.stateKnown
                 //% "Tilt-to-wake"
-                text: qsTr("Tilt-to-wake (profile managed)")
-                checked: booleanPolicyState("tilt_to_wake") === 1
+                text: qsTr("Wake on tilt")
+                checked: powerdDisplay.stateKnown
+                    && powerdDisplay.tiltEnabled
+                onToggled: {
+                    if (enabled
+                            && nextChecked !== powerdDisplay.tiltEnabled)
+                        powerdDisplay.setTiltEnabled(nextChecked)
+                }
             }
 
             AdaptiveLabel {
@@ -303,10 +357,15 @@ Item {
                 anchors.horizontalCenter: parent.horizontalCenter
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap
-                text: profileState(booleanPolicyState("tilt_to_wake"))
+                text: powerdDisplay.stateKnown
+                    ? qsTr("Turn off to wake only by pressing the button. Applied by bolide-powerd.")
+                    : qsTr("Tilt policy unavailable: %1").arg(
+                        powerdDisplay.fault || powerdDisplay.stateStatus)
+                color: powerdDisplay.stateKnown
+                    ? Theme.textSecondary : Theme.healthBad
                 font.pixelSize: UiScale.textPx(Dims.l(4))
                 font.family: Theme.fontFamily
-                opacity: 0.65
+                opacity: 0.7
             }
 
             RowSeparator {}
@@ -341,6 +400,17 @@ Item {
                 font.pixelSize: UiScale.textPx(Dims.l(4))
                 font.family: Theme.fontFamily
                 opacity: 0.7
+            }
+
+            RowSeparator {}
+
+            PowerManagementLinkRow {
+                width: parent.width
+                section: "screen"
+                //% "Screen timeout & wake settings"
+                title: qsTr("Screen timeout & wake settings")
+                //% "Power management"
+                subtitle: qsTr("Power management")
             }
         }
     }

@@ -881,6 +881,17 @@ Item {
                 icon: "ios-refresh"
                 onClicked: powerd.refresh()
             }
+
+            RowSeparator {}
+
+            PowerManagementLinkRow {
+                width: parent.width
+                section: "sleep"
+                //% "Scheduled power saving"
+                title: qsTr("Scheduled power saving")
+                //% "Power management"
+                subtitle: qsTr("Power management")
+            }
         }
     }
 

@@ -353,6 +353,20 @@ Item {
         defaultValue: false
     }
 
+    // Ambient/AOD custom watchface (distinct from the docked Nightstand one
+    // above). Default unchanged: off keeps the regular active watchface.
+    ConfigurationValue {
+        id: ambientUseCustomWatchface
+        key: "/desktop/bolide/watchface/ambient-use-custom"
+        defaultValue: false
+    }
+
+    ConfigurationValue {
+        id: watchfaceAmbientSource
+        key: "/desktop/bolide/watchface/ambient"
+        defaultValue: "file:///usr/share/bolide-launcher/watchfaces/023-lowpower.qml"
+    }
+
     ConfigurationValue {
         id: nightstandAlwaysOnDisplay
         key: "/desktop/bolide/nightstand/always-on-display"
@@ -959,18 +973,26 @@ Item {
                 && grid.currentHorizontalPos === 0
                 && grid.currentVerticalPos === 0
             property bool nightstandWatchfaceActive: nightstandMode.active && nightstandUseCustomWatchface.value && watchfaceNightstandSource.value != watchFaceSource.value
+            property bool ambientWatchfaceActive: displayAmbient && !nightstandWatchfaceActive && ambientUseCustomWatchface.value && watchfaceAmbientSource.value != watchFaceSource.value
             readonly property bool watchfaceLoadError:
                 nightstandWatchfaceActive
                 ? nightstandWatchfaceLoader.status === Loader.Error
-                : watchfaceLoader.status === Loader.Error
+                : (ambientWatchfaceActive
+                   ? ambientWatchfaceLoader.status === Loader.Error
+                   : watchfaceLoader.status === Loader.Error)
 
             function retryWatchface() {
                 var loader = nightstandWatchfaceActive
-                    ? nightstandWatchfaceLoader : watchfaceLoader
+                    ? nightstandWatchfaceLoader
+                    : (ambientWatchfaceActive ? ambientWatchfaceLoader : watchfaceLoader)
                 loader.source = ""
                 if (nightstandWatchfaceActive)
                     loader.source = Qt.binding(function() {
                         return watchfaceNightstandSource.value
+                    })
+                else if (ambientWatchfaceActive)
+                    loader.source = Qt.binding(function() {
+                        return watchfaceAmbientSource.value
                     })
                 else
                     loader.source = Qt.binding(function() {
@@ -982,6 +1004,9 @@ Item {
                 if (nightstandWatchfaceActive)
                     watchfaceNightstandSource.value =
                         watchfaceNightstandSource.defaultValue
+                else if (ambientWatchfaceActive)
+                    watchfaceAmbientSource.value =
+                        watchfaceAmbientSource.defaultValue
                 else
                     watchFaceSource.value = watchFaceSource.defaultValue
             }
@@ -996,8 +1021,24 @@ Item {
                 Behavior on opacity { NumberAnimation { duration: 200; easing.type: Easing.InCirc } }
             }
             Loader {
+                id: ambientWatchfaceLoader
+                // Stay resident and visible (even at opacity 0) whenever the
+                // feature is configured, not just while displayAmbient is
+                // true: the face must be able to refresh its cached steps
+                // and heart-rate like any other face while fully awake, so
+                // it has fresh-ish data the instant ambient kicks in (it
+                // must not perform new health D-Bus calls while ambient).
+                active: ambientUseCustomWatchface.value
+                    && watchfaceAmbientSource.value != watchFaceSource.value
+                visible: active
+                opacity: ambientWatchfaceActive ? 1.0 : 0.0
+                anchors.fill: parent
+                source: active ? watchfaceAmbientSource.value : ""
+                Behavior on opacity { NumberAnimation { duration: 200; easing.type: Easing.InCirc } }
+            }
+            Loader {
                 id: watchfaceLoader
-                opacity: !nightstandWatchfaceActive ? 1.0 : 0.0
+                opacity: (!nightstandWatchfaceActive && !ambientWatchfaceActive) ? 1.0 : 0.0
                 visible: opacity
                 Behavior on opacity { NumberAnimation { duration: 200; easing.type: Easing.InCirc} }
                 anchors.fill: parent

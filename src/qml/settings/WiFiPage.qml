@@ -261,6 +261,17 @@ Item {
                 }
             }
 
+            RowSeparator {}
+
+            PowerManagementLinkRow {
+                width: parent.width
+                section: "wifi"
+                //% "Schedule Wi-Fi off"
+                title: qsTr("Schedule Wi-Fi off")
+                //% "Power management"
+                subtitle: qsTr("Power management")
+            }
+
             Item { width: 1; height: Dims.h(14) }
         }
     }

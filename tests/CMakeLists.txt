@@ -206,6 +206,7 @@ target_link_libraries(tst_adaptiveui PRIVATE
 target_compile_definitions(tst_adaptiveui PRIVATE
     ADAPTIVE_QML_TEST="${CMAKE_CURRENT_SOURCE_DIR}/tst_adaptive_ui.qml"
     STRIDE_WATCHFACE_QML="${CMAKE_CURRENT_SOURCE_DIR}/../src/watchfaces/020-stride.qml"
+    LOWPOWER_WATCHFACE_QML="${CMAKE_CURRENT_SOURCE_DIR}/../src/watchfaces/023-lowpower.qml"
     SHELL_WALLPAPERS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../wallpapers"
     MOCK_FITNESS_VIEW="${CMAKE_CURRENT_SOURCE_DIR}/mock_fitness_view.qml"
     SETTINGS_MAIN_QML="${CMAKE_CURRENT_SOURCE_DIR}/../src/qml/settings/main.qml"

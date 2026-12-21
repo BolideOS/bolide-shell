@@ -224,6 +224,17 @@ Item {
                 onClicked: bt.rescan()
             }
 
+            RowSeparator {}
+
+            PowerManagementLinkRow {
+                width: parent.width
+                section: "bluetooth"
+                //% "Schedule Bluetooth off"
+                title: qsTr("Schedule Bluetooth off")
+                //% "Power management"
+                subtitle: qsTr("Power management")
+            }
+
             Item { width: 1; height: Dims.h(14) }
         }
     }

@@ -174,6 +174,10 @@ Application {
         id: nightstandWatchfaceLayer
         NightstandWatchfacePage {}
     }
+    Component {
+        id: ambientWatchfaceLayer
+        AmbientWatchfacePage {}
+    }
     Component { id: unitsLayer; UnitsPage {} }
     Component { id: calendarLayer; CalendarPage {} }
     Component { id: wallpaperLayer; WallpaperPage {} }
@@ -205,6 +209,7 @@ Application {
     Component { id: usbLayer; USBPage {} }
     Component { id: powerLayer; PowerPage {} }
     Component { id: powerManagerLayer; PowerManagerPage {} }
+    Component { id: powerManagementLayer; PowerManagementPage {} }
     Component { id: healthLayer; HealthPage {} }
     Component { id: weatherDetailLayer; GlanceDetailPage { detailKey: "weather" } }
     Component { id: sunDetailLayer; GlanceDetailPage { detailKey: "sun" } }
@@ -395,7 +400,17 @@ Application {
         onFirstPageChanged: createFirstPage()
     }
 
+    // openPage(key) keeps its original single-argument signature so existing
+    // QMetaObject::invokeMethod callers (C++ tests, the D-Bus deep-link path)
+    // keep matching it by arity. openPageWithProperties(key, properties)
+    // carries the new optional "properties" payload, forwarded to
+    // layerStack.push() as initial property values, e.g.
+    // {"highlightSection": "wifi"} for the Power management deep links below.
     function openPage(key) {
+        return openPageWithProperties(key, undefined)
+    }
+
+    function openPageWithProperties(key, properties) {
         if (key === "workouts") {
             fitnessHost.requestWorkoutsPage()
             return true
@@ -409,11 +424,15 @@ Application {
             "language": languageLayer,
             "bluetooth": bluetoothLayer,
             "wifi": wifiLayer,
-            "syncschedule": syncScheduleLayer,
+            // Scheduled sync now lives inside Power management; this key is
+            // kept so existing callers (and muscle memory) still land
+            // somewhere useful, scrolled straight to that section.
+            "syncschedule": powerManagementLayer,
             "display": displayLayer,
             "sound": soundLayer,
             "nightstand": nightstandLayer,
             "nightstandwatchface": nightstandWatchfaceLayer,
+            "ambientwatchface": ambientWatchfaceLayer,
             "units": unitsLayer,
             "calendar": calendarLayer,
             "wallpaper": wallpaperLayer,
@@ -422,6 +441,7 @@ Application {
             "usb": usbLayer,
             "power": powerLayer,
             "powermanager": powerManagerLayer,
+            "powermanagement": powerManagementLayer,
             "health": healthLayer,
             "weather-detail": weatherDetailLayer,
             "sun-detail": sunDetailLayer,
@@ -443,10 +463,12 @@ Application {
             console.warn("[SHELL] Unknown settings page: " + key)
             return false
         }
+        if (key === "syncschedule" && !properties)
+            properties = {"highlightSection": "sync"}
         console.warn("[SHELL] Opening settings page " + key)
         layerStack.pendingPageKey = key
         layerStack.pageRequestedAtMs = Date.now()
-        var incubator = layerStack.push(page)
+        var incubator = layerStack.push(page, properties)
         if (!incubator) {
             layerStack.pendingPageKey = ""
             layerStack.pageRequestedAtMs = 0
@@ -597,14 +619,17 @@ Application {
                 }
                 //% "Bluetooth"
                 menuModel.append({title: qsTr("Bluetooth"), iconName: "ios-bluetooth-outline", pageKey: "bluetooth"})
-                //% "Scheduled sync"
-                menuModel.append({title: qsTr("Scheduled sync"), iconName: "ios-sync", pageKey: "syncschedule"})
                 //% "USB"
                 menuModel.append({title: qsTr("USB"), iconName: "ios-usb", pageKey: "usb"})
                 //% "Power"
                 menuModel.append({title: qsTr("Power"), iconName: "ios-power-outline", pageKey: "power"})
                 //% "Battery Profile Manager"
                 menuModel.append({title: qsTr("Battery"), iconName: "ios-battery-full", pageKey: "powermanager"})
+                // Every scheduled/power-saving rule (screen, radio
+                // schedules, sync, sleep) lives in one place so the user
+                // isn't hunting across separate pages for it.
+                //% "Power management"
+                menuModel.append({title: qsTr("Power management"), iconName: "ios-timer-outline", pageKey: "powermanagement"})
                 //% "Health"
                 menuModel.append({title: qsTr("Health"), iconName: "ios-heart-outline", pageKey: "health"})
                 //% "About"
