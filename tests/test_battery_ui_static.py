@@ -1680,6 +1680,10 @@ class BatteryUiStaticTests(unittest.TestCase):
         today = self.read(QML / "today" / "Today.qml")
         for forbidden in ("Timer", "running:", "opacity:"):
             self.assertNotIn(forbidden, today)
+        # Temperatures are whole degrees and unsynced weather is not drawn.
+        self.assertIn("GlanceData.degrees(", today)
+        self.assertNotIn("val-273", today)
+        self.assertIn("validKelvin(minTemp.value)", today)
         self.assertIn('"/org/bolideos/calendar/open-request"', today)
         self.assertIn("launcherItem(launcher, GlanceCatalog.calendarAppId)", today)
 

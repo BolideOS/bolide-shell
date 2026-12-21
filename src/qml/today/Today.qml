@@ -37,6 +37,7 @@ import Nemo.Time 1.0
 import 'weathericons.js' as IconTools
 // Today.qml is flattened to qrc:/qml/ in resources.qrc, so these are absolute.
 import "qrc:/qml/GlanceCatalog.js" as GlanceCatalog
+import "qrc:/qml/GlanceData.js" as GlanceData
 import "qrc:/qml/desktop.js" as Desktop
 
 ListView {
@@ -107,10 +108,21 @@ ListView {
         defaultValue: false
     }
 
+    // A plausible air temperature in Kelvin; the keys' defaults and any
+    // unsynced or malformed value fall outside it or are not numbers.
+    function validKelvin(val) {
+        var kelvin = Number(val)
+        return isFinite(kelvin) && kelvin > 150 && kelvin < 350
+    }
+
+    // The forecast is shown only when today is one of the five synced days
+    // and that day has a weather code and both temperatures.
     property bool weatherAvailable: {
         var day0Date = new Date(timestampDay0.value*1000);
         var daysDiff = Math.round((todayClock.time-day0Date)/(1000*60*60*24));
         return daysDiff < 5 && daysDiff >= 0
+            && owmId.value !== "" && isFinite(Number(owmId.value))
+            && validKelvin(minTemp.value) && validKelvin(maxTemp.value)
     }
 
     property int dayNb: {
@@ -120,12 +132,11 @@ ListView {
         return daysDiff;
     }
 
+    // Whole degrees, as the weather glance shows them; the phone sends
+    // fractional Kelvin such as 290.15.
     function convertTemp(val) {
-        var celsius = (val-273);
-        if(!useFahrenheit.value)
-            return celsius + "°C";
-        else
-            return Math.round(((celsius)*9/5) + 32) + "°F";
+        return GlanceData.degrees(Number(val), useFahrenheit.value)
+            + (useFahrenheit.value ? "°F" : "°C")
     }
 
     ConfigurationValue {
@@ -155,6 +166,7 @@ ListView {
         onClicked: todayView.openCalendar("")
 
         Icon {
+            objectName: "todayWeatherIcon"
             name: IconTools.getIconName(owmId.value)
             height: Dims.h(15)
             width: height
@@ -164,6 +176,7 @@ ListView {
         }
 
         Label {
+            objectName: "todayWeatherTemps"
             height: parent.height
             width:
                 parent.width / 2
