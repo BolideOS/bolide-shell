@@ -1009,6 +1009,7 @@ private slots:
     void glanceListLoadsSourcesLazilyAndOpensTheEditor();
     void calendarGlanceTapLaunchesTheShippedCalendar();
     void todayTapsOpenTheCalendar();
+    void todayWeatherShowsWholeDegreesOnlyWhenSynced();
     void calendarPageEditsTheAppKeys();
     void settingsMenuOpensByPointer_data();
     void settingsMenuOpensByPointer();
@@ -4315,6 +4316,99 @@ void TestAdaptiveUi::todayTapsOpenTheCalendar()
     QCOMPARE(s_launchedApps.last(), calendarFile);
 }
 
+void TestAdaptiveUi::todayWeatherShowsWholeDegreesOnlyWhenSynced()
+{
+    applyScale(QStringLiteral("standard"), QStringLiteral("standard"));
+    s_launcherRecords.clear();
+    s_agendaRecords.clear();
+
+    QQmlComponent locale(m_engine);
+    locale.setData(
+        "import QtQuick 2.9\nQtObject { property int changesObserver: 0 }",
+        QUrl());
+    const std::unique_ptr<QObject> localeManager(locale.create());
+    QVERIFY(localeManager);
+    m_engine->rootContext()->setContextProperty(
+        QStringLiteral("localeManager"), localeManager.get());
+
+    const auto key = [](const char *name) {
+        return QStringLiteral("/org/asteroidos/weather/") + name;
+    };
+    MockConfigurationValue day0;
+    day0.setKey(key("timestamp-day0"));
+    MockConfigurationValue id;
+    id.setKey(key("day2/id"));
+    MockConfigurationValue low;
+    low.setKey(key("day2/min-temp"));
+    MockConfigurationValue high;
+    high.setKey(key("day2/max-temp"));
+    MockConfigurationValue fahrenheit;
+    fahrenheit.setKey(QStringLiteral("/org/bolideos/settings/use-fahrenheit"));
+    const auto restore = qScopeGuard([&] {
+        m_engine->rootContext()->setContextProperty(
+            QStringLiteral("localeManager"), static_cast<QObject *>(nullptr));
+        day0.setValue(0);
+        id.setValue(QString());
+        low.setValue(273);
+        high.setValue(273);
+        fahrenheit.setValue(false);
+    });
+
+    // Never synced: no timestamp, so the header draws no icon or numbers.
+    QQuickWindow window;
+    window.resize(320, 360);
+    QQmlComponent component(
+        m_engine, QUrl(QStringLiteral("qrc:/qml/Today.qml")));
+    std::unique_ptr<QQuickItem> today(
+        qobject_cast<QQuickItem *>(component.create()));
+    QVERIFY2(today, qPrintable(component.errorString()));
+    today->setParentItem(window.contentItem());
+    today->setWidth(320);
+    today->setHeight(360);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    const auto find = [&](const char *name) -> QQuickItem * {
+        QList<QQuickItem *> found;
+        collectNamedItems(today.get(), QString::fromLatin1(name), &found);
+        return found.value(0);
+    };
+    QTRY_VERIFY(find("todayHeader"));
+    QTRY_VERIFY(find("todayWeatherTemps"));
+    QVERIFY(!find("todayWeatherTemps")->isVisible());
+    QVERIFY(!find("todayWeatherIcon")->isVisible());
+
+    // Day 2 of a forecast synced two days ago: fractional Kelvin becomes
+    // whole degrees, not 8.149999999999977.
+    day0.setValue(QDateTime::currentSecsSinceEpoch() - 2 * 86400);
+    id.setValue(600);
+    low.setValue(281.15);
+    high.setValue(290.15);
+    QTRY_VERIFY(find("todayWeatherTemps")->isVisible());
+    QCOMPARE(find("todayWeatherTemps")->property("text").toString(),
+             QStringLiteral("8\u00B0C\n17\u00B0C"));
+    QVERIFY(find("todayWeatherIcon")->isVisible());
+    QCOMPARE(find("todayWeatherIcon")->property("name").toString(),
+             QStringLiteral("ios-snow-outline"));
+
+    fahrenheit.setValue(true);
+    QTRY_COMPARE(find("todayWeatherTemps")->property("text").toString(),
+                 QStringLiteral("47\u00B0F\n63\u00B0F"));
+
+    // A day with no weather code or an unusable temperature is not drawn.
+    id.setValue(QString());
+    QTRY_VERIFY(!find("todayWeatherTemps")->isVisible());
+    QVERIFY(!find("todayWeatherIcon")->isVisible());
+    id.setValue(600);
+    QTRY_VERIFY(find("todayWeatherTemps")->isVisible());
+    low.setValue(QStringLiteral("n/a"));
+    QTRY_VERIFY(!find("todayWeatherTemps")->isVisible());
+    low.setValue(0);
+    QTRY_VERIFY(!find("todayWeatherTemps")->isVisible());
+    low.setValue(281.15);
+    day0.setValue(QDateTime::currentSecsSinceEpoch() - 9 * 86400);
+    QTRY_VERIFY(!find("todayWeatherTemps")->isVisible());
+}
+
 void TestAdaptiveUi::calendarPageEditsTheAppKeys()
 {
     applyScale(QStringLiteral("standard"), QStringLiteral("standard"));
@@ -4815,6 +4909,19 @@ void TestAdaptiveUi::strideFaceReadsOnlyTodaysStepsWhileAwake()
         QCOMPARE(face->property("todaySteps").toDouble(), -1.0);
         QVERIFY(!face->property("healthFault").toString().isEmpty());
     }
+    const QString noStepRows = QStringLiteral(
+        "{\"version\":1,\"available\":false,\"day\":\"2026-12-09\","
+        "\"steps\":{\"available\":false,\"total\":0,"
+        "\"sample_count\":0,\"latest_ts_ms\":0}}");
+    QVERIFY(QMetaObject::invokeMethod(face.get(), "refreshSteps"));
+    health->replyHealth(QString(noStepRows).replace(
+        QStringLiteral("2026-12-09"), QStringLiteral("2026-12-08")));
+    QCOMPARE(face->property("todaySteps").toDouble(), -1.0);
+    QVERIFY(!face->property("healthFault").toString().isEmpty());
+    QVERIFY(QMetaObject::invokeMethod(face.get(), "refreshSteps"));
+    health->replyHealth(noStepRows);
+    QCOMPARE(face->property("todaySteps").toDouble(), 0.0);
+    QVERIFY(face->property("healthFault").toString().isEmpty());
     QVERIFY(QMetaObject::invokeMethod(face.get(), "refreshSteps"));
     health->replyHealth(summary(QStringLiteral("2026-12-09"), 0));
     QCOMPARE(face->property("todaySteps").toDouble(), 0.0);
@@ -5274,7 +5381,7 @@ void TestAdaptiveUi::minuteWatchfacesLoad_data()
               QStringLiteral("009-*.qml"), QStringLiteral("010-*.qml"),
               QStringLiteral("013-*.qml"), QStringLiteral("014-*.qml"),
               QStringLiteral("016-*.qml"), QStringLiteral("017-*.qml"),
-              QStringLiteral("019-*.qml"),
+              QStringLiteral("019-*.qml"), QStringLiteral("021-*.qml"),
               QStringLiteral("022-*.qml")}, QDir::Files))
         QTest::newRow(qPrintable(filename)) << faces.filePath(filename);
 }

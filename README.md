@@ -217,8 +217,8 @@ Data comes from `GetHealthSummary` (steps and last HR) and
 `GetHealthDataAggregated("steps", from, to, 60)` (the 12 hourly buckets), read
 on activation and at minute changes while the face is visible, awake and not a
 picker preview. The chart is refetched only when the hour or the step total
-changed. Missing or invalid data is shown as `--` and a dashed baseline, never
-a fake zero, and replies from an earlier activation are discarded. Weather uses
+changed. Missing or invalid data is shown as `--` and a dashed baseline;
+a reachable store with no step rows today shows `0`. Replies from an earlier activation are discarded. Weather uses
 the same `/org/asteroidos/weather` keys as the weather glance. The LCDs are
 `Canvas.Image` items repainted only when their data changes; there are no
 timers or animations. Ambient mode keeps the art loaded and shows only the

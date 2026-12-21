@@ -112,9 +112,13 @@ Item {
             try {
                 var summary = JSON.parse(reply)
                 var steps = summary.steps
-                if (summary.version !== 1 || summary.available !== true
-                        || summary.day !== currentDay
-                        || !steps || steps.available !== true
+                // A reachable store with no step rows today is a real 0.
+                var noRows = !!steps && steps.available === false
+                        && steps.sample_count === 0 && steps.total === 0
+                if (summary.version !== 1 || summary.day !== currentDay
+                        || !steps
+                        || (!noRows && (summary.available !== true
+                                        || steps.available !== true))
                         || typeof steps.total !== "number"
                         || !isFinite(steps.total) || steps.total < 0
                         || steps.total > 9007199254740991
