@@ -1,0 +1,4 @@
+module Nemo.DBus
+singleton DBus 2.0 DBus.qml
+singleton MockBus 2.0 MockBus.qml
+DBusInterface 2.0 DBusInterface.qml

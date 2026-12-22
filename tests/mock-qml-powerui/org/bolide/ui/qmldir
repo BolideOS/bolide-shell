@@ -1,0 +1,2 @@
+module org.bolide.ui
+singleton UiScale 1.0 UiScale.qml

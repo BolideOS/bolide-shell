@@ -1,0 +1,9 @@
+module org.asteroid.controls
+singleton Dims 1.0 Dims.qml
+CircularSpinner 1.0 CircularSpinner.qml
+Icon 1.0 Icon.qml
+IconButton 1.0 IconButton.qml
+Label 1.0 Label.qml
+RowSeparator 1.0 RowSeparator.qml
+SpinnerDelegate 1.0 SpinnerDelegate.qml
+Spinner 1.0 Spinner.qml

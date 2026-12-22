@@ -1,15 +1,634 @@
 import QtQuick 2.9
 import QtTest 1.1
+import Nemo.DBus 2.0
 import "../src/qml/settings/SyncSchedule.js" as SyncSchedule
 import "../src/qml/settings/PowerManagementUi.js" as PowerManagementUi
+import "../src/qml/settings"
 
-// Pure-logic coverage for the Power management page's helpers: the
-// screen-timeout label formatting (PowerManagementUi.js, new) and the
-// interval/clock formatting shared by the sync-on and sync-off ("radio
-// off") schedule rows (SyncSchedule.js, previously untested even though
-// it already backed SyncSchedulePage/SyncScheduleEditPage).
+// Coverage for the Power management page:
+//  - the pure helpers: the screen-timeout label formatting and the Power
+//    Saver (bedtime) schedule helpers in PowerManagementUi.js, and the
+//    interval/clock formatting shared by the sync-on and sync-off ("radio
+//    off") schedule rows (SyncSchedule.js);
+//  - the Power Saver section, its time edit page and the page that hosts
+//    them, driven against a fake powerd (tests/mock-qml-powerui, see
+//    Nemo.DBus MockBus).
+//
+// Run it with the mock module tree on the import path:
+//   QT_QPA_PLATFORM=offscreen qmltestrunner \
+//       -import tests/mock-qml-powerui -input tests/tst_powermanagementui.qml
 TestCase {
+    id: testCase
     name: "PowerManagementUi"
+    width: 360
+    height: 900
+    visible: true
+    when: windowShown
+
+    // Stands in for the shell's LayerStack: pushing a Component creates its
+    // page in pageHost, popping destroys it again.
+    Item { id: pageHost; anchors.fill: parent }
+
+    QtObject {
+        id: layerStack
+        property var pushed: []
+        property var popped: []
+        property var current: null
+
+        function push(component, properties) {
+            pushed.push({component: component, properties: properties})
+            current = component.createObject(pageHost, properties)
+            return current
+        }
+
+        function pop(item) {
+            popped.push(item)
+            if (current)
+                current.destroy()
+            current = null
+        }
+    }
+
+    QtObject {
+        id: powerdDisplay
+        property bool serviceAvailable: true
+        property bool stateKnown: true
+        property bool tiltEnabled: true
+        property bool aodEnabled: false
+        property string fault: ""
+        property string stateStatus: ""
+        function setTiltEnabled(value) {}
+        function setAodEnabled(value) {}
+    }
+
+    Component { id: sectionComponent; BandScheduleSection { width: 360 } }
+    Component { id: editPageComponent; BandScheduleEditPage {} }
+    Component { id: pageComponent; PowerManagementPage { width: 360; height: 900 } }
+
+    // ---- fixtures -------------------------------------------------------
+
+    function localEpoch(dayOffset, hour, minute) {
+        var now = new Date()
+        return Math.floor(new Date(now.getFullYear(), now.getMonth(),
+            now.getDate() + dayOffset, hour, minute).getTime() / 1000)
+    }
+
+    function bandJson(overrides) {
+        var base = {
+            "available": true,
+            "enabled": true,
+            "bedtime_minute": 23 * 60,
+            "wake_minute": 7 * 60,
+            "min_battery_percent": 20,
+            "state": "armed",
+            "next_entry_epoch": localEpoch(0, 23, 0),
+            "next_wake_epoch": localEpoch(1, 7, 0),
+            "vetoes": [],
+            "last": {"entry_epoch": 0, "wake_epoch": 0, "reason": "unknown",
+                     "exit_cause": "unknown", "hook": "unknown", "detail": ""},
+            "estimated_percent_per_hour_min": 0.1,
+            "estimated_percent_per_hour_max": 0.3
+        }
+        for (var key in overrides)
+            base[key] = overrides[key]
+        return JSON.stringify(base)
+    }
+
+    function serve(overrides) {
+        var json = bandJson(overrides)
+        MockBus.handle("GetBandSchedule", function() { return json })
+    }
+
+    // Accept every SetBandSchedule and remember the schedule it describes.
+    function serveWritable(overrides) {
+        var current = JSON.parse(bandJson(overrides))
+        MockBus.handle("GetBandSchedule", function() {
+            return JSON.stringify(current)
+        })
+        MockBus.handle("SetBandSchedule", function(args) {
+            var update = JSON.parse(args[0].value)
+            for (var key in update)
+                current[key] = update[key]
+            return true
+        })
+    }
+
+    function find(item, name) {
+        if (item.objectName === name)
+            return item
+        for (var i = 0; i < item.children.length; i++) {
+            var hit = find(item.children[i], name)
+            if (hit)
+                return hit
+        }
+        return null
+    }
+
+    function setPayloads() {
+        return MockBus.callsTo("SetBandSchedule").map(function(call) {
+            return MockBus.payloadOf(call)
+        })
+    }
+
+    function makeSection() {
+        var section = createTemporaryObject(sectionComponent, pageHost)
+        verify(section !== null)
+        return section
+    }
+
+    function init() {
+        MockBus.reset()
+        layerStack.pushed = []
+        layerStack.popped = []
+    }
+
+    // ---- Power Saver helpers -------------------------------------------
+
+    function test_band_info_from_json_reads_every_field() {
+        var info = PowerManagementUi.bandInfoFromJson(bandJson({
+            "vetoes": ["charger", 7, "lease"],
+            "last": {"entry_epoch": 100, "wake_epoch": 200, "reason": "window",
+                     "exit_cause": "rtc", "hook": "pass", "detail": "ok"}
+        }))
+        verify(info !== null)
+        compare(info.available, true)
+        compare(info.enabled, true)
+        compare(info.bedtimeMinute, 1380)
+        compare(info.wakeMinute, 420)
+        compare(info.minBatteryPercent, 20)
+        compare(info.state, "armed")
+        compare(info.vetoes, ["charger", "lease"])
+        compare(info.last.entryEpoch, 100)
+        compare(info.last.exitCause, "rtc")
+        compare(info.last.hook, "pass")
+        compare(info.estimateMin, 0.1)
+        compare(info.estimateMax, 0.3)
+    }
+
+    function test_band_info_from_json_rejects_garbage() {
+        compare(PowerManagementUi.bandInfoFromJson(""), null)
+        compare(PowerManagementUi.bandInfoFromJson("not json"), null)
+        compare(PowerManagementUi.bandInfoFromJson("null"), null)
+        compare(PowerManagementUi.bandInfoFromJson("[1]"), null)
+        compare(PowerManagementUi.bandInfoFromJson("7"), null)
+    }
+
+    function test_band_info_from_json_defaults_and_bad_values() {
+        var info = PowerManagementUi.bandInfoFromJson(JSON.stringify({
+            "bedtime_minute": 1440, "wake_minute": -1,
+            "min_battery_percent": 500, "state": 5
+        }))
+        compare(info.available, false)
+        compare(info.enabled, false)
+        compare(info.bedtimeMinute, 1380)
+        compare(info.wakeMinute, 420)
+        compare(info.minBatteryPercent, 0)
+        compare(info.state, "disabled")
+        compare(info.vetoes, [])
+        compare(info.last.entryEpoch, 0)
+        compare(info.last.reason, "unknown")
+        compare(info.estimateMax, 0)
+    }
+
+    function test_band_update_json_only_sends_valid_keys() {
+        compare(PowerManagementUi.bandUpdateJson({"enabled": true}),
+                '{"enabled":true}')
+        compare(PowerManagementUi.bandUpdateJson({"enabled": false}),
+                '{"enabled":false}')
+        compare(PowerManagementUi.bandUpdateJson({"wake_minute": 425}),
+                '{"wake_minute":425}')
+        compare(PowerManagementUi.bandUpdateJson({
+            "enabled": true, "bedtime_minute": 0, "min_battery_percent": 15,
+            "bogus": 1
+        }), '{"enabled":true,"bedtime_minute":0,"min_battery_percent":15}')
+        compare(PowerManagementUi.bandUpdateJson({"bedtime_minute": 1440}), "")
+        compare(PowerManagementUi.bandUpdateJson({"wake_minute": 1.5}), "")
+        compare(PowerManagementUi.bandUpdateJson({"enabled": "yes"}), "")
+        compare(PowerManagementUi.bandUpdateJson({}), "")
+        compare(PowerManagementUi.bandUpdateJson(null), "")
+    }
+
+    function test_band_day_word() {
+        var now = new Date(2026, 5, 10, 21, 0).getTime() / 1000
+        function at(day, hour, minute) {
+            return new Date(2026, 5, day, hour, minute).getTime() / 1000
+        }
+        compare(PowerManagementUi.bandDayWord(at(10, 23, 0), now), "tonight")
+        compare(PowerManagementUi.bandDayWord(at(11, 0, 30), now), "tonight")
+        compare(PowerManagementUi.bandDayWord(at(11, 23, 0), now), "tomorrow")
+        compare(PowerManagementUi.bandDayWord(at(13, 23, 0), now), "")
+        compare(PowerManagementUi.bandDayWord(0, now), "")
+        var morning = new Date(2026, 5, 10, 9, 0).getTime() / 1000
+        compare(PowerManagementUi.bandDayWord(at(10, 13, 0), morning), "today")
+        compare(PowerManagementUi.bandDayWord(at(10, 23, 0), morning), "tonight")
+        compare(PowerManagementUi.bandDayWord(at(11, 0, 30), morning), "tomorrow")
+    }
+
+    function status(overrides) {
+        var info = PowerManagementUi.bandInfoFromJson(bandJson(overrides))
+        return PowerManagementUi.bandStatus(info, Date.now() / 1000)
+    }
+
+    function test_band_status_unavailable_and_off() {
+        compare(PowerManagementUi.bandStatus(null, 1).id, "unavailable")
+        compare(status({"available": false}).id, "unavailable")
+        compare(status({"enabled": false, "state": "disabled"}).id, "off")
+    }
+
+    function test_band_status_armed_names_times() {
+        var s = status({"next_entry_epoch": localEpoch(0, 23, 5),
+                        "next_wake_epoch": localEpoch(1, 6, 45)})
+        compare(s.id, "next")
+        compare(s.bedtime, "23:05")
+        compare(s.wake, "06:45")
+        compare(s.day, "tonight")
+        compare(status({"next_entry_epoch": localEpoch(1, 23, 0)}).day,
+                "tomorrow")
+    }
+
+    function test_band_status_armed_without_epochs_uses_schedule() {
+        var s = status({"next_entry_epoch": 0, "next_wake_epoch": 0,
+                        "bedtime_minute": 22 * 60 + 30})
+        compare(s.bedtime, "22:30")
+        compare(s.wake, "07:00")
+        compare(s.day, "")
+    }
+
+    function test_band_status_waiting_reasons() {
+        compare(status({"state": "waiting_idle"}).reason, "idle")
+        compare(status({"state": "waiting_idle",
+                        "vetoes": ["display_on"]}).reason, "screen")
+        compare(status({"state": "waiting_idle",
+                        "vetoes": ["lease"]}).reason, "activity")
+        compare(status({"state": "waiting_idle"}).id, "waiting")
+    }
+
+    function test_band_status_entering_and_failed() {
+        compare(status({"state": "entering"}).id, "entering")
+        var failed = status({"state": "failed",
+                             "last": {"detail": "helper exited 3"}})
+        compare(failed.id, "failed")
+        compare(failed.tone, "bad")
+        compare(failed.detail, "helper exited 3")
+    }
+
+    function test_band_status_vetoes() {
+        var charging = status({"state": "suppressed", "vetoes": ["charger"]})
+        compare(charging.id, "skipped")
+        compare(charging.reason, "charger")
+        compare(charging.tone, "normal")
+        var battery = status({"state": "suppressed",
+                              "vetoes": ["battery_low", "alarm_soon"]})
+        compare(battery.reason, "battery_low")
+        compare(battery.minBatteryPercent, 20)
+        compare(status({"state": "suppressed",
+                        "vetoes": ["alarm_soon"]}).reason, "alarm_soon")
+        compare(status({"state": "suppressed", "vetoes": []}).reason, "unknown")
+        var helper = status({"state": "armed", "vetoes": ["helper_missing"]})
+        compare(helper.id, "skipped")
+        compare(helper.reason, "helper_missing")
+        compare(helper.tone, "warn")
+        compare(status({"state": "suppressed",
+                        "vetoes": ["charger", "rtc_invalid"]}).reason,
+                "rtc_invalid")
+    }
+
+    function test_band_status_unknown_state_says_nothing() {
+        compare(status({"state": "something_new"}).id, "unknown")
+    }
+
+    function test_band_last() {
+        function lastOf(last) {
+            return PowerManagementUi.bandLast(PowerManagementUi.bandInfoFromJson(
+                bandJson({"last": last})))
+        }
+        compare(lastOf({"entry_epoch": 0}), null)
+        compare(PowerManagementUi.bandLast(null), null)
+        var timer = lastOf({"entry_epoch": localEpoch(-1, 23, 0),
+                            "wake_epoch": localEpoch(0, 7, 0),
+                            "exit_cause": "rtc", "hook": "pass"})
+        compare(timer.id, "timer")
+        compare(timer.time, "07:00")
+        compare(timer.tone, "normal")
+        compare(lastOf({"entry_epoch": 1, "wake_epoch": localEpoch(0, 2, 15),
+                        "exit_cause": "key"}).id, "key")
+        compare(lastOf({"entry_epoch": 1, "wake_epoch": localEpoch(0, 2, 15),
+                        "exit_cause": "charger"}).id, "charger")
+        compare(lastOf({"entry_epoch": 1, "wake_epoch": localEpoch(0, 2, 15),
+                        "exit_cause": "unknown"}).id, "ended")
+        var open = lastOf({"entry_epoch": localEpoch(0, 23, 0)})
+        compare(open.id, "entered")
+        compare(open.time, "23:00")
+        var bad = lastOf({"entry_epoch": 1, "wake_epoch": localEpoch(0, 7, 0),
+                          "exit_cause": "rtc", "hook": "fail",
+                          "detail": "no ack"})
+        compare(bad.tone, "bad")
+        compare(bad.detail, "no ack")
+    }
+
+    function test_band_estimate() {
+        compare(PowerManagementUi.bandEstimate(0.06, 0.31),
+                {"kind": "range", "lo": 0.1, "hi": 0.3})
+        compare(PowerManagementUi.bandEstimate(0.1, 0.12),
+                {"kind": "single", "value": 0.1})
+        compare(PowerManagementUi.bandEstimate(0.01, 0.31),
+                {"kind": "upto", "hi": 0.3})
+        compare(PowerManagementUi.bandEstimate(0, 0.04), {"kind": "tiny"})
+        compare(PowerManagementUi.bandEstimate(0, 0), {"kind": "none"})
+        compare(PowerManagementUi.bandEstimate(0.5, 0.1), {"kind": "none"})
+        compare(PowerManagementUi.bandEstimate("x", 1), {"kind": "none"})
+    }
+
+    // ---- Power Saver section -------------------------------------------
+
+    function test_section_renders_the_schedule() {
+        serve({})
+        var section = makeSection()
+        var toggle = find(section, "bandScheduleSwitch")
+        compare(toggle.enabled, true)
+        compare(toggle.checked, true)
+        compare(find(section, "bandBedtimeButton").enabled, true)
+        compare(find(section, "bandBedtimeButton").text, "Bedtime 23:00")
+        compare(find(section, "bandWakeButton").text, "Wake-up 07:00")
+        compare(find(section, "bandUnavailableLabel").visible, false)
+        compare(find(section, "bandStatusLabel").text,
+                "Next: powers off at 23:00 (tonight), wakes at 07:00")
+        compare(find(section, "bandEstimateLabel").text,
+                "About 0.1-0.3% battery per hour")
+        verify(find(section, "bandCopyLabel").text.indexOf(
+            "Hold the side key for 15 seconds") >= 0)
+        compare(MockBus.callsTo("SetBandSchedule").length, 0)
+    }
+
+    function test_section_off_state_shows_unchecked_switch() {
+        serve({"enabled": false, "state": "disabled"})
+        var section = makeSection()
+        compare(find(section, "bandScheduleSwitch").checked, false)
+        compare(find(section, "bandScheduleSwitch").enabled, true)
+        compare(find(section, "bandStatusLabel").text, "")
+    }
+
+    function test_section_is_disabled_when_powerd_says_unavailable() {
+        serve({"available": false, "enabled": false, "state": "disabled"})
+        var section = makeSection()
+        compare(find(section, "bandScheduleSwitch").enabled, false)
+        compare(find(section, "bandBedtimeButton").enabled, false)
+        compare(find(section, "bandWakeButton").enabled, false)
+        compare(find(section, "bandUnavailableLabel").visible, true)
+        compare(find(section, "bandUnavailableLabel").text,
+                "Not available on this build")
+    }
+
+    function test_section_is_disabled_when_powerd_lacks_the_method() {
+        var section = makeSection()
+        compare(MockBus.callsTo("GetBandSchedule").length, 1)
+        compare(find(section, "bandScheduleSwitch").enabled, false)
+        compare(find(section, "bandScheduleSwitch").checked, false)
+        compare(find(section, "bandBedtimeButton").enabled, false)
+        compare(find(section, "bandBedtimeButton").text, "Bedtime --:--")
+        compare(find(section, "bandUnavailableLabel").visible, true)
+        compare(find(section, "bandStatusLabel").visible, false)
+        mouseClick(find(section, "bandScheduleSwitch"))
+        mouseClick(find(section, "bandBedtimeButton"))
+        compare(MockBus.callsTo("SetBandSchedule").length, 0)
+        compare(layerStack.pushed.length, 0)
+    }
+
+    function test_section_is_disabled_on_a_garbled_reply() {
+        MockBus.handle("GetBandSchedule", function() { return "<html>" })
+        var section = makeSection()
+        compare(find(section, "bandScheduleSwitch").enabled, false)
+        compare(find(section, "bandUnavailableLabel").visible, true)
+    }
+
+    function test_section_toggle_sends_exactly_the_enabled_flag() {
+        serveWritable({"enabled": false, "state": "disabled"})
+        var section = makeSection()
+        var toggle = find(section, "bandScheduleSwitch")
+        compare(toggle.checked, false)
+        mouseClick(toggle)
+        compare(setPayloads(), ['{"enabled":true}'])
+        compare(toggle.checked, true)
+        mouseClick(toggle)
+        compare(setPayloads(), ['{"enabled":true}', '{"enabled":false}'])
+        compare(toggle.checked, false)
+    }
+
+    function test_section_switch_follows_powerd_when_it_refuses() {
+        serve({"enabled": false, "state": "disabled"})
+        MockBus.handle("SetBandSchedule", function() { return false })
+        var section = makeSection()
+        var toggle = find(section, "bandScheduleSwitch")
+        mouseClick(toggle)
+        compare(setPayloads(), ['{"enabled":true}'])
+        compare(toggle.checked, false)
+        compare(MockBus.callsTo("GetBandSchedule").length, 2)
+    }
+
+    function test_section_switch_survives_a_failing_write() {
+        serve({"enabled": false, "state": "disabled"})
+        MockBus.fail("SetBandSchedule", "org.freedesktop.DBus.Error.Failed")
+        var section = makeSection()
+        mouseClick(find(section, "bandScheduleSwitch"))
+        compare(find(section, "bandScheduleSwitch").checked, false)
+        compare(find(section, "bandScheduleSwitch").enabled, true)
+    }
+
+    function test_section_status_line_for_each_state() {
+        var cases = [
+            [{"state": "waiting_idle"}, "Waiting for the watch to be idle"],
+            [{"state": "waiting_idle", "vetoes": ["display_on"]},
+             "Waiting for the screen to turn off"],
+            [{"state": "waiting_idle", "vetoes": ["lease"]},
+             "Waiting for a running activity to finish"],
+            [{"state": "entering"}, "Powering off now"],
+            [{"state": "failed", "last": {"detail": "helper exited 3"}},
+             "Power Saver failed: helper exited 3"],
+            [{"state": "failed"}, "Power Saver failed to start"],
+            [{"state": "suppressed", "vetoes": ["charger"]},
+             "Skipped while charging"],
+            [{"state": "suppressed", "vetoes": ["battery_low"]},
+             "Skipped: battery is below 20%"],
+            [{"state": "suppressed", "vetoes": ["alarm_soon"]},
+             "Skipped: an alarm is due soon"],
+            [{"state": "armed", "vetoes": ["rtc_invalid"]},
+             "Unavailable: the watch clock is not set"],
+            [{"state": "armed", "vetoes": ["helper_missing"]},
+             "Unavailable: the power-off helper is missing"],
+            [{"state": "armed", "vetoes": ["exit_hook_missing"]},
+             "Unavailable: the restart hook is missing"],
+            [{"state": "suppressed", "vetoes": ["window_too_short"]},
+             "Skipped: bedtime and wake-up are too close together"],
+            [{"state": "suppressed", "vetoes": ["suppressed"]},
+             "Skipped until the next bedtime"]
+        ]
+        for (var i = 0; i < cases.length; i++) {
+            MockBus.reset()
+            serve(cases[i][0])
+            var section = makeSection()
+            compare(find(section, "bandStatusLabel").text, cases[i][1],
+                    JSON.stringify(cases[i][0]))
+            compare(find(section, "bandStatusLabel").visible, true)
+            section.destroy()
+        }
+    }
+
+    function test_section_last_night_line() {
+        serve({"last": {"entry_epoch": localEpoch(-1, 23, 0),
+                        "wake_epoch": localEpoch(0, 7, 0),
+                        "reason": "window", "exit_cause": "rtc",
+                        "hook": "pass", "detail": ""}})
+        var section = makeSection()
+        compare(find(section, "bandLastLabel").text,
+                "Last: woke by timer at 07:00")
+        section.destroy()
+
+        serve({"last": {"entry_epoch": localEpoch(-1, 23, 0),
+                        "wake_epoch": localEpoch(0, 2, 30),
+                        "exit_cause": "key", "hook": "pass"}})
+        section = makeSection()
+        compare(find(section, "bandLastLabel").text,
+                "Last: ended early by key hold at 02:30")
+        section.destroy()
+
+        serve({"last": {"entry_epoch": localEpoch(-1, 23, 0),
+                        "wake_epoch": localEpoch(0, 7, 0),
+                        "exit_cause": "rtc", "hook": "fail",
+                        "detail": "no ack"}})
+        section = makeSection()
+        compare(find(section, "bandLastLabel").text,
+                "Last: woke by timer at 07:00 The restart check failed: no ack")
+    }
+
+    function test_section_estimate_line_formats() {
+        serve({"estimated_percent_per_hour_min": 0.2,
+               "estimated_percent_per_hour_max": 0.2})
+        var section = makeSection()
+        compare(find(section, "bandEstimateLabel").text,
+                "About 0.2% battery per hour")
+        section.destroy()
+        serve({"estimated_percent_per_hour_min": 0,
+               "estimated_percent_per_hour_max": 0})
+        section = makeSection()
+        compare(find(section, "bandEstimateLabel").visible, false)
+    }
+
+    function test_section_refreshes_on_band_schedule_changed() {
+        serveWritable({"enabled": false, "state": "disabled"})
+        var section = makeSection()
+        var toggle = find(section, "bandScheduleSwitch")
+        compare(toggle.checked, false)
+        var before = MockBus.callsTo("GetBandSchedule").length
+        MockBus.handle("GetBandSchedule", function() {
+            return bandJson({"enabled": true, "wake_minute": 6 * 60 + 30})
+        })
+        MockBus.emitSignal("BandScheduleChanged")
+        compare(MockBus.callsTo("GetBandSchedule").length, before + 1)
+        compare(toggle.checked, true)
+        compare(find(section, "bandWakeButton").text, "Wake-up 06:30")
+    }
+
+    // ---- Power Saver time edit page ------------------------------------
+
+    function test_buttons_open_the_edit_page_for_their_time() {
+        serve({})
+        var section = makeSection()
+        mouseClick(find(section, "bandBedtimeButton"))
+        compare(layerStack.pushed.length, 1)
+        compare(layerStack.pushed[0].properties.field, "bedtime")
+        compare(layerStack.current.field, "bedtime")
+        layerStack.pop(layerStack.current)
+        mouseClick(find(section, "bandWakeButton"))
+        compare(layerStack.pushed.length, 2)
+        compare(layerStack.current.field, "wake")
+    }
+
+    function test_edit_page_starts_on_the_stored_time() {
+        serve({"bedtime_minute": 22 * 60 + 45, "wake_minute": 6 * 60 + 5})
+        var bedtime = createTemporaryObject(
+            editPageComponent, pageHost,
+            {"field": "bedtime", "width": 360, "height": 900})
+        verify(bedtime !== null)
+        compare(find(bedtime, "bandHourSpinner").currentIndex, 22)
+        compare(find(bedtime, "bandMinuteSpinner").currentIndex, 45)
+        var wake = createTemporaryObject(
+            editPageComponent, pageHost,
+            {"field": "wake", "width": 360, "height": 900})
+        compare(find(wake, "bandHourSpinner").currentIndex, 6)
+        compare(find(wake, "bandMinuteSpinner").currentIndex, 5)
+    }
+
+    function test_editing_a_time_sends_only_that_time() {
+        serveWritable({})
+        var section = makeSection()
+        mouseClick(find(section, "bandBedtimeButton"))
+        var page = layerStack.current
+        find(page, "bandHourSpinner").currentIndex = 22
+        find(page, "bandMinuteSpinner").currentIndex = 30
+        find(page, "bandEditConfirmButton").clicked()
+        compare(setPayloads(), ['{"bedtime_minute":1350}'])
+        compare(layerStack.popped.length, 1)
+        compare(layerStack.current, null)
+
+        // The section re-reads the stored schedule when powerd announces
+        // the change.
+        MockBus.emitSignal("BandScheduleChanged")
+        compare(find(section, "bandBedtimeButton").text, "Bedtime 22:30")
+        compare(find(section, "bandWakeButton").text, "Wake-up 07:00")
+
+        mouseClick(find(section, "bandWakeButton"))
+        page = layerStack.current
+        compare(find(page, "bandHourSpinner").currentIndex, 7)
+        find(page, "bandHourSpinner").currentIndex = 6
+        find(page, "bandMinuteSpinner").currentIndex = 45
+        find(page, "bandEditConfirmButton").clicked()
+        compare(setPayloads()[1], '{"wake_minute":405}')
+    }
+
+    function test_edit_page_stays_open_when_powerd_rejects_the_time() {
+        serve({})
+        MockBus.handle("SetBandSchedule", function() { return false })
+        var section = makeSection()
+        mouseClick(find(section, "bandWakeButton"))
+        var page = layerStack.current
+        compare(find(page, "bandEditErrorLabel").visible, false)
+        find(page, "bandEditConfirmButton").clicked()
+        compare(layerStack.popped.length, 0)
+        compare(find(page, "bandEditErrorLabel").visible, true)
+    }
+
+    function test_edit_page_stays_open_when_the_write_fails() {
+        serve({})
+        MockBus.fail("SetBandSchedule", "org.freedesktop.DBus.Error.Failed")
+        var section = makeSection()
+        mouseClick(find(section, "bandBedtimeButton"))
+        find(layerStack.current, "bandEditConfirmButton").clicked()
+        compare(layerStack.popped.length, 0)
+        compare(find(layerStack.current, "bandEditErrorLabel").visible, true)
+    }
+
+    // ---- hosting page ---------------------------------------------------
+
+    function test_page_hosts_the_power_saver_section_instead_of_the_stub() {
+        serve({})
+        var page = createTemporaryObject(pageComponent, pageHost)
+        verify(page !== null)
+        verify(find(page, "sleepSectionHeader") !== null)
+        verify(find(page, "bandScheduleSwitch") !== null)
+        verify(find(page, "bandBedtimeButton") !== null)
+        compare(find(page, "deepSleepWindowSwitch"), null)
+        compare(find(page, "bandScheduleSwitch").enabled, true)
+    }
+
+    function test_page_keeps_the_section_disabled_on_an_older_powerd() {
+        var page = createTemporaryObject(pageComponent, pageHost)
+        verify(page !== null)
+        verify(find(page, "sleepSectionHeader") !== null)
+        compare(find(page, "bandScheduleSwitch").enabled, false)
+        compare(find(page, "bandUnavailableLabel").visible, true)
+    }
+
+    // ---- previously covered helpers -------------------------------------
 
     function test_timeout_label_matches_default_7s() {
         compare(PowerManagementUi.timeoutLabel(7000), "7 s")

@@ -19,7 +19,8 @@
  * Power management — every scheduled / power-saving rule in one logical
  * place: screen timeout and wake behaviour, Bluetooth/Wi-Fi radio
  * schedules (both the "on for sync" and the "off for bedtime" side), and
- * what that combination already gives you for sleep/low-power behaviour.
+ * the Power Saver bedtime schedule that powers the whole watch off until a
+ * wake-up time (BandScheduleSection).
  *
  * Reached either from the Settings menu directly, or as a deep link from
  * the bottom of Bluetooth/Wi-Fi/Display/Battery: those links set
@@ -492,36 +493,16 @@ Item {
                 anchors.horizontalCenter: parent.horizontalCenter
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap
-                //% "Today this is the Bluetooth/Wi-Fi off schedule above for bedtime, plus Scheduled sync's periodic wake (for example hourly) to stay in sync with your phone."
-                text: qsTr("Today this is the Bluetooth/Wi-Fi off schedule above for bedtime, plus Scheduled sync's periodic wake (for example hourly) to stay in sync with your phone.")
+                //% "The Bluetooth/Wi-Fi off schedules above only switch the radios off at bedtime. Power Saver goes further and powers the whole watch off until your wake-up time."
+                text: qsTr("The Bluetooth/Wi-Fi off schedules above only switch the radios off at bedtime. Power Saver goes further and powers the whole watch off until your wake-up time.")
                 color: Theme.textSecondary
                 font.pixelSize: UiScale.textPx(Dims.l(4))
                 font.family: Theme.fontFamily
                 opacity: 0.7
             }
 
-            AdaptiveLabeledSwitch {
-                objectName: "deepSleepWindowSwitch"
-                height: rowHeight
+            BandScheduleSection {
                 width: parent.width
-                enabled: false
-                opacity: 0.55
-                //% "Scheduled deep-sleep window (coming soon)"
-                text: qsTr("Scheduled deep-sleep window (coming soon)")
-                checked: false
-            }
-
-            AdaptiveLabel {
-                width: parent.width * 0.9
-                anchors.horizontalCenter: parent.horizontalCenter
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap
-                //% "A dedicated suspend window (beyond the radio schedules above) needs more OS-level suspend integration than this release includes, so it is honestly disabled rather than offered half-working."
-                text: qsTr("A dedicated suspend window (beyond the radio schedules above) needs more OS-level suspend integration than this release includes, so it is honestly disabled rather than offered half-working.")
-                color: Theme.textSecondary
-                font.pixelSize: UiScale.textPx(Dims.l(4))
-                font.family: Theme.fontFamily
-                opacity: 0.6
             }
         }
     }

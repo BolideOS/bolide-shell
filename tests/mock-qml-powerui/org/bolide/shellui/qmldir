@@ -1,0 +1,2 @@
+module org.bolide.shellui
+singleton UiScale 1.0 ../../../../../src/qml/settings/ShellUiScale.qml

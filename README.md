@@ -342,6 +342,23 @@ The UI expects these methods on service `org.bolideos.powerd`, object
   restoration and startup recovery. Apply/restore failures preserve the
   Nightstand intent and marker and retry only on profile/service changes,
   display wake, or an explicit UI retry.
+- `GetBandSchedule() -> QString`, `SetBandSchedule(QString) -> bool` and the
+  `BandScheduleChanged()` signal for the Power Saver bedtime schedule (see
+  Power management page). `GetBandSchedule` returns JSON:
+  `{"available", "enabled", "bedtime_minute", "wake_minute"` (local minutes
+  0..1439)`, "min_battery_percent", "state"` (`disabled`, `armed`,
+  `waiting_idle`, `entering`, `failed`, `suppressed`)`, "next_entry_epoch",
+  "next_wake_epoch", "vetoes"` (any of `charger`, `display_on`, `lease`,
+  `alarm_soon`, `rtc_invalid`, `battery_low`, `helper_missing`,
+  `window_too_short`, `exit_hook_missing`, `suppressed`)`, "last"`
+  (`entry_epoch`, `wake_epoch`, `reason` window/manual/unknown, `exit_cause`
+  rtc/key/charger/unknown, `hook` pass/fail/unknown, `detail`)`,
+  "estimated_percent_per_hour_min", "estimated_percent_per_hour_max"}`.
+  `SetBandSchedule` takes a partial update of `enabled`, `bedtime_minute`,
+  `wake_minute` and `min_battery_percent` and returns `false` for invalid
+  input. A powerd without these methods, an `available: false` reply or an
+  unparsable reply leaves the section disabled with "Not available on this
+  build"; the shell never invents a schedule.
 
 Missing, malformed, or failed replies are displayed as unavailable/fault
 states. They are never converted into simulated readings. SensorFW readiness
@@ -441,11 +458,23 @@ across separate pages for "things that turn off on a schedule":
   unchanged, just relocated into this page as its own section (the old
   standalone menu entry and `syncschedule` route now land here, scrolled to
   this section).
-- **Sleep/low-power schedule** — a bedtime-window explainer built from the
-  Bluetooth/Wi-Fi off-schedules above (a true suspend/wake scheduler would add
-  new idle wakeups, which the battery-first design here deliberately avoids),
-  plus an honest disabled "Scheduled deep-sleep window (coming soon)" row for
-  that still out-of-scope feature.
+- **Sleep/low-power schedule** — the **Power Saver (bedtime)** section
+  (`BandScheduleSection.qml`). A switch ("Power Saver at bedtime"), two large
+  buttons ("Bedtime HH:MM", "Wake-up HH:MM") that open
+  `BandScheduleEditPage.qml` (the same hour/minute spinners as
+  `RadioOffScheduleEditPage.qml`), a status line, last night's result, the
+  explanatory copy and a battery-per-hour estimate. When the bedtime window
+  starts powerd powers the watch off and an RTC alarm wakes it at the wake-up
+  time. The section talks to powerd directly (`GetBandSchedule`,
+  `SetBandSchedule`, `BandScheduleChanged`, see the D-Bus list below); the
+  switch is never optimistic, it re-reads the state after every write. When
+  powerd reports `available: false`, answers garbage, or has no
+  `GetBandSchedule` at all (an older build), the switch and both buttons are
+  disabled and the section says "Not available on this build". The status
+  line and the last-night line are derived in `PowerManagementUi.js`
+  (`bandStatus`, `bandLast`, `bandEstimate`); QML only maps their ids to
+  translated strings. The Bluetooth/Wi-Fi off schedules above stay separate:
+  they only switch radios off.
 
 Deep links: the Bluetooth, Wi-Fi, Display and Battery/Power-profile pages each
 end with a `PowerManagementLinkRow` ("Schedule Bluetooth off", etc.) that opens
@@ -462,17 +491,26 @@ it by arity); the new optional-properties variant is a separate function,
 `openPageWithProperties(key, properties)`, used by `PowerManagementLinkRow` to
 pass `{"highlightSection": "..."}` down to the opened page.
 
-Pure-logic timeout-label formatting lives in `settings/PowerManagementUi.js`
-(a `.pragma library`, following the `BatteryUi.js`/`SyncSchedule.js`
-convention) so it is unit-testable without the full app context:
+Pure-logic helpers live in `settings/PowerManagementUi.js` (a
+`.pragma library`, following the `BatteryUi.js`/`SyncSchedule.js`
+convention) so they are unit-testable without the full app context: the
+timeout-label formatting and the Power Saver parsing/status helpers.
+`tests/tst_powermanagementui.qml` also drives `BandScheduleSection`,
+`BandScheduleEditPage` and the page itself against a fake powerd. That needs
+the self-contained module tree in `tests/mock-qml-powerui/` (a recording
+`Nemo.DBus` mock whose `MockBus` singleton answers or fails each method, plus
+stubs for the Asteroid controls); it is separate from `tests/mock-qml`, which
+`tst_adaptiveui` uses:
 
 ```bash
-QT_QPA_PLATFORM=offscreen qmltestrunner -input tests/tst_powermanagementui.qml
+QT_QPA_PLATFORM=offscreen qmltestrunner \
+    -import tests/mock-qml-powerui -input tests/tst_powermanagementui.qml
 ```
 
 That file also covers `SyncSchedule.js`'s `intervalText`/`indexOfInterval`/
 `clockText`, which the sync, off-schedule, and Power management pages all
-share and which previously had no direct test coverage.
+share and which previously had no direct test coverage. It is not registered
+with `ctest`.
 
 ### Powerd display/MCE adapter
 

@@ -1,4 +1,5 @@
 .pragma library
+.import "SyncSchedule.js" as SyncSchedule
 
 // Shared helpers for the Power management page. Pure, side-effect free,
 // so they can be covered directly with qmltestrunner (see
@@ -21,4 +22,258 @@ function timeoutLabels(choicesMs) {
     for (var i = 0; i < choicesMs.length; i++)
         labels.push(timeoutLabel(choicesMs[i]))
     return labels
+}
+
+// ─── Power Saver (bedtime "BAND") schedule ────────────────────────────
+// The page talks to powerd's GetBandSchedule/SetBandSchedule. These helpers
+// normalise the JSON reply, decide what the status line should say and
+// build the partial-update payload. They return plain ids and values, never
+// display text, so every user-visible string stays in QML where qsTr()
+// can translate it.
+
+var bandDefaultBedtimeMinute = 23 * 60
+var bandDefaultWakeMinute = 7 * 60
+
+// Reasons that make an "armed" schedule unable to work at all (as opposed
+// to a condition that may well be gone by bedtime, such as the charger).
+var bandBlockingVetoes = [
+    "helper_missing", "exit_hook_missing", "rtc_invalid", "window_too_short"
+]
+
+// Order in which several simultaneous vetoes are reported.
+var bandVetoPriority = [
+    "helper_missing", "exit_hook_missing", "rtc_invalid", "window_too_short",
+    "charger", "battery_low", "alarm_soon", "suppressed"
+]
+
+function validMinute(value, fallback) {
+    return (typeof value === "number" && isFinite(value)
+            && Math.floor(value) === value && value >= 0 && value < 1440)
+        ? value : fallback
+}
+
+function validEpoch(value) {
+    return (typeof value === "number" && isFinite(value) && value > 0)
+        ? Math.floor(value) : 0
+}
+
+function validText(value) {
+    return typeof value === "string" ? value : ""
+}
+
+// Parse a GetBandSchedule reply. Returns null for anything that is not a
+// JSON object, so a garbled or empty reply is treated as "not available"
+// rather than as a schedule full of defaults.
+function bandInfoFromJson(text) {
+    var raw
+    try {
+        raw = JSON.parse(text)
+    } catch (error) {
+        return null
+    }
+    if (!raw || typeof raw !== "object" || Array.isArray(raw))
+        return null
+
+    var vetoes = []
+    if (Array.isArray(raw.vetoes)) {
+        for (var i = 0; i < raw.vetoes.length; i++) {
+            if (typeof raw.vetoes[i] === "string")
+                vetoes.push(raw.vetoes[i])
+        }
+    }
+    var last = raw.last && typeof raw.last === "object" ? raw.last : {}
+    var minBattery = raw.min_battery_percent
+    var estimateMin = Number(raw.estimated_percent_per_hour_min)
+    var estimateMax = Number(raw.estimated_percent_per_hour_max)
+
+    return {
+        available: raw.available === true,
+        enabled: raw.enabled === true,
+        bedtimeMinute: validMinute(raw.bedtime_minute, bandDefaultBedtimeMinute),
+        wakeMinute: validMinute(raw.wake_minute, bandDefaultWakeMinute),
+        minBatteryPercent: (typeof minBattery === "number"
+                            && isFinite(minBattery) && minBattery >= 0
+                            && minBattery <= 100)
+            ? Math.round(minBattery) : 0,
+        state: validText(raw.state) || "disabled",
+        nextEntryEpoch: validEpoch(raw.next_entry_epoch),
+        nextWakeEpoch: validEpoch(raw.next_wake_epoch),
+        vetoes: vetoes,
+        last: {
+            entryEpoch: validEpoch(last.entry_epoch),
+            wakeEpoch: validEpoch(last.wake_epoch),
+            reason: validText(last.reason) || "unknown",
+            exitCause: validText(last.exit_cause) || "unknown",
+            hook: validText(last.hook) || "unknown",
+            detail: validText(last.detail)
+        },
+        estimateMin: isFinite(estimateMin) ? estimateMin : 0,
+        estimateMax: isFinite(estimateMax) ? estimateMax : 0
+    }
+}
+
+// Build the SetBandSchedule payload. Only the four writable keys with valid
+// values are passed on, so a typo or an out-of-range minute can never reach
+// powerd. Returns "" when nothing valid is left to send.
+function bandUpdateJson(update) {
+    var out = {}
+    if (!update || typeof update !== "object")
+        return ""
+    if (typeof update.enabled === "boolean")
+        out.enabled = update.enabled
+    if (validMinute(update.bedtime_minute, -1) >= 0)
+        out.bedtime_minute = update.bedtime_minute
+    if (validMinute(update.wake_minute, -1) >= 0)
+        out.wake_minute = update.wake_minute
+    var battery = update.min_battery_percent
+    if (typeof battery === "number" && isFinite(battery)
+            && Math.floor(battery) === battery && battery >= 0
+            && battery <= 100)
+        out.min_battery_percent = battery
+    return Object.keys(out).length > 0 ? JSON.stringify(out) : ""
+}
+
+// "HH:MM" of a unix epoch (seconds) in the watch's local time.
+function clockFromEpoch(epoch) {
+    var date = new Date(epoch * 1000)
+    return SyncSchedule.clockText(date.getHours() * 60 + date.getMinutes())
+}
+
+function startOfDay(date) {
+    return new Date(date.getFullYear(), date.getMonth(), date.getDate())
+}
+
+// How to describe the day of the next power-off: "tonight", "today",
+// "tomorrow", or "" when it is more than a day away (or unknown).
+function bandDayWord(entryEpoch, nowEpoch) {
+    if (!(entryEpoch > 0) || !(nowEpoch > 0))
+        return ""
+    var entry = new Date(entryEpoch * 1000)
+    var now = new Date(nowEpoch * 1000)
+    var days = Math.round(
+        (startOfDay(entry) - startOfDay(now)) / 86400000)
+    if (days === 0)
+        return entry.getHours() >= 17 ? "tonight" : "today"
+    // 00:30 seen from the evening before is still "tonight".
+    if (days === 1)
+        return entry.getHours() < 5 && now.getHours() >= 17
+            ? "tonight" : "tomorrow"
+    return ""
+}
+
+function firstBandVeto(vetoes, candidates) {
+    for (var i = 0; i < candidates.length; i++) {
+        if (vetoes.indexOf(candidates[i]) >= 0)
+            return candidates[i]
+    }
+    return ""
+}
+
+// What the status line should say right now. Returns {id, tone, ...}:
+//   unavailable  powerd reports the feature unusable
+//   off          Power Saver is switched off (nothing to say)
+//   next         armed: bedtime / wake clock times and a day word
+//   waiting      waiting for idle; reason is "idle", "screen" or "activity"
+//   entering     powering off right now
+//   failed       the last attempt failed; detail comes from powerd
+//   skipped      suppressed; reason is the veto that applies
+//   unknown      a state this build does not know (nothing to say)
+// tone is "normal", "warn" or "bad".
+function bandStatus(info, nowEpoch) {
+    if (!info || !info.available)
+        return {id: "unavailable", tone: "warn"}
+    if (!info.enabled)
+        return {id: "off", tone: "normal"}
+
+    var blocking = firstBandVeto(info.vetoes, bandBlockingVetoes)
+    switch (info.state) {
+    case "armed":
+        if (blocking !== "")
+            return {id: "skipped", reason: blocking, tone: "warn",
+                    minBatteryPercent: info.minBatteryPercent}
+        return {
+            id: "next",
+            tone: "normal",
+            bedtime: info.nextEntryEpoch > 0
+                ? clockFromEpoch(info.nextEntryEpoch)
+                : SyncSchedule.clockText(info.bedtimeMinute),
+            wake: info.nextWakeEpoch > 0
+                ? clockFromEpoch(info.nextWakeEpoch)
+                : SyncSchedule.clockText(info.wakeMinute),
+            day: bandDayWord(info.nextEntryEpoch, nowEpoch)
+        }
+    case "waiting_idle":
+        if (blocking !== "")
+            return {id: "skipped", reason: blocking, tone: "warn",
+                    minBatteryPercent: info.minBatteryPercent}
+        return {
+            id: "waiting",
+            tone: "normal",
+            reason: info.vetoes.indexOf("display_on") >= 0 ? "screen"
+                : (info.vetoes.indexOf("lease") >= 0 ? "activity" : "idle")
+        }
+    case "entering":
+        return {id: "entering", tone: "normal"}
+    case "failed":
+        return {id: "failed", tone: "bad", detail: info.last.detail}
+    case "suppressed":
+        var reason = firstBandVeto(info.vetoes, bandVetoPriority)
+        return {
+            id: "skipped",
+            reason: reason !== "" ? reason : "unknown",
+            tone: blocking !== "" ? "warn" : "normal",
+            minBatteryPercent: info.minBatteryPercent
+        }
+    }
+    return {id: "unknown", tone: "normal"}
+}
+
+// What the previous Power Saver night did, or null if there was none.
+// id is "timer", "key", "charger", "ended" (woke for another or unknown
+// reason) or "entered" (powered off but no wake was recorded); time is the
+// "HH:MM" it ended (or started). hook "fail" means powerd could not confirm
+// the watch came back cleanly.
+function bandLast(info) {
+    if (!info || !info.last || info.last.entryEpoch <= 0)
+        return null
+    var last = info.last
+    var id = last.exitCause === "rtc" ? "timer"
+        : (last.exitCause === "key" ? "key"
+        : (last.exitCause === "charger" ? "charger" : "ended"))
+    if (last.wakeEpoch <= 0)
+        id = "entered"
+    return {
+        id: id,
+        time: clockFromEpoch(last.wakeEpoch > 0
+                             ? last.wakeEpoch : last.entryEpoch),
+        hook: last.hook,
+        detail: last.detail,
+        tone: last.hook === "fail" ? "bad" : "normal"
+    }
+}
+
+function roundedPercent(value) {
+    return Math.round(value * 10) / 10
+}
+
+// The "about 0.1-0.3% battery per hour" estimate as ids and numbers:
+//   range   {lo, hi}
+//   single  {value}      both ends round to the same figure
+//   upto    {hi}         the low end rounds to zero
+//   tiny                 under 0.1% per hour
+//   none                 no usable estimate
+function bandEstimate(minPerHour, maxPerHour) {
+    var lo = Number(minPerHour)
+    var hi = Number(maxPerHour)
+    if (!isFinite(lo) || !isFinite(hi) || lo < 0 || hi <= 0 || hi < lo)
+        return {kind: "none"}
+    var loText = roundedPercent(lo)
+    var hiText = roundedPercent(hi)
+    if (hiText === 0)
+        return {kind: "tiny"}
+    if (loText === 0)
+        return {kind: "upto", hi: hiText}
+    if (loText === hiText)
+        return {kind: "single", value: hiText}
+    return {kind: "range", lo: loText, hi: hiText}
 }

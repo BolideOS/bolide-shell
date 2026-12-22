@@ -1,0 +1,2 @@
+module org.bolide.theme
+singleton Theme 1.0 ../../../../../src/qml/settings/Theme.qml
