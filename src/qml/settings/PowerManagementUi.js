@@ -31,8 +31,8 @@ function timeoutLabels(choicesMs) {
 // display text, so every user-visible string stays in QML where qsTr()
 // can translate it.
 
-var bandDefaultBedtimeMinute = 23 * 60
-var bandDefaultWakeMinute = 7 * 60
+var bandDefaultBedtimeMinute = 22 * 60
+var bandDefaultWakeMinute = 8 * 60
 
 // Reasons that make an "armed" schedule unable to work at all (as opposed
 // to a condition that may well be gone by bedtime, such as the charger).
