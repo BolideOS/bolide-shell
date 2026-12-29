@@ -5590,7 +5590,6 @@ void TestAdaptiveUi::stepFacesTreatAGapAsUnknownSteps_data()
     QTest::addColumn<QString>("health");
     QTest::addColumn<QString>("refresh");
     QTest::newRow("stride") << "020-stride.qml" << "strideHealth" << "refreshSteps";
-    QTest::newRow("portrait") << "021-portrait.qml" << "portraitHealth" << "refreshSteps";
     QTest::newRow("g-shock") << "022-gshock-lcd.qml" << "gshockLcdHealth" << "refreshSummary";
     QTest::newRow("low power") << "023-lowpower.qml" << "lowPowerHealth" << "refreshSummary";
 }

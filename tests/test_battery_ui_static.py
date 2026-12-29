@@ -1506,35 +1506,6 @@ class BatteryUiStaticTests(unittest.TestCase):
                 path,
             )
 
-    def test_portrait_face_is_opaque_idle_free_and_fits_every_panel(self):
-        source = self.read(ROOT / "src" / "watchfaces" / "021-portrait.qml")
-        # Own opaque back: the face never shows the wallpaper.
-        self.assertRegex(
-            source,
-            r'objectName:\s*"portraitBack"\s*anchors\.fill:\s*parent\s*'
-            r'color:\s*"#000000"',
-        )
-        self.assertNotRegex(source, r"\bopacity\s*:")
-        # Art fills any panel shape; text stays in the round-safe square.
-        self.assertIn("fillMode: Image.PreserveAspectCrop", source)
-        self.assertIn("Math.min(width, height)", source)
-        # The art is only held while the face is visible and awake.
-        self.assertIn("active: face.renderingActive && !face.ambient", source)
-        # Nothing runs while idle: no timers, animations, canvases or seconds.
-        self.assertNotRegex(
-            source, r"\bTimer\s*\{|Animation|Behavior on|Canvas\s*\{|callLater")
-        self.assertNotIn("ConfigurationValue", source)
-        # Steps and battery sit on the hair above the clock.
-        self.assertRegex(source, r"(?s)portraitStats.*?y:\s*parent\.height \* 0\.13")
-        self.assertRegex(source, r"(?s)portraitTime.*?y:\s*parent\.height \* 0\.70")
-        art = ROOT / "src" / "watchfaces-img" / "portrait.jpg"
-        self.assertTrue(art.is_file())
-        self.assertLess(art.stat().st_size, 64 * 1024)
-        for size in (112, 128, 144, 160, 182):
-            preview = (ROOT / "src" / "watchfaces-preview" / str(size)
-                       / "021-portrait.png")
-            self.assertTrue(preview.is_file(), preview)
-
     def test_gshock_lcd_face_is_minute_driven_idle_free_and_complete(self):
         source = self.read(ROOT / "src" / "watchfaces" / "022-gshock-lcd.qml")
         helper = self.read(ROOT / "src" / "qml" / "GShockLcd.js")
@@ -1581,7 +1552,7 @@ class BatteryUiStaticTests(unittest.TestCase):
         settings_sources = list(SETTINGS.glob("*.qml"))
         watchfaces = list((ROOT / "src" / "watchfaces").glob("*.qml"))
         launchers = list((ROOT / "src" / "applauncher").glob("*.qml"))
-        self.assertGreaterEqual(len(watchfaces), 24)
+        self.assertGreaterEqual(len(watchfaces), 23)
         self.assertGreaterEqual(len(launchers), 7)
 
         for path in watchfaces + launchers:
