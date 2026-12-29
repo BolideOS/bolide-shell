@@ -270,19 +270,21 @@ ListView {
     clip: true
     boundsBehavior: Flickable.DragOverBounds
 
-    // A card with a graph takes a third of the list; a name-only card is
-    // shorter. A card never gets shorter than its content needs.
+    // Every card, name-only ones (apps, Start Workout, Edit) included, takes
+    // a third of the list, so each is an easy target. A card never gets
+    // shorter than its content needs.
     readonly property real cardHeight:
-        Math.max(1, Math.round(height / GlanceStyle.targetVisibleCards))
+        Math.max(GlanceStyle.cardMinHeight,
+                 Math.round(height / GlanceStyle.targetVisibleCards))
 
     property int currentPos: 0
     property bool pullingFromTop: false
 
     // The card under a line across the middle of the viewport is the selected
-    // one. The line runs from the middle of the shortest card at the top of
-    // the list to the middle of the shortest card at the bottom, so every
-    // card, the first and the last too, is selected at some scroll position.
-    readonly property real selectionInset: GlanceStyle.cardMinHeight / 2
+    // one. The line runs from the middle of the first card at the top of the
+    // list to the middle of the last card at the bottom, so every card, the
+    // first and the last too, is selected at some scroll position.
+    readonly property real selectionInset: cardHeight / 2
     readonly property real scrollRange: Math.max(0, contentHeight - height)
     readonly property real scrollProgress:
         scrollRange > 0
@@ -388,18 +390,13 @@ ListView {
                     glanceList.patchFor(catalogEntry.source),
                     glanceList.glanceContext)
                 : null
-            readonly property real baseHeight:
-                catalogEntry && catalogEntry.layout === "name-only"
-                ? GlanceStyle.cardMinHeight
-                : glanceList.cardHeight
-
             width: glanceList.width
             height:
                 !catalogEntry
                 ? 0
                 : item
-                  ? Math.max(baseHeight, item.preferredHeight)
-                  : baseHeight
+                  ? Math.max(glanceList.cardHeight, item.preferredHeight)
+                  : glanceList.cardHeight
             visible: !!catalogEntry
             source: "qrc:/qml/GlanceCard.qml"
             asynchronous: false

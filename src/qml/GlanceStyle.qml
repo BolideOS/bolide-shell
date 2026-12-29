@@ -31,7 +31,7 @@ QtObject {
     // About this many multi-line cards fit the list viewport; the card
     // height is derived from it and floored by what the text needs.
     readonly property int targetVisibleCards: 3
-    // Floor for single-line rows (name-only apps and the Edit row).
+    // Floor for a card on a very short list.
     readonly property real cardMinHeight: Dims.h(17)
     readonly property real cardPadding: Dims.l(1.8)
     readonly property real lineSpacing: Dims.l(1.0)

@@ -7,11 +7,11 @@
  *
  *   1  Activity   the day, the distance big, then time, pace and this
  *                 week's distance for the same kind of activity
- *   2  Details    average and maximum heart rate, calories and ascent
+ *   2+ History    recent workouts, newest first, three to a page
+ *   n  Details    average and maximum heart rate, calories and ascent
  *                 (left out when none of them was recorded)
  *
- * A tap on the first page opens the full workout list (action "workouts"),
- * so the list the glance used to open stays one tap away.
+ * Starting a workout is the Start Workout glance's job.
  *
  * Fitness computes everything (GlanceDaily::lastActivityDetail) and publishes
  * it as `record.detail` of the "recent-activity" glance ("last activity
@@ -19,7 +19,8 @@
  *   { v: 1, available, reason?,
  *     workout: { startMs, type, name, durationSec, distanceM, paceSecPerKm,
  *                avgHr, maxHr, calories, ascentM },       0 = unknown
- *     weekly:  { distanceM, count } }
+ *     weekly:  { distanceM, count },
+ *     history: [ { startMs, type, name, durationSec, distanceM, avgHr } ] }
  * Additive: unknown fields are ignored.
  *
  * Pure data in, pages out; no QML, no clock (nowMs is passed in).
@@ -35,6 +36,8 @@ var contractVersion = 1
 var accent = "workouts"
 var kmPerMile = 1.609344
 var feetPerMetre = 3.280839895
+// Three rows leave room for each row's day and time line.
+var historyPerPage = 3
 
 function isNumber(value) {
     return M.isNumber(value)
@@ -117,9 +120,44 @@ function summaryPage(d, ctx) {
                     "value": paceText(w.paceSecPerKm, miles),
                     "icon": "ios-speedometer-outline", "color": "orange" })
     rows.push(weeklyRow(d, ctx))
-    return M.withAction(
-        M.page("activity", accent, "LAST ACTIVITY", head, M.rows(rows),
-               ""), "workouts")
+    return M.page("activity", accent, "LAST ACTIVITY", head, M.rows(rows), "")
+}
+
+// "Today 07:05", "Mon 07:05", and a date once weekday names would repeat.
+function historyWhen(workout, ctx) {
+    var days = M.daysBetween(workout.startMs, ctx.nowMs)
+    var day = days === 0 ? "Today" : days === 1 ? "Yesterday"
+        : days < 7 ? M.shortWeekday(workout.startMs)
+                   : M.dateText(workout.startMs)
+    return day + " " + when(workout, ctx)
+}
+
+function historyRow(w, ctx) {
+    var sub = historyWhen(w, ctx)
+    if (positive(w.avgHr))
+        sub += " \u00b7 " + Math.round(w.avgHr) + " bpm"
+    else if (positive(w.distanceM))
+        sub += " \u00b7 " + distanceValue(w.distanceM, !!ctx.miles) + " "
+               + distanceUnit(!!ctx.miles)
+    return { "label": nameOf(w), "sub": sub,
+             "value": positive(w.durationSec) ? M.clockText(w.durationSec)
+                                              : "--",
+             "color": accent }
+}
+
+function historyPages(d, ctx) {
+    var list = Array.isArray(d.history) ? d.history : []
+    var entries = []
+    for (var i = 0; i < list.length; i++) {
+        if (list[i] && positive(list[i].startMs))
+            entries.push(historyRow(list[i], ctx))
+    }
+    var pages = []
+    for (var j = 0; j < entries.length; j += historyPerPage)
+        pages.push(M.page("history" + (pages.length || ""), accent,
+                          "HISTORY", null,
+                          M.rows(entries.slice(j, j + historyPerPage)), ""))
+    return pages
 }
 
 function heightText(metres, miles) {
@@ -162,7 +200,7 @@ function build(ctx) {
         return [M.emptyPage("activity", accent, "LAST ACTIVITY",
                             "No activity yet",
                             "Record a workout to see it here")]
-    var pages = [summaryPage(d, ctx)]
+    var pages = [summaryPage(d, ctx)].concat(historyPages(d, ctx))
     var more = detailsPage(d, ctx)
     if (more)
         pages.push(more)

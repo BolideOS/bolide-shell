@@ -62,8 +62,31 @@ TestCase {
         compare(items[2].label, "Weekly")
         compare(items[2].value, "31.00 km")
         compare(items[2].sub, "3 activities this week")
-        // A tap on the page opens the workout list.
-        compare(p.action, "workouts")
+        // Starting a workout is the Start Workout glance's job.
+        verify(!p.action)
+    }
+
+    function test_history_pages_follow_the_summary() {
+        var history = []
+        for (var i = 0; i < 6; i++)
+            history.push({ startMs: now - i * 86400000 - 3600000,
+                           type: "yoga", name: "", durationSec: 600 + i,
+                           distanceM: 0, avgHr: i === 0 ? 98 : 0 })
+        history[1].type = "run"
+        history[1].distanceM = 5200
+        var pages = LastActivity.build(ctx(detail({ history: history })))
+        compare(pages.map(function(p) { return p.id }),
+                ["activity", "history", "history1", "details"])
+        compare(Model.validatePages(pages).length, 0)
+        compare(pages[1].body.items.length, 3)
+        compare(pages[2].body.items.length, 3)
+        compare(pages[1].body.items[0].label, "Yoga")
+        compare(pages[1].body.items[0].sub, "Today 09:30 \u00b7 98 bpm")
+        compare(pages[1].body.items[0].value, "10:00")
+        compare(pages[1].body.items[1].sub,
+                "Yesterday 09:30 \u00b7 5.20 km")
+        compare(pages[1].body.items[2].sub, "Wed 09:30")
+        compare(pages[2].body.items[0].label, "Yoga")
     }
 
     function test_weekday_and_twelve_hour_clock() {

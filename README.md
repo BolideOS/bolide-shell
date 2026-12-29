@@ -55,7 +55,8 @@ graph line, and a value line (left, with an optional right-aligned value).
 `src/qml/GlanceCard.qml` draws one card and `src/qml/GlanceBar.qml` its graph
 (a thin full-goal line with a thicker progress line, or coloured segments with
 a notch on the active one). Name-only cards (Calculator, any installed app)
-and two-line cards (Weather, Last Activity) use the same view.
+and two-line cards (Weather, Last Activity) use the same view. Every card is
+the same height, a third of the list, so each is an easy target.
 Long and scaled text wraps and the card grows; nothing is clipped.
 The card at the middle of the list is the selected one, as on Garmin: its
 left bar is wider, in the same accent colour, over a tint of that colour, and
@@ -73,7 +74,8 @@ turns a catalogue entry and a Fitness record into the plain card model.
 The list is one persisted key, `/desktop/bolide/glances/list` (ordered ids).
 The default is Start Workout, Steps, Heart Rate, Calories, Calculator and
 Calendar, followed by a permanent Edit row that opens Settings -> Glances.
-Start Workout is a name-only card that opens the workout list. An id is a
+Start Workout is a name-only card that opens the workout list; the Last Activity
+detail shows the recent workouts below the last one. An id is a
 catalogue glance (for example `steps`, `sleep`, `hrv-status`,
 `notifications`) or `app:<desktop file>`, a name-only card for an installed
 app.

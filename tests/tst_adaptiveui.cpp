@@ -991,7 +991,7 @@ private slots:
     void trainingDetailPagesVerticallyThroughLoadAndRecovery();
     void trainingEffectDetailPagesAerobicAnaerobicWorkout();
     void enduranceDetailPredictsAndListsHikes();
-    void lastActivityDetailShowsTheActivityAndOpensTheWorkoutList();
+    void lastActivityDetailShowsTheActivityAndItsHistory();
     void stepsDetailPagesTodayWeekAndDistance();
     void heartRateDetailPagesNowAndWeek();
     void sleepDetailPagesNightPhasesAverageAndScore();
@@ -2901,7 +2901,7 @@ void TestAdaptiveUi::enduranceDetailPredictsAndListsHikes()
     QTRY_VERIFY(!stack->property("currentLayer").value<QObject *>());
 }
 
-void TestAdaptiveUi::lastActivityDetailShowsTheActivityAndOpensTheWorkoutList()
+void TestAdaptiveUi::lastActivityDetailShowsTheActivityAndItsHistory()
 {
     applyScale(QStringLiteral("standard"), QStringLiteral("standard"));
     auto *stack = m_settingsRoot->findChild<QQuickItem *>(
@@ -2920,7 +2920,11 @@ void TestAdaptiveUi::lastActivityDetailShowsTheActivityAndOpensTheWorkoutList()
                   {"distanceM", 15010}, {"paceSecPerKm", 281},
                   {"avgHr", 152}, {"maxHr", 171}, {"calories", 930},
                   {"ascentM", 120}}},
-             {"weekly", QVariantMap{{"distanceM", 31000}, {"count", 3}}}}}}};
+             {"weekly", QVariantMap{{"distanceM", 31000}, {"count", 3}}},
+             {"history", QVariantList{QVariantMap{
+                  {"startMs", double(now - 3600000)}, {"type", "run"},
+                  {"name", "Morning run"}, {"durationSec", 4217},
+                  {"distanceM", 15010}, {"avgHr", 152}}}}}}}};
     emit m_glanceRegistry.glancesChanged();
     const auto restore = qScopeGuard([&] {
         m_glanceRegistry.glances.clear();
@@ -2934,7 +2938,7 @@ void TestAdaptiveUi::lastActivityDetailShowsTheActivityAndOpensTheWorkoutList()
     auto *layer = stack->property("currentLayer").value<QQuickItem *>();
     QQuickItem *pager = nullptr;
     QTRY_VERIFY((pager = namedItem(layer, QStringLiteral("detailPager"))));
-    QTRY_COMPARE(pager->property("count").toInt(), 2);
+    QTRY_COMPARE(pager->property("count").toInt(), 3);
 
     const auto shownTexts = [&]() {
         QStringList out;
@@ -2949,16 +2953,34 @@ void TestAdaptiveUi::lastActivityDetailShowsTheActivityAndOpensTheWorkoutList()
     QVERIFY(shownTexts().contains(QStringLiteral("4:41 /km")));
     QVERIFY(shownTexts().contains(QStringLiteral("31.00 km")));
 
-    // A tap on the page opens the workout list the glance used to open.
+    // A tap on the page does not leave the detail.
     const int requests = m_fitnessHost.workoutRequests();
     QTest::mouseClick(
         m_settingsWindow, Qt::LeftButton, Qt::NoModifier,
         pager->mapToScene(pager->boundingRect().center()).toPoint());
-    QTRY_COMPARE(m_fitnessHost.workoutRequests(), requests + 1);
+    QTest::qWait(30);
+    QCOMPARE(m_fitnessHost.workoutRequests(), requests);
+
+    VERIFY_NO_COLLISIONS(pager);
+    // A real upward swipe pages down, not only forward().
+    const QPoint from = pager->mapToScene(
+        QPointF(pager->width() / 2, pager->height() * 0.8)).toPoint();
+    const QPoint to = pager->mapToScene(
+        QPointF(pager->width() / 2, pager->height() * 0.2)).toPoint();
+    QTest::mousePress(m_settingsWindow, Qt::LeftButton, Qt::NoModifier, from);
+    for (int step = 1; step <= 12; ++step) {
+        QTest::mouseMove(
+            m_settingsWindow, from + (to - from) * step / 12, 16);
+    }
+    QTest::mouseRelease(
+        m_settingsWindow, Qt::LeftButton, Qt::NoModifier, to, 16);
+    QTRY_COMPARE(pager->property("currentIndex").toInt(), 1);
+    QTRY_VERIFY(shownTexts().contains(QStringLiteral("Morning run")));
+    QVERIFY(shownTexts().contains(QStringLiteral("HISTORY")));
 
     VERIFY_NO_COLLISIONS(pager);
     QVERIFY(QMetaObject::invokeMethod(pager, "forward"));
-    QTRY_COMPARE(pager->property("currentIndex").toInt(), 1);
+    QTRY_COMPARE(pager->property("currentIndex").toInt(), 2);
     QTRY_VERIFY(shownTexts().contains(QStringLiteral("152 bpm")));
     QVERIFY(shownTexts().contains(QStringLiteral("930 kcal")));
     QVERIFY(!pager->property("canGoForward").toBool());

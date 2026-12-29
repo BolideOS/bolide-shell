@@ -7,8 +7,7 @@
  * opened. It reads the record Fitness published for the "recent-activity"
  * glance (once, and again when the registry announces a change), so there is
  * no timer and no computation here: the numbers are Fitness's,
- * DetailsLastActivity.js lays them out. A tap on the first page opens the
- * workout list, which the glance used to open directly.
+ * DetailsLastActivity.js lays them out.
  *
  * BSD License — see project root for full text.
  */
@@ -39,11 +38,6 @@ Item {
     function refresh() {
         nowMs = Date.now()
         source.refresh()
-    }
-
-    function perform(action) {
-        if (action === "workouts")
-            fitnessHost.requestWorkoutsPage()
     }
 
     DetailRecordSource {
