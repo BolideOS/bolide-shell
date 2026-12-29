@@ -30,6 +30,15 @@ Item {
         Qt.formatDateTime(currentTime, "yyyy-MM-dd hh:mm")
     readonly property bool twelveHour:
         typeof use12H !== "undefined" && use12H.value
+    // "h:mm" without an AP token is still a 24-hour clock in Qt, so the
+    // 12-hour hour is worked out here; the AM/PM label is its own text.
+    readonly property string timeText: {
+        var hours = currentTime.getHours()
+        if (!twelveHour)
+            return Qt.formatTime(currentTime, "hh:mm")
+        return (hours % 12 === 0 ? 12 : hours % 12)
+            + Qt.formatTime(currentTime, ":mm")
+    }
     readonly property bool batteryKnown:
         typeof powerdDisplay !== "undefined" && powerdDisplay.batteryKnown
     readonly property int batteryLevel: batteryKnown ? powerdDisplay.batteryLevel : 0
@@ -69,9 +78,11 @@ Item {
             try {
                 var summary = JSON.parse(reply)
                 var steps = summary.steps
-                // A reachable store with no step rows today is a real 0.
+                // A reachable store with no step rows today is a real 0,
+                // unless powerd was off for part of it: then it is unknown.
                 var noRows = !!steps && steps.available === false
                         && steps.sample_count === 0 && steps.total === 0
+                        && !(steps.gap_seconds > 0) && !(steps.gap_windows > 0)
                 if (summary.version !== 1 || summary.day !== currentDay
                         || !steps
                         || (!noRows && (summary.available !== true
@@ -201,7 +212,7 @@ Item {
             y: parent.height * (face.twelveHour ? 0.28 : 0.30)
             width: parent.width
             height: parent.height * 0.32
-            text: Qt.formatTime(face.currentTime, face.twelveHour ? "h:mm" : "hh:mm")
+            text: face.timeText
             color: "#FFFFFF"
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter

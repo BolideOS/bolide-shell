@@ -37,7 +37,7 @@ TestCase {
 
         function push(component, properties) {
             pushed.push({component: component, properties: properties})
-            current = component.createObject(pageHost, properties)
+            current = component.createObject(pageHost, properties || {})
             return current
         }
 
@@ -53,6 +53,8 @@ TestCase {
         id: powerdDisplay
         property bool serviceAvailable: true
         property bool stateKnown: true
+        property bool inputPolicySupported: true
+        property bool chargerConnected: false
         property bool tiltEnabled: true
         property bool aodEnabled: false
         property string fault: ""
@@ -64,6 +66,7 @@ TestCase {
     Component { id: sectionComponent; BandScheduleSection { width: 360 } }
     Component { id: editPageComponent; BandScheduleEditPage {} }
     Component { id: pageComponent; PowerManagementPage { width: 360; height: 900 } }
+    Component { id: startPageComponent; BandStartPage { width: 360; height: 400 } }
 
     // ---- fixtures -------------------------------------------------------
 
@@ -156,6 +159,8 @@ TestCase {
         compare(info.bedtimeMinute, 1380)
         compare(info.wakeMinute, 420)
         compare(info.minBatteryPercent, 20)
+        compare(info.heartRate, false)
+        compare(info.heartRateSupported, false)
         compare(info.state, "armed")
         compare(info.vetoes, ["charger", "lease"])
         compare(info.last.entryEpoch, 100)
@@ -163,6 +168,15 @@ TestCase {
         compare(info.last.hook, "pass")
         compare(info.estimateMin, 0.1)
         compare(info.estimateMax, 0.3)
+
+        var hr = PowerManagementUi.bandInfoFromJson(bandJson({
+            "heart_rate": true, "heart_rate_supported": true}))
+        compare(hr.heartRate, true)
+        compare(hr.heartRateSupported, true)
+        hr = PowerManagementUi.bandInfoFromJson(bandJson({
+            "heart_rate": "yes", "heart_rate_supported": 1}))
+        compare(hr.heartRate, false)
+        compare(hr.heartRateSupported, false)
     }
 
     function test_band_info_from_json_rejects_garbage() {
@@ -204,6 +218,11 @@ TestCase {
         compare(PowerManagementUi.bandUpdateJson({"bedtime_minute": 1440}), "")
         compare(PowerManagementUi.bandUpdateJson({"wake_minute": 1.5}), "")
         compare(PowerManagementUi.bandUpdateJson({"enabled": "yes"}), "")
+        compare(PowerManagementUi.bandUpdateJson({"heart_rate": true}),
+                '{"heart_rate":true}')
+        compare(PowerManagementUi.bandUpdateJson({"heart_rate": false}),
+                '{"heart_rate":false}')
+        compare(PowerManagementUi.bandUpdateJson({"heart_rate": 1}), "")
         compare(PowerManagementUi.bandUpdateJson({}), "")
         compare(PowerManagementUi.bandUpdateJson(null), "")
     }
@@ -310,12 +329,20 @@ TestCase {
         compare(timer.id, "timer")
         compare(timer.time, "07:00")
         compare(timer.tone, "normal")
-        compare(lastOf({"entry_epoch": 1, "wake_epoch": localEpoch(0, 2, 15),
-                        "exit_cause": "key"}).id, "key")
-        compare(lastOf({"entry_epoch": 1, "wake_epoch": localEpoch(0, 2, 15),
-                        "exit_cause": "charger"}).id, "charger")
-        compare(lastOf({"entry_epoch": 1, "wake_epoch": localEpoch(0, 2, 15),
-                        "exit_cause": "unknown"}).id, "ended")
+        // powerd records only the planned wake, so early exits carry no time.
+        var key = lastOf({"entry_epoch": 1, "wake_epoch": localEpoch(0, 2, 15),
+                          "exit_cause": "key"})
+        compare(key.id, "key")
+        compare(key.time, "")
+        var charger = lastOf({"entry_epoch": 1,
+                              "wake_epoch": localEpoch(0, 2, 15),
+                              "exit_cause": "charger"})
+        compare(charger.id, "charger")
+        compare(charger.time, "")
+        var ended = lastOf({"entry_epoch": 1, "wake_epoch": localEpoch(0, 2, 15),
+                            "exit_cause": "unknown"})
+        compare(ended.id, "ended")
+        compare(ended.time, "")
         var open = lastOf({"entry_epoch": localEpoch(0, 23, 0)})
         compare(open.id, "entered")
         compare(open.time, "23:00")
@@ -352,12 +379,43 @@ TestCase {
         compare(find(section, "bandWakeButton").text, "Wake-up 07:00")
         compare(find(section, "bandUnavailableLabel").visible, false)
         compare(find(section, "bandStatusLabel").text,
-                "Next: powers off at 23:00 (tonight), wakes at 07:00")
+                "Next: powers off at 23:00 (tonight), wakes by 07:00")
         compare(find(section, "bandEstimateLabel").text,
                 "About 0.1-0.3% battery per hour")
         verify(find(section, "bandCopyLabel").text.indexOf(
             "Hold the side key for 15 seconds") >= 0)
         compare(MockBus.callsTo("SetBandSchedule").length, 0)
+    }
+
+    function test_sensor_choice_is_offered_only_when_supported() {
+        serve({})
+        var section = makeSection()
+        compare(find(section, "bandSensorsCycler").visible, false)
+        compare(find(section, "bandSensorsHint").visible, false)
+
+        serve({"heart_rate_supported": true})
+        section = makeSection()
+        compare(find(section, "bandSensorsCycler").visible, true)
+        compare(find(section, "bandSensorsCycler").enabled, true)
+        compare(find(section, "bandSensorsCycler").currentValue, false)
+        compare(find(section, "bandSensorsHint").visible, true)
+
+        serve({"heart_rate_supported": true, "available": false})
+        section = makeSection()
+        compare(find(section, "bandSensorsCycler").visible, false)
+    }
+
+    function test_sensor_choice_sends_only_the_heart_rate_flag() {
+        serveWritable({"heart_rate_supported": true})
+        var section = makeSection()
+        var cycler = find(section, "bandSensorsCycler")
+        cycler.choose(1)
+        compare(setPayloads(), ['{"heart_rate":true}'])
+        compare(cycler.currentValue, true)
+        compare(find(section, "bandScheduleSwitch").checked, true)
+        cycler.choose(0)
+        compare(setPayloads(), ['{"heart_rate":true}', '{"heart_rate":false}'])
+        compare(cycler.currentValue, false)
     }
 
     function test_section_off_state_shows_unchecked_switch() {
@@ -488,7 +546,22 @@ TestCase {
                         "exit_cause": "key", "hook": "pass"}})
         section = makeSection()
         compare(find(section, "bandLastLabel").text,
-                "Last: ended early by key hold at 02:30")
+                "Last: ended early by key hold")
+        section.destroy()
+
+        serve({"last": {"entry_epoch": localEpoch(-1, 23, 0),
+                        "wake_epoch": localEpoch(0, 3, 10),
+                        "exit_cause": "charger", "hook": "pass"}})
+        section = makeSection()
+        compare(find(section, "bandLastLabel").text,
+                "Last: ended early when charging started")
+        section.destroy()
+
+        serve({"last": {"entry_epoch": localEpoch(-1, 23, 0),
+                        "wake_epoch": localEpoch(0, 3, 10),
+                        "exit_cause": "unknown", "hook": "pass"}})
+        section = makeSection()
+        compare(find(section, "bandLastLabel").text, "Last: ended")
         section.destroy()
 
         serve({"last": {"entry_epoch": localEpoch(-1, 23, 0),
@@ -626,6 +699,231 @@ TestCase {
         verify(find(page, "sleepSectionHeader") !== null)
         compare(find(page, "bandScheduleSwitch").enabled, false)
         compare(find(page, "bandUnavailableLabel").visible, true)
+    }
+
+    function test_page_shows_only_the_linked_group() {
+        serve({})
+        var page = createTemporaryObject(
+            pageComponent, pageHost, {"highlightSection": "wifi"})
+        compare(find(page, "radiosSectionGroup").visible, true)
+        compare(find(page, "screenSectionGroup").visible, false)
+        compare(find(page, "sleepSectionGroup").visible, false)
+    }
+
+    // ---- Always-on display and tilt wake --------------------------------
+
+    function test_input_policy_switches_follow_the_backend() {
+        var page = createTemporaryObject(pageComponent, pageHost)
+        verify(page !== null)
+        compare(find(page, "wakeOnTiltSwitch").enabled, true)
+        compare(find(page, "alwaysOnDisplaySwitch").enabled, true)
+        compare(find(page, "alwaysOnDisplayNote").text,
+                "Applied by bolide-powerd")
+
+        powerdDisplay.inputPolicySupported = false
+        compare(find(page, "wakeOnTiltSwitch").enabled, false)
+        compare(find(page, "alwaysOnDisplaySwitch").enabled, false)
+        compare(find(page, "wakeOnTiltNote").text, "Not supported on this watch")
+        compare(find(page, "alwaysOnDisplayNote").text,
+                "Not supported on this watch")
+        powerdDisplay.inputPolicySupported = true
+    }
+
+    function test_input_policy_note_defers_to_an_unknown_state() {
+        powerdDisplay.inputPolicySupported = false
+        powerdDisplay.stateKnown = false
+        powerdDisplay.stateStatus = "unknown"
+        var page = createTemporaryObject(pageComponent, pageHost)
+        compare(find(page, "alwaysOnDisplaySwitch").enabled, false)
+        compare(find(page, "alwaysOnDisplayNote").text,
+                "Display policy unavailable: unknown")
+        compare(find(page, "wakeOnTiltNote").text,
+                "Turn this off to wake only by pressing the button.")
+        powerdDisplay.inputPolicySupported = true
+        powerdDisplay.stateKnown = true
+        powerdDisplay.stateStatus = ""
+    }
+
+    // ---- Screen timeout -------------------------------------------------
+
+    function test_timeout_choices_from_json() {
+        compare(PowerManagementUi.timeoutChoicesFromJson(
+            '{"choices":[5000,30000,120000]}'), [5000, 30000, 120000])
+        compare(PowerManagementUi.timeoutChoicesFromJson(
+            '{"choices":[5000,"x",-1,1.5,0,60000]}'), [5000, 60000])
+        compare(PowerManagementUi.timeoutChoicesFromJson("[5000,7000]"), null)
+        compare(PowerManagementUi.timeoutChoicesFromJson('{"choices":[]}'), null)
+        compare(PowerManagementUi.timeoutChoicesFromJson('{"choices":5}'), null)
+        compare(PowerManagementUi.timeoutChoicesFromJson("not json"), null)
+        compare(PowerManagementUi.timeoutChoicesFromJson(undefined), null)
+    }
+
+    function test_page_reads_the_timeout_choices_object() {
+        MockBus.handle("GetDisplayTimeoutChoicesMs", function() {
+            return '{"choices":[5000,30000,120000]}'
+        })
+        MockBus.handle("GetDisplayTimeoutMs", function() { return 30000 })
+        var page = createTemporaryObject(pageComponent, pageHost)
+        compare(page.timeoutChoicesMs, [5000, 30000, 120000])
+        compare(page.timeoutMs, 30000)
+        compare(page.timeoutLabels, ["5 s", "30 s", "2 min"])
+        compare(find(page, "screenTimeoutOption").currentIndex, 1)
+    }
+
+    function test_page_keeps_default_timeout_choices_on_a_bad_reply() {
+        MockBus.handle("GetDisplayTimeoutChoicesMs", function() {
+            return "[5000,30000]"
+        })
+        MockBus.handle("GetDisplayTimeoutMs", function() { return 15000 })
+        var page = createTemporaryObject(pageComponent, pageHost)
+        compare(page.timeoutChoicesMs,
+                [5000, 7000, 15000, 30000, 60000, 120000, 300000])
+        compare(page.timeoutMs, 15000)
+    }
+
+    function test_rejected_timeout_shows_the_value_powerd_keeps() {
+        MockBus.handle("GetDisplayTimeoutMs", function() { return 7000 })
+        MockBus.handle("SetDisplayTimeoutMs", function() { return false })
+        var page = createTemporaryObject(pageComponent, pageHost)
+        compare(page.timeoutMs, 7000)
+        find(page, "screenTimeoutOption").valueChanged(60000)
+        compare(MockBus.callsTo("SetDisplayTimeoutMs").length, 1)
+        compare(page.timeoutMs, 7000)
+    }
+
+    function test_failed_timeout_write_shows_the_value_powerd_keeps() {
+        MockBus.handle("GetDisplayTimeoutMs", function() { return 7000 })
+        MockBus.fail("SetDisplayTimeoutMs", "org.freedesktop.DBus.Error.NoReply")
+        var page = createTemporaryObject(pageComponent, pageHost)
+        find(page, "screenTimeoutOption").valueChanged(60000)
+        compare(page.timeoutMs, 7000)
+    }
+
+    function test_accepted_timeout_is_not_read_back() {
+        MockBus.handle("GetDisplayTimeoutMs", function() { return 7000 })
+        MockBus.handle("SetDisplayTimeoutMs", function() { return true })
+        var page = createTemporaryObject(pageComponent, pageHost)
+        var reads = MockBus.callsTo("GetDisplayTimeoutMs").length
+        find(page, "screenTimeoutOption").valueChanged(60000)
+        compare(page.timeoutMs, 60000)
+        compare(MockBus.callsTo("GetDisplayTimeoutMs").length, reads)
+    }
+
+    // ---- Start now ------------------------------------------------------
+
+    function test_start_now_stays_off_until_the_next_wake_up() {
+        var evening = new Date(2026, 5, 10, 21, 0).getTime() / 1000
+        compare(PowerManagementUi.startNowSeconds(23 * 60, evening), 7200)
+        compare(PowerManagementUi.startNowSeconds(7 * 60, evening), 25200)
+        compare(PowerManagementUi.startNowSeconds(21 * 60 + 1, evening), 240)
+    }
+
+    function test_start_button_opens_the_start_page() {
+        serve({})
+        var section = makeSection()
+        mouseClick(find(section, "bandStartButton"))
+        compare(layerStack.pushed.length, 1)
+        verify(find(layerStack.current, "bandStartConfirmButton") !== null)
+    }
+
+    function test_start_now_asks_for_entry_once_the_screen_is_off() {
+        serve({})
+        MockBus.handle("EnterBand", function() {
+            return '{"ok":true,"detail":"waiting_display_off"}'
+        })
+        var page = createTemporaryObject(startPageComponent, pageHost)
+        var button = find(page, "bandStartConfirmButton")
+        mouseClick(button)
+        var calls = MockBus.callsTo("EnterBand")
+        compare(calls.length, 1)
+        verify(/^idle:\d+$/.test(MockBus.payloadOf(calls[0])))
+        compare(find(page, "bandStartStatus").text, "Powering off now")
+        compare(button.enabled, false)
+    }
+
+    function test_start_now_shows_why_powerd_refused() {
+        serve({})
+        MockBus.handle("EnterBand", function() {
+            return '{"ok":false,"detail":"vetoes=display_on,charger"}'
+        })
+        var page = createTemporaryObject(startPageComponent, pageHost)
+        mouseClick(find(page, "bandStartConfirmButton"))
+        compare(find(page, "bandStartStatus").text,
+                "Take the watch off the charger first.")
+    }
+
+    function test_start_now_is_blocked_while_charging() {
+        serve({"vetoes": ["charger"]})
+        MockBus.handle("EnterBand", function() {
+            return '{"ok":true,"detail":"waiting_display_off"}'
+        })
+        var page = createTemporaryObject(startPageComponent, pageHost)
+        var button = find(page, "bandStartConfirmButton")
+        compare(button.opacity < 1, true)
+        compare(find(page, "bandStartStatus").text,
+                "Take the watch off the charger first.")
+        mouseClick(button)
+        compare(MockBus.callsTo("EnterBand").length, 0)
+    }
+
+    function test_start_now_tap_while_vetoed_rechecks_the_reason() {
+        serve({"vetoes": ["charger"]})
+        MockBus.handle("EnterBand", function() {
+            return '{"ok":true,"detail":"waiting_display_off"}'
+        })
+        var page = createTemporaryObject(startPageComponent, pageHost)
+        var button = find(page, "bandStartConfirmButton")
+        var reads = MockBus.callsTo("GetBandSchedule").length
+
+        // The charger came off without powerd announcing a new schedule.
+        serve({"vetoes": ["lease"]})
+        mouseClick(button)
+        compare(MockBus.callsTo("GetBandSchedule").length, reads + 1)
+        compare(MockBus.callsTo("EnterBand").length, 0)
+        compare(find(page, "bandStartStatus").text,
+                "A workout or other activity is still running.")
+
+        serve({})
+        mouseClick(button)
+        compare(MockBus.callsTo("EnterBand").length, 0)
+        compare(find(page, "bandStartStatus").text, "")
+        compare(button.opacity, 1)
+
+        mouseClick(button)
+        compare(MockBus.callsTo("EnterBand").length, 1)
+    }
+
+    function test_start_now_rechecks_when_the_charger_changes() {
+        serve({})
+        var page = createTemporaryObject(startPageComponent, pageHost)
+        compare(find(page, "bandStartStatus").text, "")
+        var reads = MockBus.callsTo("GetBandSchedule").length
+
+        serve({"vetoes": ["charger"]})
+        powerdDisplay.chargerConnected = true
+        compare(MockBus.callsTo("GetBandSchedule").length, reads + 1)
+        compare(find(page, "bandStartStatus").text,
+                "Take the watch off the charger first.")
+
+        serve({})
+        powerdDisplay.chargerConnected = false
+        compare(MockBus.callsTo("GetBandSchedule").length, reads + 2)
+        compare(find(page, "bandStartStatus").text, "")
+    }
+
+    function test_start_now_rechecks_when_shown_again() {
+        serve({"vetoes": ["lease"]})
+        var page = createTemporaryObject(startPageComponent, pageHost)
+        compare(find(page, "bandStartStatus").text,
+                "A workout or other activity is still running.")
+        var reads = MockBus.callsTo("GetBandSchedule").length
+
+        page.visible = false
+        compare(MockBus.callsTo("GetBandSchedule").length, reads)
+        serve({})
+        page.visible = true
+        compare(MockBus.callsTo("GetBandSchedule").length, reads + 1)
+        compare(find(page, "bandStartStatus").text, "")
     }
 
     // ---- previously covered helpers -------------------------------------

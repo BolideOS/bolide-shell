@@ -36,13 +36,20 @@ TestCase {
     function test_default_list_is_the_confirmed_one() {
         compare(GlanceCatalog.listKey, "/desktop/bolide/glances/list")
         compare(JSON.stringify(GlanceCatalog.defaultList), JSON.stringify([
-            "steps", "heart-rate", "calories",
+            "start-workout", "steps", "heart-rate", "calories",
             "app:bolide-calculator.desktop", "calendar"]))
         verify(GlanceCatalog.ids.indexOf("recovery-time") >= 0)
         verify(GlanceCatalog.ids.indexOf("workouts") >= 0)
         verify(GlanceCatalog.ids.indexOf("activity") < 0)
         verify(GlanceCatalog.defaultList.indexOf("workouts") < 0)
         verify(GlanceCatalog.defaultList.indexOf("recovery-time") < 0)
+    }
+
+    function test_start_workout_glance_opens_the_workout_list() {
+        var entry = entryFor("start-workout")
+        compare(entry.target, "workouts")
+        compare(GlanceData.cardModel(entry, null, null, {}).layout,
+                "name-only")
     }
 
     // Health, Altimeter, Floors Climbed, Body Battery, Pulse Ox and

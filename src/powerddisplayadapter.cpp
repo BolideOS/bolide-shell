@@ -24,6 +24,7 @@ PowerdDisplayAdapter::PowerdDisplayAdapter(
     , m_requestTimeoutMs(DEFAULT_REQUEST_TIMEOUT_MS)
     , m_serviceAvailable(transport && transport->available())
     , m_stateKnown(false)
+    , m_inputPolicySupported(true)
     , m_telemetryKnown(false)
     , m_telemetryGeneration(-1)
     , m_batteryKnown(false)
@@ -83,6 +84,11 @@ bool PowerdDisplayAdapter::serviceAvailable() const
 bool PowerdDisplayAdapter::stateKnown() const
 {
     return m_stateKnown;
+}
+
+bool PowerdDisplayAdapter::inputPolicySupported() const
+{
+    return m_inputPolicySupported;
 }
 
 bool PowerdDisplayAdapter::telemetryKnown() const
@@ -686,6 +692,15 @@ void PowerdDisplayAdapter::applyState(const QJsonObject &state)
 
     const QJsonObject display = state.value(
         QStringLiteral("display")).toObject();
+    // Older powerd builds omit the key and always support input policy.
+    const QJsonValue inputPolicyValue =
+        state.value(QStringLiteral("input_policy_supported"));
+    const bool inputPolicySupported =
+        !inputPolicyValue.isBool() || inputPolicyValue.toBool();
+    if (m_inputPolicySupported != inputPolicySupported) {
+        m_inputPolicySupported = inputPolicySupported;
+        emit inputPolicySupportedChanged();
+    }
     const QJsonObject battery = state.value(
         QStringLiteral("battery")).toObject();
     const auto valueFor = [&state](const QJsonObject &nested,

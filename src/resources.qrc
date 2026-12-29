@@ -109,6 +109,7 @@
         <file alias="settings/RadioOffScheduleEditPage.qml">qml/settings/RadioOffScheduleEditPage.qml</file>
         <file alias="settings/BandScheduleSection.qml">qml/settings/BandScheduleSection.qml</file>
         <file alias="settings/BandScheduleEditPage.qml">qml/settings/BandScheduleEditPage.qml</file>
+        <file alias="settings/BandStartPage.qml">qml/settings/BandStartPage.qml</file>
         <file alias="settings/PowerManagementPage.qml">qml/settings/PowerManagementPage.qml</file>
         <file alias="settings/PowerManagementLinkRow.qml">qml/settings/PowerManagementLinkRow.qml</file>
         <file alias="settings/WiFiPage.qml">qml/settings/WiFiPage.qml</file>

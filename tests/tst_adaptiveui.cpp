@@ -603,6 +603,7 @@ class MockPowerdDisplay : public QObject
     Q_OBJECT
     Q_PROPERTY(bool serviceAvailable READ serviceAvailable CONSTANT)
     Q_PROPERTY(bool stateKnown READ stateKnown CONSTANT)
+    Q_PROPERTY(bool inputPolicySupported READ inputPolicySupported CONSTANT)
     Q_PROPERTY(bool tapEnabled READ tapEnabled NOTIFY tapEnabledChanged)
     Q_PROPERTY(QString fault READ fault CONSTANT)
     Q_PROPERTY(QString stateStatus READ stateStatus CONSTANT)
@@ -614,6 +615,7 @@ class MockPowerdDisplay : public QObject
 public:
     bool serviceAvailable() const { return true; }
     bool stateKnown() const { return false; }
+    bool inputPolicySupported() const { return true; }
     bool tapEnabled() const { return m_tapEnabled; }
     QString fault() const { return QString(); }
     QString stateStatus() const { return QStringLiteral("unknown"); }
@@ -1014,6 +1016,7 @@ private slots:
     void settingsMenuOpensByPointer_data();
     void settingsMenuOpensByPointer();
     void batteryHistoryScrollsBelowTheProfile();
+    void batteryHubRowsOpenTheirPages();
     void settingsTextStaysInsideTheViewportAtShellScale();
     void nestedEditorsLoadAtMaximumScale();
     void actualWatchfaceHoldOnlyCommitsAfterStationaryPress_data();
@@ -1029,6 +1032,10 @@ private slots:
     void bundledStrideBackgroundsCanBeSelected();
     void lowPowerFaceReadsOnlyTodaysStepsWhileAwake();
     void lowPowerFaceShowsHeartRateAndDimsWhenStale();
+    void lowPowerFaceShowsATwelveHourClock_data();
+    void lowPowerFaceShowsATwelveHourClock();
+    void stepFacesTreatAGapAsUnknownSteps_data();
+    void stepFacesTreatAGapAsUnknownSteps();
     void minuteWatchfacesLoad_data();
     void minuteWatchfacesLoad();
     void actualGlanceSwipeReturnsToWatchFaceFromBeginning_data();
@@ -4351,8 +4358,8 @@ void TestAdaptiveUi::todayWeatherShowsWholeDegreesOnlyWhenSynced()
             QStringLiteral("localeManager"), static_cast<QObject *>(nullptr));
         day0.setValue(0);
         id.setValue(QString());
-        low.setValue(273);
-        high.setValue(273);
+        low.setValue(0);
+        high.setValue(0);
         fahrenheit.setValue(false);
     });
 
@@ -4379,10 +4386,16 @@ void TestAdaptiveUi::todayWeatherShowsWholeDegreesOnlyWhenSynced()
     QVERIFY(!find("todayWeatherTemps")->isVisible());
     QVERIFY(!find("todayWeatherIcon")->isVisible());
 
-    // Day 2 of a forecast synced two days ago: fractional Kelvin becomes
-    // whole degrees, not 8.149999999999977.
+    // A synced day whose temperature keys are missing is not drawn as 0 C.
     day0.setValue(QDateTime::currentSecsSinceEpoch() - 2 * 86400);
     id.setValue(600);
+    QTest::qWait(50);
+    QVERIFY(!find("todayWeatherTemps")->isVisible());
+    QCOMPARE(find("todayWeatherTemps")->property("text").toString().trimmed(),
+             QString());
+
+    // Day 2 of a forecast synced two days ago: fractional Kelvin becomes
+    // whole degrees, not 8.149999999999977.
     low.setValue(281.15);
     high.setValue(290.15);
     QTRY_VERIFY(find("todayWeatherTemps")->isVisible());
@@ -4553,8 +4566,10 @@ void TestAdaptiveUi::batteryHistoryScrollsBelowTheProfile()
 {
     for (const QString &size : {QStringLiteral("standard"), QStringLiteral("extra-large")}) {
         applyScale(size, size, QStringLiteral("DejaVu Sans"));
-        QVERIFY(QMetaObject::invokeMethod(m_settingsRoot, "openPage",
-                                          Q_ARG(QVariant, QStringLiteral("powermanager"))));
+        QVERIFY(QMetaObject::invokeMethod(
+            m_settingsRoot, "openPageWithProperties",
+            Q_ARG(QVariant, QStringLiteral("powermanager")),
+            Q_ARG(QVariant, QVariant(QVariantMap{{"view", "health"}}))));
         auto *scroll = m_settingsRoot->findChild<QQuickItem *>(QStringLiteral("batteryManagerScroll"));
         auto *heading = m_settingsRoot->findChild<QQuickItem *>(QStringLiteral("batteryHistoryHeading"));
         auto *graph = m_settingsRoot->findChild<QQuickItem *>(QStringLiteral("batteryManagerHistoryGraph"));
@@ -4583,6 +4598,33 @@ void TestAdaptiveUi::batteryHistoryScrollsBelowTheProfile()
         QVERIFY(chartInView.top() >= 0 && chartInView.top() < scroll->height());
         if (chartInView.height() <= scroll->height())
             QVERIFY(scroll->boundingRect().contains(chartInView));
+        QVERIFY(QMetaObject::invokeMethod(m_settingsRoot, "backToMainMenu"));
+        QTRY_VERIFY(!m_settingsRoot->findChild<QQuickItem *>(QStringLiteral("batteryManagerScroll")));
+    }
+}
+
+void TestAdaptiveUi::batteryHubRowsOpenTheirPages()
+{
+    applyScale(QStringLiteral("standard"), QStringLiteral("standard"));
+    const QList<QPair<QString, QString>> rows = {
+        {"batteryHubLowPower", "sleepSectionGroup"},
+        {"batteryHubModes", "batteryModesView"},
+        {"batteryHubScreen", "screenSectionGroup"},
+        {"batteryHubRadios", "radiosSectionGroup"},
+        {"batteryHubHealth", "batteryHealthView"},
+    };
+    for (const auto &row : rows) {
+        QVERIFY(QMetaObject::invokeMethod(m_settingsRoot, "openPage",
+                                          Q_ARG(QVariant, QStringLiteral("powermanager"))));
+        QQuickItem *link = nullptr;
+        QTRY_VERIFY((link = m_settingsRoot->findChild<QQuickItem *>(row.first)));
+        QTest::qWait(400);
+        QVERIFY(QMetaObject::invokeMethod(link, "clicked"));
+        QTRY_VERIFY2(([&] {
+            const auto items = m_settingsRoot->findChildren<QQuickItem *>(row.second);
+            return std::any_of(items.begin(), items.end(),
+                               [](QQuickItem *item) { return item->isVisible(); });
+        }()), qPrintable(row.second));
         QVERIFY(QMetaObject::invokeMethod(m_settingsRoot, "backToMainMenu"));
         QTRY_VERIFY(!m_settingsRoot->findChild<QQuickItem *>(QStringLiteral("batteryManagerScroll")));
     }
@@ -5501,6 +5543,110 @@ void TestAdaptiveUi::lowPowerFaceShowsHeartRateAndDimsWhenStale()
     QCOMPARE(face->property("hrBpm").toInt(), -1);
     QCOMPARE(face->findChild<QQuickItem *>(QStringLiteral("lowPowerHr"))
                  ->property("text").toString(), QStringLiteral("--"));
+}
+
+void TestAdaptiveUi::lowPowerFaceShowsATwelveHourClock_data()
+{
+    QTest::addColumn<QTime>("time");
+    QTest::addColumn<bool>("twelveHour");
+    QTest::addColumn<QString>("expected");
+    QTest::newRow("evening") << QTime(18, 7) << true << QStringLiteral("6:07");
+    QTest::newRow("morning") << QTime(9, 4) << true << QStringLiteral("9:04");
+    QTest::newRow("midnight") << QTime(0, 5) << true << QStringLiteral("12:05");
+    QTest::newRow("noon") << QTime(12, 30) << true << QStringLiteral("12:30");
+    QTest::newRow("24 hour evening") << QTime(18, 7) << false << QStringLiteral("18:07");
+    QTest::newRow("24 hour morning") << QTime(7, 4) << false << QStringLiteral("07:04");
+}
+
+void TestAdaptiveUi::lowPowerFaceShowsATwelveHourClock()
+{
+    QFETCH(QTime, time);
+    QFETCH(bool, twelveHour);
+    QFETCH(QString, expected);
+    MockWallClock clock;
+    clock.setTime(QDateTime(QDate(2026, 12, 9), time));
+    MockConfigurationValue format;
+    format.setValue(twelveHour);
+    QQmlContext context(m_engine->rootContext());
+    context.setContextProperty(QStringLiteral("wallClock"), &clock);
+    context.setContextProperty(QStringLiteral("watchfacePreview"), true);
+    context.setContextProperty(QStringLiteral("use12H"), &format);
+    QQmlComponent component(m_engine, QUrl::fromLocalFile(
+        QStringLiteral(LOWPOWER_WATCHFACE_QML)));
+    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+    const std::unique_ptr<QQuickItem> face(
+        qobject_cast<QQuickItem *>(component.create(&context)));
+    QVERIFY2(face, qPrintable(component.errorString()));
+    face->setSize(QSizeF(320, 360));
+    QCOMPARE(face->findChild<QQuickItem *>(QStringLiteral("lowPowerTime"))
+                 ->property("text").toString(), expected);
+    QCOMPARE(face->findChild<QQuickItem *>(QStringLiteral("lowPowerAmPm"))
+                 ->property("visible").toBool(), twelveHour);
+}
+
+void TestAdaptiveUi::stepFacesTreatAGapAsUnknownSteps_data()
+{
+    QTest::addColumn<QString>("filename");
+    QTest::addColumn<QString>("health");
+    QTest::addColumn<QString>("refresh");
+    QTest::newRow("stride") << "020-stride.qml" << "strideHealth" << "refreshSteps";
+    QTest::newRow("portrait") << "021-portrait.qml" << "portraitHealth" << "refreshSteps";
+    QTest::newRow("g-shock") << "022-gshock-lcd.qml" << "gshockLcdHealth" << "refreshSummary";
+    QTest::newRow("low power") << "023-lowpower.qml" << "lowPowerHealth" << "refreshSummary";
+}
+
+void TestAdaptiveUi::stepFacesTreatAGapAsUnknownSteps()
+{
+    QFETCH(QString, filename);
+    QFETCH(QString, health);
+    QFETCH(QString, refresh);
+    MockWallClock clock;
+    clock.setTime(QDateTime(QDate(2026, 12, 9), QTime(10, 8)));
+    clock.setEnabled(false);
+    QQmlContext context(m_engine->rootContext());
+    context.setContextProperty(QStringLiteral("wallClock"), &clock);
+    context.setContextProperty(QStringLiteral("watchfacePreview"), false);
+    context.setContextProperty(QStringLiteral("watchfaceVisible"), true);
+    context.setContextProperty(QStringLiteral("displayAmbient"), false);
+    const QDir faces(QFileInfo(QStringLiteral(STRIDE_WATCHFACE_QML)).absolutePath());
+    QQmlComponent component(m_engine, QUrl::fromLocalFile(faces.filePath(filename)));
+    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+    const std::unique_ptr<QQuickItem> face(
+        qobject_cast<QQuickItem *>(component.create(&context)));
+    QVERIFY2(face, qPrintable(component.errorString()));
+    face->setSize(QSizeF(320, 360));
+    auto *mock = face->findChild<MockDBusInterface *>(health);
+    QVERIFY(mock);
+    clock.setEnabled(true);
+
+    auto stepsReply = [](bool available, int total, int sampleCount,
+                         int gapSeconds, int gapWindows) {
+        QJsonObject steps{{"available", available}, {"total", total},
+                          {"sample_count", sampleCount}, {"latest_ts_ms", 0}};
+        if (gapSeconds >= 0)
+            steps.insert(QStringLiteral("gap_seconds"), gapSeconds);
+        if (gapWindows >= 0)
+            steps.insert(QStringLiteral("gap_windows"), gapWindows);
+        return QString::fromUtf8(QJsonDocument(QJsonObject{
+            {"version", 1}, {"available", available},
+            {"day", QStringLiteral("2026-12-09")}, {"steps", steps}
+        }).toJson(QJsonDocument::Compact));
+    };
+    auto reply = [&](const QString &json) {
+        QMetaObject::invokeMethod(face.get(), qPrintable(refresh));
+        mock->replyHealth(json);
+        return face->property("todaySteps").toDouble();
+    };
+
+    // No step rows and no gap: a real 0.
+    QCOMPARE(reply(stepsReply(false, 0, 0, 0, 0)), 0.0);
+    QCOMPARE(reply(stepsReply(false, 0, 0, -1, -1)), 0.0);
+    // powerd was off for part of the day: the steps are unknown, not 0.
+    QCOMPARE(reply(stepsReply(false, 0, 0, 21600, 2)), -1.0);
+    QCOMPARE(reply(stepsReply(false, 0, 0, 0, 1)), -1.0);
+    QCOMPARE(reply(stepsReply(false, 0, 0, 600, 0)), -1.0);
+    // Counted steps are still shown when a gap exists.
+    QCOMPARE(reply(stepsReply(true, 120, 3, 21600, 2)), 120.0);
 }
 
 void TestAdaptiveUi::minuteWatchfacesLoad_data()

@@ -268,8 +268,8 @@ Item {
                 section: "wifi"
                 //% "Schedule Wi-Fi off"
                 title: qsTr("Schedule Wi-Fi off")
-                //% "Power management"
-                subtitle: qsTr("Power management")
+                //% "Battery"
+                subtitle: qsTr("Battery")
             }
 
             Item { width: 1; height: Dims.h(14) }

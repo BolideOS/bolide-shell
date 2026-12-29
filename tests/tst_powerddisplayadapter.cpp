@@ -121,6 +121,7 @@ private slots:
     void init();
     void lateServiceRefreshesState();
     void staleGenerationCannotRewriteState();
+    void inputPolicySupportFollowsPowerd();
     void ambiguousPolicyDoesNotApplyOptimistically();
     void rejectedPolicyReportsFault();
     void leaseAcquireRenewRelease();
@@ -256,6 +257,43 @@ void TestPowerdDisplayAdapter::staleGenerationCannotRewriteState()
     QVERIFY(m_adapter->tapEnabled());
     QVERIFY(!m_adapter->displayOn());
     QCOMPARE(m_adapter->stateGeneration(), 11);
+}
+
+void TestPowerdDisplayAdapter::inputPolicySupportFollowsPowerd()
+{
+    QVERIFY(m_adapter->inputPolicySupported());
+    QSignalSpy changed(m_adapter,
+                       &PowerdDisplayAdapter::inputPolicySupportedChanged);
+
+    m_transport->setAvailable(true);
+    m_transport->sendState(m_transport->stateRequests.last(), state(10));
+    QVERIFY(m_adapter->stateKnown());
+    QVERIFY(m_adapter->inputPolicySupported());
+    QCOMPARE(changed.count(), 0);
+
+    QJsonObject unsupported = state(11);
+    unsupported[QStringLiteral("input_policy_supported")] = false;
+    m_transport->sendStateSignal(unsupported);
+    QVERIFY(!m_adapter->inputPolicySupported());
+    QCOMPARE(changed.count(), 1);
+
+    QJsonObject supported = state(12);
+    supported[QStringLiteral("input_policy_supported")] = true;
+    m_transport->sendStateSignal(supported);
+    QVERIFY(m_adapter->inputPolicySupported());
+    QCOMPARE(changed.count(), 2);
+
+    // A missing or malformed key means supported.
+    QJsonObject unsupportedAgain = state(13);
+    unsupportedAgain[QStringLiteral("input_policy_supported")] = false;
+    m_transport->sendStateSignal(unsupportedAgain);
+    QVERIFY(!m_adapter->inputPolicySupported());
+    m_transport->sendStateSignal(state(14));
+    QVERIFY(m_adapter->inputPolicySupported());
+    QJsonObject malformed = state(15);
+    malformed[QStringLiteral("input_policy_supported")] = QStringLiteral("no");
+    m_transport->sendStateSignal(malformed);
+    QVERIFY(m_adapter->inputPolicySupported());
 }
 
 void TestPowerdDisplayAdapter::ambiguousPolicyDoesNotApplyOptimistically()

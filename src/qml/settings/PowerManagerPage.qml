@@ -12,6 +12,12 @@
  * GNU General Public License for more details.
  */
 
+/*
+ * Battery — the one place for power settings. The hub shows the level and
+ * the estimate with large rows into sub-pages; view "modes" holds the power
+ * modes and view "health" the current state, battery health and history.
+ */
+
 import QtQuick 2.9
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
@@ -19,9 +25,15 @@ import org.bolide.theme 1.0
 import org.bolide.shellui 1.0
 import Nemo.DBus 2.0
 import "BatteryUi.js" as BatteryUi
+import "PowerManagementUi.js" as PowerManagementUi
+import "SyncSchedule.js" as SyncSchedule
 
 Item {
     id: root
+
+    // "" is the hub; "modes" and "health" are its sub-pages.
+    property string view: ""
+    readonly property real rowHeight: UiScale.controlPx(Dims.h(19))
 
     property string activeProfileId: ""
     property var activeProfile: ({})
@@ -29,6 +41,7 @@ Item {
     property var currentState: ({})
     property var batteryHistory: []
     property var batteryPrediction: BatteryUi.emptyBatteryPrediction()
+    property var bandInfo: null
 
     property string profilesState: "loading"
     property string activeProfileState: "loading"
@@ -36,6 +49,7 @@ Item {
     property string currentStateLoadState: "loading"
     property string historyState: "loading"
     property string predictionState: "loading"
+    property string bandState: "loading"
 
     property string profilesFault: ""
     property string activeProfileFault: ""
@@ -51,6 +65,7 @@ Item {
     property int currentStateRequest: 0
     property int historyRequest: 0
     property int predictionRequest: 0
+    property int bandRequest: 0
 
     readonly property var batteryTelemetry:
         BatteryUi.batteryTelemetry(currentState)
@@ -74,6 +89,36 @@ Item {
     Component {
         id: chargeLimitLayer
         ChargeLimitPage {}
+    }
+
+    function openSettings(key, properties) {
+        app.openPageWithProperties(key, properties)
+    }
+
+    function lowPowerLabel() {
+        if (bandState === "loading")
+            //% "Loading schedule"
+            return qsTr("Loading schedule")
+        if (!bandInfo || !bandInfo.available)
+            //% "Not available on this build"
+            return qsTr("Not available on this build")
+        var text = bandInfo.enabled
+            ? SyncSchedule.clockText(bandInfo.bedtimeMinute) + " - "
+                + SyncSchedule.clockText(bandInfo.wakeMinute)
+            //% "Bedtime schedule off"
+            : qsTr("Bedtime schedule off")
+        if (bandInfo.heartRateSupported && bandInfo.heartRate)
+            //% "%1, heart rate on"
+            text = qsTr("%1, heart rate on").arg(text)
+        return text
+    }
+
+    function activeProfileLabel() {
+        if (activeProfileState === "ready")
+            return activeProfile.name
+        if (activeProfileState === "loading")
+            return qsTr("Loading active profile")
+        return qsTr("Active profile unavailable")
     }
 
     function chargeLimitLabel() {
@@ -125,6 +170,10 @@ Item {
                     .arg(durationLabel(batteryPrediction.hoursToFull))
             return qsTr("Charging; time to full unavailable")
         }
+
+        // A drain estimate is meaningless while external power is connected.
+        if (batteryTelemetry.chargerConnected)
+            return qsTr("Running on charger power")
 
         if (batteryPrediction.hoursRemaining > 0) {
             var result = qsTr("About %1 remaining")
@@ -375,6 +424,23 @@ Item {
             })
         }
 
+        function loadBandSchedule() {
+            var request = ++bandRequest
+            typedCall("GetBandSchedule", [], function(result) {
+                if (request !== bandRequest)
+                    return
+                bandInfo = PowerManagementUi.bandInfoFromJson(result)
+                bandState = "ready"
+            }, function(error) {
+                if (request !== bandRequest)
+                    return
+                // An older powerd has no GetBandSchedule at all.
+                console.log("Power Saver schedule D-Bus error:", error)
+                bandInfo = null
+                bandState = "ready"
+            })
+        }
+
         function refreshBattery() {
             loadCurrentState()
             loadBatteryHistory()
@@ -385,6 +451,7 @@ Item {
             loadProfiles()
             loadActiveProfile()
             loadHealthSettings()
+            loadBandSchedule()
             refreshBattery()
         }
 
@@ -410,6 +477,10 @@ Item {
 
         function healthSettingsChanged() {
             loadHealthSettings()
+        }
+
+        function bandScheduleChanged() {
+            loadBandSchedule()
         }
 
         function chargeLimitChanged() {
@@ -447,456 +518,555 @@ Item {
             id: contentColumn
             width: parent.width
             bottomPadding: DeviceSpecs.hasRoundScreen ? Dims.h(14) : Dims.h(8)
-            spacing: Dims.h(1.5)
 
-            MouseArea {
-                id: profileSelector
+            // ───── Hub ─────
+            Column {
+                objectName: "batteryHubView"
                 width: parent.width
-                height: Math.max(
-                    UiScale.controlPx(Dims.h(15)), profileCard.height)
-                enabled: activeProfileState === "ready"
-                onClicked: layerStack.push(profileSelectorLayer)
+                spacing: Dims.h(1.5)
+                visible: root.view === ""
 
-                Rectangle {
-                    id: profileCard
-                    width: parent.width - Dims.w(4)
-                    height: profileCardColumn.implicitHeight + Dims.h(4)
+                AdaptiveLabel {
+                    objectName: "batteryHubStatus"
+                    width: parent.width * 0.9
                     anchors.horizontalCenter: parent.horizontalCenter
-                    radius: 4
-                    color: "transparent"
-                    border.color: Theme.graphBorderColor
-                    border.width: 1
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                    text: batteryStatusLabel()
+                    font.pixelSize: UiScale.textPx(Dims.l(6))
+                    font.family: UiScale.fontFamily || Theme.fontFamily
+                    font.weight: Font.DemiBold
+                }
 
-                    Column {
-                        id: profileCardColumn
+                AdaptiveLabel {
+                    width: parent.width * 0.88
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                    text: predictionLabel()
+                    color: predictionState === "error"
+                        ? Theme.healthBad : Theme.textSecondary
+                    font.pixelSize: UiScale.textPx(Dims.l(4))
+                    font.family: UiScale.fontFamily || Theme.fontFamily
+                }
+
+                RowSeparator {}
+
+                CompactListItem {
+                    objectName: "batteryHubLowPower"
+                    width: parent.width
+                    height: Math.max(root.rowHeight, implicitHeight)
+                    //% "Low-power mode"
+                    title: qsTr("Low-power mode")
+                    subtitle: root.lowPowerLabel()
+                    iconName: "ios-moon-outline"
+                    highlight: false
+                    onClicked: root.openSettings("powermanagement",
+                                                 {"highlightSection": "sleep"})
+                }
+
+                CompactListItem {
+                    objectName: "batteryHubModes"
+                    width: parent.width
+                    height: Math.max(root.rowHeight, implicitHeight)
+                    //% "Power modes"
+                    title: qsTr("Power modes")
+                    subtitle: root.activeProfileLabel()
+                    iconName: "ios-settings-outline"
+                    highlight: false
+                    onClicked: root.openSettings("powermanager",
+                                                 {"view": "modes"})
+                }
+
+                CompactListItem {
+                    objectName: "batteryHubChargeLimit"
+                    width: parent.width
+                    height: Math.max(root.rowHeight, implicitHeight)
+                    title: qsTr("Charge limit")
+                    subtitle: chargeLimitLabel()
+                    iconName: "ios-battery-charging"
+                    highlight: false
+                    onClicked: layerStack.push(chargeLimitLayer)
+                }
+
+                CompactListItem {
+                    objectName: "batteryHubScreen"
+                    width: parent.width
+                    height: Math.max(root.rowHeight, implicitHeight)
+                    title: qsTr("Screen")
+                    //% "Timeout, wake on tilt, always-on"
+                    subtitle: qsTr("Timeout, wake on tilt, always-on")
+                    iconName: "ios-display-outline"
+                    highlight: false
+                    onClicked: root.openSettings("powermanagement",
+                                                 {"highlightSection": "screen"})
+                }
+
+                CompactListItem {
+                    objectName: "batteryHubRadios"
+                    width: parent.width
+                    height: Math.max(root.rowHeight, implicitHeight)
+                    title: qsTr("Radios & sync")
+                    //% "Off schedules and sync"
+                    subtitle: qsTr("Off schedules and sync")
+                    iconName: "ios-bluetooth-outline"
+                    highlight: false
+                    onClicked: root.openSettings("powermanagement",
+                                                 {"highlightSection": "bluetooth"})
+                }
+
+                CompactListItem {
+                    objectName: "batteryHubHealth"
+                    width: parent.width
+                    height: Math.max(root.rowHeight, implicitHeight)
+                    //% "Health & history"
+                    title: qsTr("Health & history")
+                    //% "Battery health and last 7 days"
+                    subtitle: qsTr("Battery health and last 7 days")
+                    iconName: "ios-pulse-outline"
+                    highlight: false
+                    onClicked: root.openSettings("powermanager",
+                                                 {"view": "health"})
+                }
+            }
+
+            // ───── Power modes ─────
+            Column {
+                objectName: "batteryModesView"
+                width: parent.width
+                spacing: Dims.h(1.5)
+                visible: root.view === "modes"
+
+                MouseArea {
+                    id: profileSelector
+                    width: parent.width
+                    height: Math.max(
+                        UiScale.controlPx(Dims.h(15)), profileCard.height)
+                    enabled: activeProfileState === "ready"
+                    onClicked: layerStack.push(profileSelectorLayer)
+
+                    Rectangle {
+                        id: profileCard
                         width: parent.width - Dims.w(4)
-                        anchors.centerIn: parent
-                        spacing: Dims.h(1)
+                        height: profileCardColumn.implicitHeight + Dims.h(4)
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        radius: 4
+                        color: "transparent"
+                        border.color: Theme.graphBorderColor
+                        border.width: 1
 
-                        AdaptiveLabel {
-                            width: parent.width
-                            horizontalAlignment: Text.AlignHCenter
-                            wrapMode: Text.WordWrap
-                            text: qsTr("Power mode")
-                            font.pixelSize: UiScale.textPx(Dims.l(4.5))
-                            font.family: UiScale.fontFamily || Theme.fontFamily
-                            opacity: 0.6
-                        }
+                        Column {
+                            id: profileCardColumn
+                            width: parent.width - Dims.w(4)
+                            anchors.centerIn: parent
+                            spacing: Dims.h(1)
 
-                        Flow {
-                            id: profileIdentity
-                            width: parent.width
-                            spacing: Dims.w(3)
-                            layoutDirection: root.LayoutMirroring.enabled
-                                ? Qt.RightToLeft : Qt.LeftToRight
-                            property bool stackIdentity:
-                                width < profileIcon.width + spacing
-                                    + UiScale.textPx(Dims.l(40))
+                            AdaptiveLabel {
+                                width: parent.width
+                                horizontalAlignment: Text.AlignHCenter
+                                wrapMode: Text.WordWrap
+                                text: qsTr("Power mode")
+                                font.pixelSize: UiScale.textPx(Dims.l(4.5))
+                                font.family: UiScale.fontFamily || Theme.fontFamily
+                                opacity: 0.6
+                            }
 
-                            Icon {
-                                id: profileIcon
-                                name: activeProfile.icon || "ios-battery-full"
-                                width: UiScale.textPx(Dims.l(8))
-                                height: width
-                                visible: activeProfileState === "ready"
+                            Flow {
+                                id: profileIdentity
+                                width: parent.width
+                                spacing: Dims.w(3)
+                                layoutDirection: root.LayoutMirroring.enabled
+                                    ? Qt.RightToLeft : Qt.LeftToRight
+                                property bool stackIdentity:
+                                    width < profileIcon.width + spacing
+                                        + UiScale.textPx(Dims.l(40))
+
+                                Icon {
+                                    id: profileIcon
+                                    name: activeProfile.icon || "ios-battery-full"
+                                    width: UiScale.textPx(Dims.l(8))
+                                    height: width
+                                    visible: activeProfileState === "ready"
+                                }
+
+                                AdaptiveLabel {
+                                    width: profileIdentity.stackIdentity
+                                        ? profileIdentity.width
+                                        : profileIdentity.width
+                                            - profileIcon.width
+                                            - profileIdentity.spacing
+                                    text: root.activeProfileLabel()
+                                    font.pixelSize: UiScale.textPx(Dims.l(5))
+                                    font.family: UiScale.fontFamily || Theme.fontFamily
+                                    wrapMode: Text.WordWrap
+                                    horizontalAlignment:
+                                        root.LayoutMirroring.enabled
+                                            ? Text.AlignRight : Text.AlignLeft
+                                }
                             }
 
                             AdaptiveLabel {
-                                width: profileIdentity.stackIdentity
-                                    ? profileIdentity.width
-                                    : profileIdentity.width
-                                        - profileIcon.width
-                                        - profileIdentity.spacing
-                                text: activeProfileState === "ready"
-                                    ? activeProfile.name
-                                    : activeProfileState === "loading"
-                                    ? qsTr("Loading active profile")
-                                    : qsTr("Active profile unavailable")
-                                font.pixelSize: UiScale.textPx(Dims.l(5))
-                                font.family: UiScale.fontFamily || Theme.fontFamily
+                                width: parent.width
+                                horizontalAlignment: Text.AlignHCenter
                                 wrapMode: Text.WordWrap
-                                horizontalAlignment:
-                                    root.LayoutMirroring.enabled
-                                        ? Text.AlignRight : Text.AlignLeft
+                                visible: activeProfileState === "ready"
+                                    && text !== ""
+                                text: String(activeProfile.description || "")
+                                font.pixelSize: UiScale.textPx(Dims.l(3.8))
+                                font.family: UiScale.fontFamily || Theme.fontFamily
+                                opacity: 0.75
                             }
-                        }
 
-                        AdaptiveLabel {
-                            width: parent.width
-                            horizontalAlignment: Text.AlignHCenter
-                            wrapMode: Text.WordWrap
-                            visible: activeProfileState === "ready"
-                                && text !== ""
-                            text: String(activeProfile.description || "")
-                            font.pixelSize: UiScale.textPx(Dims.l(3.8))
-                            font.family: UiScale.fontFamily || Theme.fontFamily
-                            opacity: 0.75
-                        }
-
-                        AdaptiveLabel {
-                            width: parent.width
-                            horizontalAlignment: Text.AlignHCenter
-                            wrapMode: Text.WordWrap
-                            visible: activeProfileState === "ready"
-                            text: BatteryUi.profilePolicySummary(
-                                activeProfile,
-                                healthSettingsState === "ready"
-                                    ? healthSettings : null)
-                            font.pixelSize: UiScale.textPx(Dims.l(3.5))
-                            font.family: UiScale.fontFamily || Theme.fontFamily
-                            opacity: 0.6
+                            AdaptiveLabel {
+                                width: parent.width
+                                horizontalAlignment: Text.AlignHCenter
+                                wrapMode: Text.WordWrap
+                                visible: activeProfileState === "ready"
+                                text: BatteryUi.profilePolicySummary(
+                                    activeProfile,
+                                    healthSettingsState === "ready"
+                                        ? healthSettings : null)
+                                font.pixelSize: UiScale.textPx(Dims.l(3.5))
+                                font.family: UiScale.fontFamily || Theme.fontFamily
+                                opacity: 0.6
+                            }
                         }
                     }
                 }
+
+                AdaptiveLabel {
+                    width: parent.width * 0.88
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                    visible: activeProfileFault !== ""
+                    text: activeProfileFault
+                    color: Theme.healthBad
+                    font.pixelSize: UiScale.textPx(Dims.l(4))
+                    font.family: UiScale.fontFamily || Theme.fontFamily
+                }
+
+                AdaptiveLabel {
+                    width: parent.width * 0.88
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                    visible: healthSettingsState === "error"
+                    text: healthSettingsFault
+                    color: Theme.healthWarn
+                    font.pixelSize: UiScale.textPx(Dims.l(3.8))
+                    font.family: UiScale.fontFamily || Theme.fontFamily
+                }
+
+                CompactListItem {
+                    width: parent.width
+                    height: Math.max(root.rowHeight, implicitHeight)
+                    title: qsTr("Edit power modes")
+                    subtitle: profilesLabel()
+                    iconName: "ios-settings-outline"
+                    highlight: false
+                    onClicked: layerStack.push(profileListLayer)
+                }
+
+                AdaptiveLabel {
+                    width: parent.width * 0.88
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                    visible: profilesFault !== ""
+                    text: profilesFault
+                    color: Theme.healthBad
+                    font.pixelSize: UiScale.textPx(Dims.l(4))
+                    font.family: UiScale.fontFamily || Theme.fontFamily
+                }
             }
 
-            AdaptiveLabel {
-                width: parent.width * 0.88
-                anchors.horizontalCenter: parent.horizontalCenter
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap
-                visible: activeProfileFault !== ""
-                text: activeProfileFault
-                color: Theme.healthBad
-                font.pixelSize: UiScale.textPx(Dims.l(4))
-                font.family: UiScale.fontFamily || Theme.fontFamily
-            }
-
-            AdaptiveLabel {
-                width: parent.width * 0.88
-                anchors.horizontalCenter: parent.horizontalCenter
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap
-                visible: healthSettingsState === "error"
-                text: healthSettingsFault
-                color: Theme.healthWarn
-                font.pixelSize: UiScale.textPx(Dims.l(3.8))
-                font.family: UiScale.fontFamily || Theme.fontFamily
-            }
-
-            CompactListItem {
+            // ───── Health & history ─────
+            Column {
+                objectName: "batteryHealthView"
                 width: parent.width
-                height: Math.max(
-                    UiScale.controlPx(Dims.h(19)), implicitHeight)
-                title: qsTr("Charge limit")
-                subtitle: chargeLimitLabel()
-                iconName: "ios-battery-charging"
-                highlight: false
-                onClicked: layerStack.push(chargeLimitLayer)
-            }
+                spacing: Dims.h(1.5)
+                visible: root.view === "health"
 
-            CompactListItem {
-                width: parent.width
-                height: Math.max(
-                    UiScale.controlPx(Dims.h(19)), implicitHeight)
-                title: qsTr("Edit power modes")
-                subtitle: profilesLabel()
-                iconName: "ios-settings-outline"
-                highlight: false
-                onClicked: layerStack.push(profileListLayer)
-            }
+                AdaptiveLabel {
+                    width: parent.width
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                    text: qsTr("Current state")
+                    font.pixelSize: UiScale.textPx(Dims.l(6))
+                    font.family: UiScale.fontFamily || Theme.fontFamily
+                    font.weight: Font.DemiBold
+                }
 
-            AdaptiveLabel {
-                width: parent.width * 0.88
-                anchors.horizontalCenter: parent.horizontalCenter
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap
-                visible: profilesFault !== ""
-                text: profilesFault
-                color: Theme.healthBad
-                font.pixelSize: UiScale.textPx(Dims.l(4))
-                font.family: UiScale.fontFamily || Theme.fontFamily
-            }
+                AdaptiveLabel {
+                    width: parent.width * 0.9
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                    text: batteryStatusLabel()
+                    font.pixelSize: UiScale.textPx(Dims.l(5))
+                    font.family: UiScale.fontFamily || Theme.fontFamily
+                }
 
-            RowSeparator {}
+                AdaptiveLabel {
+                    width: parent.width * 0.88
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                    visible: currentStateFault !== ""
+                    text: currentStateFault
+                    color: Theme.healthBad
+                    font.pixelSize: UiScale.textPx(Dims.l(4))
+                    font.family: UiScale.fontFamily || Theme.fontFamily
+                }
 
-            AdaptiveLabel {
-                width: parent.width
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap
-                text: qsTr("Current state")
-                font.pixelSize: UiScale.textPx(Dims.l(6))
-                font.family: UiScale.fontFamily || Theme.fontFamily
-                font.weight: Font.DemiBold
-            }
+                AdaptiveLabel {
+                    width: parent.width * 0.88
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                    visible: currentStateLoadState === "ready"
+                    text: BatteryUi.workoutSummary(currentState)
+                    color: currentState.workout_active === true
+                        ? Theme.healthGood : Theme.textSecondary
+                    font.pixelSize: UiScale.textPx(Dims.l(4.5))
+                    font.family: UiScale.fontFamily || Theme.fontFamily
+                }
 
-            AdaptiveLabel {
-                width: parent.width * 0.9
-                anchors.horizontalCenter: parent.horizontalCenter
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap
-                text: batteryStatusLabel()
-                font.pixelSize: UiScale.textPx(Dims.l(5))
-                font.family: UiScale.fontFamily || Theme.fontFamily
-            }
+                AdaptiveLabel {
+                    width: parent.width * 0.88
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                    visible: currentStateLoadState === "ready"
+                    text: BatteryUi.batteryProvenance(currentState)
+                    font.pixelSize: UiScale.textPx(Dims.l(4.5))
+                    font.family: UiScale.fontFamily || Theme.fontFamily
+                }
 
-            AdaptiveLabel {
-                width: parent.width * 0.88
-                anchors.horizontalCenter: parent.horizontalCenter
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap
-                visible: currentStateFault !== ""
-                text: currentStateFault
-                color: Theme.healthBad
-                font.pixelSize: UiScale.textPx(Dims.l(4))
-                font.family: UiScale.fontFamily || Theme.fontFamily
-            }
+                RowSeparator {}
 
-            AdaptiveLabel {
-                width: parent.width * 0.88
-                anchors.horizontalCenter: parent.horizontalCenter
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap
-                visible: currentStateLoadState === "ready"
-                text: BatteryUi.workoutSummary(currentState)
-                color: currentState.workout_active === true
-                    ? Theme.healthGood : Theme.textSecondary
-                font.pixelSize: UiScale.textPx(Dims.l(4.5))
-                font.family: UiScale.fontFamily || Theme.fontFamily
-            }
+                AdaptiveLabel {
+                    width: parent.width
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                    text: qsTr("Battery health")
+                    font.pixelSize: UiScale.textPx(Dims.l(6))
+                    font.family: UiScale.fontFamily || Theme.fontFamily
+                    font.weight: Font.DemiBold
+                }
 
-            AdaptiveLabel {
-                width: parent.width * 0.88
-                anchors.horizontalCenter: parent.horizontalCenter
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap
-                visible: currentStateLoadState === "ready"
-                text: BatteryUi.batteryProvenance(currentState)
-                font.pixelSize: UiScale.textPx(Dims.l(4.5))
-                font.family: UiScale.fontFamily || Theme.fontFamily
-            }
-
-            RowSeparator {}
-
-            AdaptiveLabel {
-                width: parent.width
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap
-                text: qsTr("Battery health")
-                font.pixelSize: UiScale.textPx(Dims.l(6))
-                font.family: UiScale.fontFamily || Theme.fontFamily
-                font.weight: Font.DemiBold
-            }
-
-            AdaptiveLabel {
-                objectName: "batteryHealthPercent"
-                width: parent.width
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap
-                text: batteryTelemetry.healthPercentKnown
-                    ? Math.round(batteryTelemetry.healthPercent) + "%"
-                    : "--"
-                color: !batteryTelemetry.healthPercentKnown
-                    ? Theme.textSecondary
-                    : batteryTelemetry.healthPercent >= 80
-                    ? Theme.healthGood
-                    : batteryTelemetry.healthPercent >= 60
-                    ? Theme.healthWarn : Theme.healthBad
-                font.pixelSize: UiScale.textPx(Dims.l(9))
-                font.family: UiScale.fontFamily || Theme.fontFamily
-                font.weight: Font.DemiBold
-            }
-
-            Rectangle {
-                width: parent.width * 0.7
-                height: Math.max(4, Dims.h(1.8))
-                anchors.horizontalCenter: parent.horizontalCenter
-                radius: height / 2
-                color: Theme.graphBorderColor
-                visible: batteryTelemetry.healthPercentKnown
-
-                Rectangle {
-                    width: parent.width * Math.max(
-                        0, Math.min(1, batteryTelemetry.healthPercent / 100))
-                    height: parent.height
-                    radius: parent.radius
-                    color: batteryTelemetry.healthPercent >= 80
+                AdaptiveLabel {
+                    objectName: "batteryHealthPercent"
+                    width: parent.width
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                    text: batteryTelemetry.healthPercentKnown
+                        ? Math.round(batteryTelemetry.healthPercent) + "%"
+                        : "--"
+                    color: !batteryTelemetry.healthPercentKnown
+                        ? Theme.textSecondary
+                        : batteryTelemetry.healthPercent >= 80
                         ? Theme.healthGood
                         : batteryTelemetry.healthPercent >= 60
                         ? Theme.healthWarn : Theme.healthBad
+                    font.pixelSize: UiScale.textPx(Dims.l(9))
+                    font.family: UiScale.fontFamily || Theme.fontFamily
+                    font.weight: Font.DemiBold
                 }
-            }
-
-            AdaptiveLabel {
-                width: parent.width * 0.88
-                anchors.horizontalCenter: parent.horizontalCenter
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap
-                text: {
-                    if (currentStateLoadState === "loading")
-                        return qsTr("Loading battery health")
-                    if (currentStateLoadState === "error")
-                        return qsTr("Battery health unavailable")
-                    if (!batteryTelemetry.learnedCapacityKnown
-                            || !batteryTelemetry.designCapacityKnown) {
-                        return qsTr("Capacity estimate unavailable")
-                    }
-                    return batteryTelemetry.learnedCapacityMah
-                        + " / " + batteryTelemetry.designCapacityMah
-                        + " mAh | " + qsTr("confidence: %1")
-                            .arg(batteryTelemetry.healthConfidence)
-                }
-                font.pixelSize: UiScale.textPx(Dims.l(4.2))
-                font.family: UiScale.fontFamily || Theme.fontFamily
-                opacity: 0.8
-            }
-
-            AdaptiveLabel {
-                width: parent.width * 0.88
-                anchors.horizontalCenter: parent.horizontalCenter
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap
-                text: currentStateLoadState === "loading"
-                    ? qsTr("Loading cycle count")
-                    : currentStateLoadState === "error"
-                    ? qsTr("Cycle count unavailable")
-                    : batteryTelemetry.cycleCountKnown
-                    ? qsTr("%1 charge cycles reported")
-                        .arg(batteryTelemetry.cycleCount)
-                    : qsTr("Cycle count unavailable")
-                font.pixelSize: UiScale.textPx(Dims.l(4.2))
-                font.family: UiScale.fontFamily || Theme.fontFamily
-                opacity: 0.7
-            }
-
-            AdaptiveLabel {
-                width: parent.width * 0.88
-                anchors.horizontalCenter: parent.horizontalCenter
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap
-                text: qsTr(
-                    "Values are reported by bolide-powerd; no battery-life qualification is claimed")
-                font.pixelSize: UiScale.textPx(Dims.l(3.6))
-                font.family: UiScale.fontFamily || Theme.fontFamily
-                opacity: 0.55
-            }
-
-            RowSeparator {}
-
-            AdaptiveLabel {
-                objectName: "batteryHistoryHeading"
-                width: parent.width
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap
-                text: qsTr("Battery history")
-                font.pixelSize: UiScale.textPx(Dims.l(6))
-                font.family: UiScale.fontFamily || Theme.fontFamily
-                font.weight: Font.DemiBold
-            }
-
-            AdaptiveLabel {
-                width: parent.width
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap
-                text: qsTr("Last 7 days from bolide-powerd")
-                font.pixelSize: UiScale.textPx(Dims.l(4))
-                font.family: UiScale.fontFamily || Theme.fontFamily
-                opacity: 0.65
-            }
-
-            Item {
-                width: parent.width
-                height: Dims.h(45)
 
                 Rectangle {
-                    anchors.fill: parent
-                    anchors.leftMargin: Dims.w(2)
-                    anchors.rightMargin: Dims.w(2)
-                    radius: 4
-                    color: "transparent"
-                    border.color: Theme.graphBorderColor
-                    border.width: 1
+                    width: parent.width * 0.7
+                    height: Math.max(4, Dims.h(1.8))
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    radius: height / 2
+                    color: Theme.graphBorderColor
+                    visible: batteryTelemetry.healthPercentKnown
 
-                    BatteryHistoryGraph {
-                        objectName: "batteryManagerHistoryGraph"
-                        anchors.fill: parent
-                        anchors.margins: 1
-                        historyData: batteryHistory
-                        currentLevel: batteryTelemetry.levelKnown
-                            ? batteryTelemetry.level : -1
-                        isCharging: batteryTelemetry.chargingKnown
-                            && batteryTelemetry.charging
-                        predictionData: batteryPrediction
-                    }
-
-                    AdaptiveLabel {
-                        anchors.centerIn: parent
-                        visible: historyState !== "ready"
-                        width: parent.width * 0.82
-                        horizontalAlignment: Text.AlignHCenter
-                        wrapMode: Text.WordWrap
-                        text: historyStatusLabel()
-                        color: historyState === "error"
-                            ? Theme.healthBad : Theme.textSecondary
-                        font.pixelSize: UiScale.textPx(Dims.l(4.8))
-                        font.family: UiScale.fontFamily || Theme.fontFamily
+                    Rectangle {
+                        width: parent.width * Math.max(
+                            0, Math.min(1, batteryTelemetry.healthPercent / 100))
+                        height: parent.height
+                        radius: parent.radius
+                        color: batteryTelemetry.healthPercent >= 80
+                            ? Theme.healthGood
+                            : batteryTelemetry.healthPercent >= 60
+                            ? Theme.healthWarn : Theme.healthBad
                     }
                 }
-            }
 
-            AdaptiveLabel {
-                width: parent.width * 0.88
-                anchors.horizontalCenter: parent.horizontalCenter
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap
-                visible: historyState === "ready"
-                text: historyStatusLabel()
-                font.pixelSize: UiScale.textPx(Dims.l(4))
-                font.family: UiScale.fontFamily || Theme.fontFamily
-                opacity: 0.65
-            }
+                AdaptiveLabel {
+                    width: parent.width * 0.88
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                    text: {
+                        if (currentStateLoadState === "loading")
+                            return qsTr("Loading battery health")
+                        if (currentStateLoadState === "error")
+                            return qsTr("Battery health unavailable")
+                        if (!batteryTelemetry.learnedCapacityKnown
+                                || !batteryTelemetry.designCapacityKnown) {
+                            return qsTr("Capacity estimate unavailable")
+                        }
+                        return batteryTelemetry.learnedCapacityMah
+                            + " / " + batteryTelemetry.designCapacityMah
+                            + " mAh | " + qsTr("confidence: %1")
+                                .arg(batteryTelemetry.healthConfidence)
+                    }
+                    font.pixelSize: UiScale.textPx(Dims.l(4.2))
+                    font.family: UiScale.fontFamily || Theme.fontFamily
+                    opacity: 0.8
+                }
 
-            AdaptiveLabel {
-                width: parent.width * 0.88
-                anchors.horizontalCenter: parent.horizontalCenter
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap
-                text: predictionLabel()
-                color: predictionState === "error"
-                    ? Theme.healthBad : Theme.textPrimary
-                font.pixelSize: UiScale.textPx(Dims.l(5))
-                font.family: UiScale.fontFamily || Theme.fontFamily
-                font.weight: Font.DemiBold
-            }
+                AdaptiveLabel {
+                    width: parent.width * 0.88
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                    text: currentStateLoadState === "loading"
+                        ? qsTr("Loading cycle count")
+                        : currentStateLoadState === "error"
+                        ? qsTr("Cycle count unavailable")
+                        : batteryTelemetry.cycleCountKnown
+                        ? qsTr("%1 charge cycles reported")
+                            .arg(batteryTelemetry.cycleCount)
+                        : qsTr("Cycle count unavailable")
+                    font.pixelSize: UiScale.textPx(Dims.l(4.2))
+                    font.family: UiScale.fontFamily || Theme.fontFamily
+                    opacity: 0.7
+                }
 
-            AdaptiveLabel {
-                width: parent.width * 0.88
-                anchors.horizontalCenter: parent.horizontalCenter
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap
-                visible: predictionFault !== ""
-                text: predictionFault
-                color: Theme.healthBad
-                font.pixelSize: UiScale.textPx(Dims.l(4))
-                font.family: UiScale.fontFamily || Theme.fontFamily
-            }
+                AdaptiveLabel {
+                    width: parent.width * 0.88
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                    text: qsTr(
+                        "Values are reported by bolide-powerd; no battery-life qualification is claimed")
+                    font.pixelSize: UiScale.textPx(Dims.l(3.6))
+                    font.family: UiScale.fontFamily || Theme.fontFamily
+                    opacity: 0.55
+                }
 
-            RowSeparator {}
+                RowSeparator {}
 
-            AdaptiveActionButton {
-                width: parent.width
-                height: Math.max(
-                    UiScale.controlPx(Dims.h(14)), implicitHeight)
-                text: refreshing ? qsTr("Refreshing") : qsTr("Refresh")
-                icon: "ios-refresh"
-                onClicked: powerd.refresh()
-            }
+                AdaptiveLabel {
+                    objectName: "batteryHistoryHeading"
+                    width: parent.width
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                    text: qsTr("Battery history")
+                    font.pixelSize: UiScale.textPx(Dims.l(6))
+                    font.family: UiScale.fontFamily || Theme.fontFamily
+                    font.weight: Font.DemiBold
+                }
 
-            RowSeparator {}
+                AdaptiveLabel {
+                    width: parent.width
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                    text: qsTr("Last 7 days from bolide-powerd")
+                    font.pixelSize: UiScale.textPx(Dims.l(4))
+                    font.family: UiScale.fontFamily || Theme.fontFamily
+                    opacity: 0.65
+                }
 
-            PowerManagementLinkRow {
-                width: parent.width
-                section: "sleep"
-                //% "Scheduled power saving"
-                title: qsTr("Scheduled power saving")
-                //% "Power management"
-                subtitle: qsTr("Power management")
+                Item {
+                    width: parent.width
+                    height: Dims.h(45)
+
+                    Rectangle {
+                        anchors.fill: parent
+                        anchors.leftMargin: Dims.w(2)
+                        anchors.rightMargin: Dims.w(2)
+                        radius: 4
+                        color: "transparent"
+                        border.color: Theme.graphBorderColor
+                        border.width: 1
+
+                        BatteryHistoryGraph {
+                            objectName: "batteryManagerHistoryGraph"
+                            anchors.fill: parent
+                            anchors.margins: 1
+                            historyData: batteryHistory
+                            currentLevel: batteryTelemetry.levelKnown
+                                ? batteryTelemetry.level : -1
+                            isCharging: batteryTelemetry.chargingKnown
+                                && batteryTelemetry.charging
+                            predictionData: batteryPrediction
+                        }
+
+                        AdaptiveLabel {
+                            anchors.centerIn: parent
+                            visible: historyState !== "ready"
+                            width: parent.width * 0.82
+                            horizontalAlignment: Text.AlignHCenter
+                            wrapMode: Text.WordWrap
+                            text: historyStatusLabel()
+                            color: historyState === "error"
+                                ? Theme.healthBad : Theme.textSecondary
+                            font.pixelSize: UiScale.textPx(Dims.l(4.8))
+                            font.family: UiScale.fontFamily || Theme.fontFamily
+                        }
+                    }
+                }
+
+                AdaptiveLabel {
+                    width: parent.width * 0.88
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                    visible: historyState === "ready"
+                    text: historyStatusLabel()
+                    font.pixelSize: UiScale.textPx(Dims.l(4))
+                    font.family: UiScale.fontFamily || Theme.fontFamily
+                    opacity: 0.65
+                }
+
+                AdaptiveLabel {
+                    width: parent.width * 0.88
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                    text: predictionLabel()
+                    color: predictionState === "error"
+                        ? Theme.healthBad : Theme.textPrimary
+                    font.pixelSize: UiScale.textPx(Dims.l(5))
+                    font.family: UiScale.fontFamily || Theme.fontFamily
+                    font.weight: Font.DemiBold
+                }
+
+                AdaptiveLabel {
+                    width: parent.width * 0.88
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                    visible: predictionFault !== ""
+                    text: predictionFault
+                    color: Theme.healthBad
+                    font.pixelSize: UiScale.textPx(Dims.l(4))
+                    font.family: UiScale.fontFamily || Theme.fontFamily
+                }
+
+                RowSeparator {}
+
+                AdaptiveActionButton {
+                    width: parent.width
+                    height: Math.max(
+                        UiScale.controlPx(Dims.h(14)), implicitHeight)
+                    text: refreshing ? qsTr("Refreshing") : qsTr("Refresh")
+                    icon: "ios-refresh"
+                    onClicked: powerd.refresh()
+                }
             }
         }
     }
 
     PageTitle {
         id: batteryTitle
-        text: qsTr("Battery")
+        text: root.view === "modes" ? qsTr("Power modes")
+            : root.view === "health" ? qsTr("Health & history")
+            : qsTr("Battery")
     }
 }

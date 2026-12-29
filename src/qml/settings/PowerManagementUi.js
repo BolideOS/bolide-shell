@@ -24,6 +24,25 @@ function timeoutLabels(choicesMs) {
     return labels
 }
 
+// powerd's GetDisplayTimeoutChoicesMs answers {"choices":[5000,...]}.
+// Returns the positive whole-millisecond values, or null when the reply
+// has none, so the caller keeps its defaults.
+function timeoutChoicesFromJson(json) {
+    var parsed
+    try {
+        parsed = JSON.parse(json)
+    } catch (error) {
+        return null
+    }
+    if (!parsed || !Array.isArray(parsed.choices))
+        return null
+    var choices = parsed.choices.filter(function(ms) {
+        return typeof ms === "number" && isFinite(ms)
+            && Math.floor(ms) === ms && ms > 0
+    })
+    return choices.length > 0 ? choices : null
+}
+
 // ─── Power Saver (bedtime "BAND") schedule ────────────────────────────
 // The page talks to powerd's GetBandSchedule/SetBandSchedule. These helpers
 // normalise the JSON reply, decide what the status line should say and
@@ -95,6 +114,8 @@ function bandInfoFromJson(text) {
                             && isFinite(minBattery) && minBattery >= 0
                             && minBattery <= 100)
             ? Math.round(minBattery) : 0,
+        heartRate: raw.heart_rate === true,
+        heartRateSupported: raw.heart_rate_supported === true,
         state: validText(raw.state) || "disabled",
         nextEntryEpoch: validEpoch(raw.next_entry_epoch),
         nextWakeEpoch: validEpoch(raw.next_wake_epoch),
@@ -112,7 +133,7 @@ function bandInfoFromJson(text) {
     }
 }
 
-// Build the SetBandSchedule payload. Only the four writable keys with valid
+// Build the SetBandSchedule payload. Only the five writable keys with valid
 // values are passed on, so a typo or an out-of-range minute can never reach
 // powerd. Returns "" when nothing valid is left to send.
 function bandUpdateJson(update) {
@@ -121,6 +142,8 @@ function bandUpdateJson(update) {
         return ""
     if (typeof update.enabled === "boolean")
         out.enabled = update.enabled
+    if (typeof update.heart_rate === "boolean")
+        out.heart_rate = update.heart_rate
     if (validMinute(update.bedtime_minute, -1) >= 0)
         out.bedtime_minute = update.bedtime_minute
     if (validMinute(update.wake_minute, -1) >= 0)
@@ -231,8 +254,8 @@ function bandStatus(info, nowEpoch) {
 // What the previous Power Saver night did, or null if there was none.
 // id is "timer", "key", "charger", "ended" (woke for another or unknown
 // reason) or "entered" (powered off but no wake was recorded); time is the
-// "HH:MM" it ended (or started). hook "fail" means powerd could not confirm
-// the watch came back cleanly.
+// "HH:MM" the timer woke it (or it started), else "". hook "fail" means
+// powerd could not confirm the watch came back cleanly.
 function bandLast(info) {
     if (!info || !info.last || info.last.entryEpoch <= 0)
         return null
@@ -244,11 +267,70 @@ function bandLast(info) {
         id = "entered"
     return {
         id: id,
-        time: clockFromEpoch(last.wakeEpoch > 0
-                             ? last.wakeEpoch : last.entryEpoch),
+        time: id === "timer" ? clockFromEpoch(last.wakeEpoch)
+            : (id === "entered" ? clockFromEpoch(last.entryEpoch) : ""),
         hook: last.hook,
         detail: last.detail,
         tone: last.hook === "fail" ? "bad" : "normal"
+    }
+}
+
+// ─── Page sections and "Start now" ────────────────────────────────────
+
+// The group of PowerManagementPage a deep link asks for; "" shows all.
+function sectionGroup(key) {
+    switch (key) {
+    case "screen": return "screen"
+    case "bluetooth":
+    case "wifi":
+    case "sync": return "radios"
+    case "sleep": return "sleep"
+    }
+    return ""
+}
+
+// powerd's manual-entry limits (seconds).
+var bandMinStaySeconds = 240
+var bandMaxStaySeconds = 25200
+
+// "Start now" stays off until the next wake-up time, within those limits.
+function startNowSeconds(wakeMinute, nowEpoch) {
+    var now = new Date(nowEpoch * 1000)
+    var wake = new Date(now.getFullYear(), now.getMonth(), now.getDate(),
+                        Math.floor(wakeMinute / 60), wakeMinute % 60)
+    if (wake <= now)
+        wake.setDate(wake.getDate() + 1)
+    var seconds = Math.round((wake - now) / 1000)
+    return Math.max(bandMinStaySeconds,
+                    Math.min(bandMaxStaySeconds, seconds))
+}
+
+// The vetoes that also stop a manual entry (the lit screen, the bedtime
+// window and an earlier cancel do not).
+var bandStartVetoes = [
+    "helper_missing", "exit_hook_missing", "rtc_invalid", "charger", "lease",
+    "battery_low", "alarm_soon"
+]
+
+function startNowVeto(vetoes) {
+    return firstBandVeto(vetoes, bandStartVetoes)
+}
+
+// EnterBand replies {"ok":bool,"detail":"..."}; a refusal for vetoes lists
+// them as detail "vetoes=a,b".
+function bandEnterReply(text) {
+    var raw
+    try {
+        raw = JSON.parse(text)
+    } catch (error) {
+        raw = null
+    }
+    var detail = validText(raw && raw.detail)
+    return {
+        ok: !!raw && raw.ok === true,
+        detail: detail,
+        veto: detail.indexOf("vetoes=") === 0
+            ? startNowVeto(detail.slice(7).split(",")) : ""
     }
 }
 

@@ -16,16 +16,15 @@
  */
 
 /*
- * Power management — every scheduled / power-saving rule in one logical
- * place: screen timeout and wake behaviour, Bluetooth/Wi-Fi radio
- * schedules (both the "on for sync" and the "off for bedtime" side), and
- * the Power Saver bedtime schedule that powers the whole watch off until a
- * wake-up time (BandScheduleSection).
+ * Power management — every scheduled / power-saving rule: screen timeout and
+ * wake behaviour, Bluetooth/Wi-Fi radio schedules (both the "on for sync" and
+ * the "off for bedtime" side), and the Power Saver bedtime schedule that
+ * powers the whole watch off until a wake-up time (BandScheduleSection).
  *
- * Reached either from the Settings menu directly, or as a deep link from
- * the bottom of Bluetooth/Wi-Fi/Display/Battery: those links set
- * highlightSection so this page scrolls to and blinks (Samsung-style) the
- * matching section, instead of leaving the user hunting for it again.
+ * Reached from the Battery hub and from deep links at the bottom of
+ * Bluetooth/Wi-Fi/Display. highlightSection narrows the page to that
+ * section's group (screen, radios or sleep) and blinks (Samsung-style) the
+ * matching header; without it every group is shown.
  */
 
 import QtQuick 2.9
@@ -43,11 +42,22 @@ Item {
     objectName: "powerManagementPage"
 
     // One of "screen", "bluetooth", "wifi", "sync", "sleep". Set by the
-    // deep-link rows (PowerManagementLinkRow) and by the "syncschedule"
-    // page-key alias in main.qml's openPage().
+    // Battery hub, the deep-link rows (PowerManagementLinkRow) and by the
+    // "syncschedule" page-key alias in main.qml's openPage().
     property string highlightSection: ""
+    readonly property string shownGroup:
+        PowerManagementUi.sectionGroup(highlightSection)
+
+    function shows(group) {
+        return shownGroup === "" || shownGroup === group
+    }
 
     readonly property real rowHeight: Math.max(Dims.h(18), UiScale.controlPx(44))
+    // Always-on, tilt and tap wake can't be configured on every backend.
+    readonly property bool inputPolicyEditable:
+        powerdDisplay.serviceAvailable
+        && powerdDisplay.stateKnown
+        && powerdDisplay.inputPolicySupported
 
     // ─── Screen timeout state ──────────────────────────────────────────
     property var timeoutChoicesMs: [5000, 7000, 15000, 30000, 60000, 120000, 300000]
@@ -109,27 +119,36 @@ Item {
 
         function loadTimeout() {
             typedCall("GetDisplayTimeoutChoicesMs", [], function(result) {
-                try {
-                    var choices = JSON.parse(result)
-                    if (choices && choices.length)
-                        root.timeoutChoicesMs = choices
-                } catch (error) {
-                    console.log("Timeout choices invalid:", error)
-                }
+                var choices = PowerManagementUi.timeoutChoicesFromJson(result)
+                if (choices)
+                    root.timeoutChoicesMs = choices
+                else
+                    console.log("Timeout choices invalid:", result)
             }, handleError)
+            loadTimeoutValue()
+        }
+
+        function loadTimeoutValue() {
             typedCall("GetDisplayTimeoutMs", [], function(ms) {
                 root.timeoutMs = ms
                 root.timeoutLoaded = true
             }, handleError)
         }
 
+        // The page shows the chosen value right away; when powerd refuses
+        // it or the call fails, read back what powerd really applies.
         function setTimeoutMs(ms) {
             typedCall("SetDisplayTimeoutMs",
                 [{"type": "i", "value": ms}],
                 function(accepted) {
-                    if (!accepted)
+                    if (!accepted) {
                         console.log("Display timeout rejected by powerd")
-                }, handleError)
+                        loadTimeoutValue()
+                    }
+                }, function(error) {
+                    handleError(error)
+                    loadTimeoutValue()
+                })
         }
 
         function displayTimeoutChanged(ms) {
@@ -224,7 +243,8 @@ Item {
         if (!header)
             return
         var targetY = Math.max(0, Math.min(
-            header.y, Math.max(0, flick.contentHeight - flick.height)))
+            header.mapToItem(contentColumn, 0, 0).y,
+            Math.max(0, flick.contentHeight - flick.height)))
         flick.contentY = targetY
         blink(header)
     }
@@ -271,238 +291,279 @@ Item {
             bottomPadding: DeviceSpecs.hasRoundScreen ? Dims.h(14) : Dims.h(8)
 
             // ───── Screen ─────
-            AdaptiveLabel {
-                id: screenHeader
-                objectName: "screenSectionHeader"
+            Column {
+                objectName: "screenSectionGroup"
                 width: parent.width
-                text: qsTr("Screen")
-                color: Theme.textPrimary
-                font.pixelSize: UiScale.textPx(Dims.l(6))
-                font.family: Theme.fontFamily
-                font.weight: Font.DemiBold
-            }
+                spacing: Dims.h(1)
+                visible: root.shows("screen")
 
-            AdaptiveOptionCycler {
-                objectName: "screenTimeoutOption"
-                width: parent.width
-                height: Math.max(rowHeight, implicitHeight)
-                text: qsTr("Screen timeout")
-                valueArray: root.timeoutChoicesMs
-                displayArray: root.timeoutLabels
-                currentValue: root.timeoutMs
-                onValueChanged: {
-                    root.timeoutMs = value
-                    powerd.setTimeoutMs(value)
+                AdaptiveLabel {
+                    id: screenHeader
+                    objectName: "screenSectionHeader"
+                    width: parent.width
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                    // The page title already names a single group.
+                    visible: root.shownGroup === ""
+                    text: qsTr("Screen")
+                    color: Theme.textPrimary
+                    font.pixelSize: UiScale.textPx(Dims.l(6))
+                    font.family: Theme.fontFamily
+                    font.weight: Font.DemiBold
                 }
-            }
 
-            RowSeparator {}
-
-            AdaptiveLabeledSwitch {
-                objectName: "wakeOnTiltSwitch"
-                height: rowHeight
-                width: parent.width
-                enabled: powerdDisplay.serviceAvailable
-                    && powerdDisplay.stateKnown
-                //% "Wake on tilt"
-                text: qsTr("Wake on tilt")
-                checked: powerdDisplay.stateKnown
-                    && powerdDisplay.tiltEnabled
-                onToggled: {
-                    if (enabled
-                            && nextChecked !== powerdDisplay.tiltEnabled)
-                        powerdDisplay.setTiltEnabled(nextChecked)
+                AdaptiveOptionCycler {
+                    objectName: "screenTimeoutOption"
+                    width: parent.width
+                    height: Math.max(rowHeight, implicitHeight)
+                    text: qsTr("Screen timeout")
+                    valueArray: root.timeoutChoicesMs
+                    displayArray: root.timeoutLabels
+                    currentValue: root.timeoutMs
+                    onValueChanged: {
+                        root.timeoutMs = value
+                        powerd.setTimeoutMs(value)
+                    }
                 }
-            }
 
-            AdaptiveLabel {
-                width: parent.width * 0.88
-                anchors.horizontalCenter: parent.horizontalCenter
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap
-                //% "Turn this off to wake only by pressing the button."
-                text: qsTr("Turn this off to wake only by pressing the button.")
-                color: Theme.textSecondary
-                font.pixelSize: UiScale.textPx(Dims.l(4))
-                font.family: Theme.fontFamily
-                opacity: 0.7
-            }
+                RowSeparator {}
 
-            RowSeparator {}
-
-            AdaptiveLabeledSwitch {
-                objectName: "alwaysOnDisplaySwitch"
-                height: rowHeight
-                width: parent.width
-                enabled: powerdDisplay.serviceAvailable
-                    && powerdDisplay.stateKnown
-                //% "Always-on display"
-                text: qsTr("Always-on display")
-                checked: powerdDisplay.stateKnown
-                    && powerdDisplay.aodEnabled
-                onToggled: {
-                    if (enabled
-                            && nextChecked !== powerdDisplay.aodEnabled)
-                        powerdDisplay.setAodEnabled(nextChecked)
+                AdaptiveLabeledSwitch {
+                    objectName: "wakeOnTiltSwitch"
+                    height: Math.max(rowHeight, implicitHeight)
+                    width: parent.width
+                    enabled: root.inputPolicyEditable
+                    //% "Wake on tilt"
+                    text: qsTr("Wake on tilt")
+                    checked: powerdDisplay.stateKnown
+                        && powerdDisplay.tiltEnabled
+                    onToggled: {
+                        if (enabled
+                                && nextChecked !== powerdDisplay.tiltEnabled)
+                            powerdDisplay.setTiltEnabled(nextChecked)
+                    }
                 }
+
+                AdaptiveLabel {
+                    objectName: "wakeOnTiltNote"
+                    width: parent.width * 0.88
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                    text: powerdDisplay.stateKnown
+                            && !powerdDisplay.inputPolicySupported
+                        //% "Not supported on this watch"
+                        ? qsTr("Not supported on this watch")
+                        //% "Turn this off to wake only by pressing the button."
+                        : qsTr("Turn this off to wake only by pressing the button.")
+                    color: Theme.textSecondary
+                    font.pixelSize: UiScale.textPx(Dims.l(4))
+                    font.family: Theme.fontFamily
+                    opacity: 0.7
+                }
+
+                RowSeparator {}
+
+                AdaptiveLabeledSwitch {
+                    objectName: "alwaysOnDisplaySwitch"
+                    height: Math.max(rowHeight, implicitHeight)
+                    width: parent.width
+                    enabled: root.inputPolicyEditable
+                    //% "Always-on display"
+                    text: qsTr("Always-on display")
+                    checked: powerdDisplay.stateKnown
+                        && powerdDisplay.aodEnabled
+                    onToggled: {
+                        if (enabled
+                                && nextChecked !== powerdDisplay.aodEnabled)
+                            powerdDisplay.setAodEnabled(nextChecked)
+                    }
+                }
+
+                AdaptiveLabel {
+                    objectName: "alwaysOnDisplayNote"
+                    width: parent.width * 0.88
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                    text: !powerdDisplay.stateKnown
+                        ? qsTr("Display policy unavailable: %1").arg(
+                            powerdDisplay.fault || powerdDisplay.stateStatus)
+                        : (powerdDisplay.inputPolicySupported
+                            ? qsTr("Applied by bolide-powerd")
+                            : qsTr("Not supported on this watch"))
+                    color: powerdDisplay.stateKnown
+                        ? Theme.textSecondary : Theme.healthBad
+                    font.pixelSize: UiScale.textPx(Dims.l(4))
+                    font.family: Theme.fontFamily
+                    opacity: 0.7
+                }
+
+                RowSeparator {}
+                Item { width: 1; height: Dims.h(2) }
             }
 
-            AdaptiveLabel {
-                width: parent.width * 0.88
-                anchors.horizontalCenter: parent.horizontalCenter
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap
-                text: powerdDisplay.stateKnown
-                    ? qsTr("Applied by bolide-powerd")
-                    : qsTr("Display policy unavailable: %1").arg(
-                        powerdDisplay.fault || powerdDisplay.stateStatus)
-                color: powerdDisplay.stateKnown
-                    ? Theme.textSecondary : Theme.healthBad
-                font.pixelSize: UiScale.textPx(Dims.l(4))
-                font.family: Theme.fontFamily
-                opacity: 0.7
-            }
-
-            RowSeparator {}
-            Item { width: 1; height: Dims.h(2) }
-
-            // ───── Bluetooth radio schedule ─────
-            AdaptiveLabel {
-                id: bluetoothHeader
-                objectName: "bluetoothSectionHeader"
+            Column {
+                objectName: "radiosSectionGroup"
                 width: parent.width
-                text: qsTr("Bluetooth radio schedule")
-                color: Theme.textPrimary
-                font.pixelSize: UiScale.textPx(Dims.l(6))
-                font.family: Theme.fontFamily
-                font.weight: Font.DemiBold
+                spacing: Dims.h(1)
+                visible: root.shows("radios")
+
+                // ───── Bluetooth radio schedule ─────
+                AdaptiveLabel {
+                    id: bluetoothHeader
+                    objectName: "bluetoothSectionHeader"
+                    width: parent.width
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                    text: qsTr("Bluetooth radio schedule")
+                    color: Theme.textPrimary
+                    font.pixelSize: UiScale.textPx(Dims.l(6))
+                    font.family: Theme.fontFamily
+                    font.weight: Font.DemiBold
+                }
+
+                AdaptiveActionButton {
+                    objectName: "bluetoothOffScheduleButton"
+                    width: parent.width
+                    height: Math.max(rowHeight, implicitHeight)
+                    text: root.offRowTitle("bluetooth")
+                    icon: "ios-bluetooth-outline"
+                    onClicked: layerStack.push(offEditLayer, {radio: "bluetooth"})
+                }
+
+                AdaptiveLabel {
+                    width: parent.width * 0.9
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                    //% "Nudges Bluetooth off at bedtime. You, a profile, or the scheduled sync below can still turn it back on."
+                    text: qsTr("Nudges Bluetooth off at bedtime. You, a profile, or the scheduled sync below can still turn it back on.")
+                    color: Theme.textSecondary
+                    font.pixelSize: UiScale.textPx(Dims.l(4))
+                    font.family: Theme.fontFamily
+                    opacity: 0.7
+                }
+
+                RowSeparator {}
+                Item { width: 1; height: Dims.h(2) }
+
+                // ───── Wi-Fi radio schedule ─────
+                AdaptiveLabel {
+                    id: wifiHeader
+                    objectName: "wifiSectionHeader"
+                    width: parent.width
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                    visible: DeviceSpecs.hasWlan
+                    text: qsTr("Wi-Fi radio schedule")
+                    color: Theme.textPrimary
+                    font.pixelSize: UiScale.textPx(Dims.l(6))
+                    font.family: Theme.fontFamily
+                    font.weight: Font.DemiBold
+                }
+
+                AdaptiveActionButton {
+                    objectName: "wifiOffScheduleButton"
+                    width: parent.width
+                    visible: DeviceSpecs.hasWlan
+                    height: Math.max(rowHeight, implicitHeight)
+                    text: root.offRowTitle("wifi")
+                    icon: "ios-wifi-outline"
+                    onClicked: layerStack.push(offEditLayer, {radio: "wifi"})
+                }
+
+                RowSeparator { visible: DeviceSpecs.hasWlan }
+                Item { width: 1; height: Dims.h(2); visible: DeviceSpecs.hasWlan }
+
+                // ───── Scheduled sync ─────
+                AdaptiveLabel {
+                    id: syncHeader
+                    objectName: "syncSectionHeader"
+                    width: parent.width
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                    text: qsTr("Scheduled sync")
+                    color: Theme.textPrimary
+                    font.pixelSize: UiScale.textPx(Dims.l(6))
+                    font.family: Theme.fontFamily
+                    font.weight: Font.DemiBold
+                }
+
+                AdaptiveLabel {
+                    width: parent.width * 0.9
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                    //% "The radio turns on at the chosen time, then again at every interval, and switches itself off once idle."
+                    text: qsTr("The radio turns on at the chosen time, then again at every interval, and switches itself off once idle.")
+                    color: Theme.textSecondary
+                    font.pixelSize: UiScale.textPx(Dims.l(4))
+                    font.family: Theme.fontFamily
+                    opacity: 0.7
+                }
+
+                AdaptiveActionButton {
+                    objectName: "bluetoothSyncScheduleButton"
+                    width: parent.width
+                    height: Math.max(rowHeight, implicitHeight)
+                    text: root.syncRowTitle("bluetooth")
+                    icon: "ios-bluetooth-outline"
+                    onClicked: layerStack.push(syncEditLayer, {radio: "bluetooth"})
+                }
+
+                AdaptiveActionButton {
+                    objectName: "wifiSyncScheduleButton"
+                    width: parent.width
+                    visible: DeviceSpecs.hasWlan
+                    height: Math.max(rowHeight, implicitHeight)
+                    text: root.syncRowTitle("wifi")
+                    icon: "ios-wifi-outline"
+                    onClicked: layerStack.push(syncEditLayer, {radio: "wifi"})
+                }
+
+                RowSeparator {}
+                Item { width: 1; height: Dims.h(2) }
             }
-
-            AdaptiveActionButton {
-                objectName: "bluetoothOffScheduleButton"
-                width: parent.width
-                height: Math.max(rowHeight, implicitHeight)
-                text: root.offRowTitle("bluetooth")
-                icon: "ios-bluetooth-outline"
-                onClicked: layerStack.push(offEditLayer, {radio: "bluetooth"})
-            }
-
-            AdaptiveLabel {
-                width: parent.width * 0.9
-                anchors.horizontalCenter: parent.horizontalCenter
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap
-                //% "Nudges Bluetooth off at bedtime. You, a profile, or the scheduled sync below can still turn it back on."
-                text: qsTr("Nudges Bluetooth off at bedtime. You, a profile, or the scheduled sync below can still turn it back on.")
-                color: Theme.textSecondary
-                font.pixelSize: UiScale.textPx(Dims.l(4))
-                font.family: Theme.fontFamily
-                opacity: 0.7
-            }
-
-            RowSeparator {}
-            Item { width: 1; height: Dims.h(2) }
-
-            // ───── Wi-Fi radio schedule ─────
-            AdaptiveLabel {
-                id: wifiHeader
-                objectName: "wifiSectionHeader"
-                width: parent.width
-                visible: DeviceSpecs.hasWlan
-                text: qsTr("Wi-Fi radio schedule")
-                color: Theme.textPrimary
-                font.pixelSize: UiScale.textPx(Dims.l(6))
-                font.family: Theme.fontFamily
-                font.weight: Font.DemiBold
-            }
-
-            AdaptiveActionButton {
-                objectName: "wifiOffScheduleButton"
-                width: parent.width
-                visible: DeviceSpecs.hasWlan
-                height: Math.max(rowHeight, implicitHeight)
-                text: root.offRowTitle("wifi")
-                icon: "ios-wifi-outline"
-                onClicked: layerStack.push(offEditLayer, {radio: "wifi"})
-            }
-
-            RowSeparator { visible: DeviceSpecs.hasWlan }
-            Item { width: 1; height: Dims.h(2); visible: DeviceSpecs.hasWlan }
-
-            // ───── Scheduled sync ─────
-            AdaptiveLabel {
-                id: syncHeader
-                objectName: "syncSectionHeader"
-                width: parent.width
-                text: qsTr("Scheduled sync")
-                color: Theme.textPrimary
-                font.pixelSize: UiScale.textPx(Dims.l(6))
-                font.family: Theme.fontFamily
-                font.weight: Font.DemiBold
-            }
-
-            AdaptiveLabel {
-                width: parent.width * 0.9
-                anchors.horizontalCenter: parent.horizontalCenter
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap
-                //% "The radio turns on at the chosen time, then again at every interval, and switches itself off once idle."
-                text: qsTr("The radio turns on at the chosen time, then again at every interval, and switches itself off once idle.")
-                color: Theme.textSecondary
-                font.pixelSize: UiScale.textPx(Dims.l(4))
-                font.family: Theme.fontFamily
-                opacity: 0.7
-            }
-
-            AdaptiveActionButton {
-                objectName: "bluetoothSyncScheduleButton"
-                width: parent.width
-                height: Math.max(rowHeight, implicitHeight)
-                text: root.syncRowTitle("bluetooth")
-                icon: "ios-bluetooth-outline"
-                onClicked: layerStack.push(syncEditLayer, {radio: "bluetooth"})
-            }
-
-            AdaptiveActionButton {
-                objectName: "wifiSyncScheduleButton"
-                width: parent.width
-                visible: DeviceSpecs.hasWlan
-                height: Math.max(rowHeight, implicitHeight)
-                text: root.syncRowTitle("wifi")
-                icon: "ios-wifi-outline"
-                onClicked: layerStack.push(syncEditLayer, {radio: "wifi"})
-            }
-
-            RowSeparator {}
-            Item { width: 1; height: Dims.h(2) }
 
             // ───── Sleep / low-power schedule ─────
-            AdaptiveLabel {
-                id: sleepHeader
-                objectName: "sleepSectionHeader"
+            Column {
+                objectName: "sleepSectionGroup"
                 width: parent.width
-                text: qsTr("Sleep / low-power schedule")
-                color: Theme.textPrimary
-                font.pixelSize: UiScale.textPx(Dims.l(6))
-                font.family: Theme.fontFamily
-                font.weight: Font.DemiBold
-            }
+                spacing: Dims.h(1)
+                visible: root.shows("sleep")
 
-            AdaptiveLabel {
-                width: parent.width * 0.9
-                anchors.horizontalCenter: parent.horizontalCenter
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap
-                //% "The Bluetooth/Wi-Fi off schedules above only switch the radios off at bedtime. Power Saver goes further and powers the whole watch off until your wake-up time."
-                text: qsTr("The Bluetooth/Wi-Fi off schedules above only switch the radios off at bedtime. Power Saver goes further and powers the whole watch off until your wake-up time.")
-                color: Theme.textSecondary
-                font.pixelSize: UiScale.textPx(Dims.l(4))
-                font.family: Theme.fontFamily
-                opacity: 0.7
-            }
+                AdaptiveLabel {
+                    id: sleepHeader
+                    objectName: "sleepSectionHeader"
+                    width: parent.width
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                    visible: root.shownGroup === ""
+                    text: qsTr("Sleep / low-power schedule")
+                    color: Theme.textPrimary
+                    font.pixelSize: UiScale.textPx(Dims.l(6))
+                    font.family: Theme.fontFamily
+                    font.weight: Font.DemiBold
+                }
 
-            BandScheduleSection {
-                width: parent.width
+                AdaptiveLabel {
+                    width: parent.width * 0.9
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    visible: root.shownGroup === ""
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                    //% "The Bluetooth/Wi-Fi off schedules above only switch the radios off at bedtime. Power Saver goes further and powers the whole watch off until your wake-up time."
+                    text: qsTr("The Bluetooth/Wi-Fi off schedules above only switch the radios off at bedtime. Power Saver goes further and powers the whole watch off until your wake-up time.")
+                    color: Theme.textSecondary
+                    font.pixelSize: UiScale.textPx(Dims.l(4))
+                    font.family: Theme.fontFamily
+                    opacity: 0.7
+                }
+
+                BandScheduleSection {
+                    width: parent.width
+                }
             }
         }
     }
@@ -510,6 +571,18 @@ Item {
     PageTitle {
         id: pageTitle
         objectName: "powerManagementPageTitle"
-        text: qsTr("Power management")
+        text: {
+            switch (root.shownGroup) {
+            case "screen":
+                return qsTr("Screen")
+            case "radios":
+                //% "Radios & sync"
+                return qsTr("Radios & sync")
+            case "sleep":
+                //% "Low-power mode"
+                return qsTr("Low-power mode")
+            }
+            return qsTr("Power management")
+        }
     }
 }

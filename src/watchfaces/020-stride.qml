@@ -56,9 +56,11 @@ Item {
             try {
                 var summary = JSON.parse(reply)
                 var steps = summary.steps
-                // A reachable store with no step rows today is a real 0.
+                // A reachable store with no step rows today is a real 0,
+                // unless powerd was off for part of it: then it is unknown.
                 var noRows = !!steps && steps.available === false
                         && steps.sample_count === 0 && steps.total === 0
+                        && !(steps.gap_seconds > 0) && !(steps.gap_windows > 0)
                 if (summary.version !== 1 || summary.day !== currentDay
                         || !steps
                         || (!noRows && (summary.available !== true

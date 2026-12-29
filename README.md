@@ -71,10 +71,12 @@ icon, accent, route) are data in `src/qml/GlanceCatalog.js`; `GlanceData.js`
 turns a catalogue entry and a Fitness record into the plain card model.
 
 The list is one persisted key, `/desktop/bolide/glances/list` (ordered ids).
-The default is Steps, Heart Rate, Calories, Calculator and Calendar, followed
-by a permanent Edit row that opens Settings -> Glances. An id is a catalogue
-glance (for example `steps`, `sleep`, `hrv-status`, `notifications`) or
-`app:<desktop file>`, a name-only card for an installed app.
+The default is Start Workout, Steps, Heart Rate, Calories, Calculator and
+Calendar, followed by a permanent Edit row that opens Settings -> Glances.
+Start Workout is a name-only card that opens the workout list. An id is a
+catalogue glance (for example `steps`, `sleep`, `hrv-status`,
+`notifications`) or `app:<desktop file>`, a name-only card for an installed
+app.
 
 Settings -> Glances (`src/qml/settings/GlancesPage.qml`) shows the added
 glances with a drag handle and a remove button, a Reorder mode with up/down
@@ -289,14 +291,27 @@ profile selector. A selection is shown as active only after
 failed read-back remains explicitly unconfirmed; it does not restore the old
 highlight. If read-back reports a different valid active profile, that profile
 is shown.
-The Battery page (Settings > Battery) lists the day-to-day power mode picker
-(the profile selector, with each mode's description), a Charge limit page
-(100, 95, 90 or 85 %, through `SetChargeLimitEnabled` and
-`SetChargeLimitPercent`), the current state (including "charging paused" from
-`GetCurrentState().battery.charging_paused`), battery health, and the 7-day
-history. Battery health is clamped to 100 % because the fuel gauge can report
-slightly more than the design capacity. Fitness workouts choose their own power
-mode per workout type in the workout settings.
+**Battery** (Settings > Battery, route `powermanager`, `PowerManagerPage.qml`)
+is the one power menu. It shows the charge level and estimate on top, then
+large rows that each open a sub-page:
+
+- **Low-power mode** (subtitle shows the schedule and whether heart rate stays
+  on): the Power Saver section with **Start now** and, where the sensor MCU
+  supports it, **Sensors while off** (steps only, or steps and heart rate every
+  2 minutes; the interval is fixed in the MCU firmware).
+- **Power modes**: the day-to-day power mode picker (the profile selector, with
+  each mode's description) and profile editing (`{"view": "modes"}`).
+- **Charge limit**: 100, 95, 90 or 85 %, through `SetChargeLimitEnabled` and
+  `SetChargeLimitPercent`.
+- **Screen** and **Radios & sync**: the matching group of the page described
+  under Power management page.
+- **Health & history**: the current state (including "charging paused" from
+  `GetCurrentState().battery.charging_paused`), battery health, and the 7-day
+  history (`{"view": "health"}`). Battery health is clamped to 100 % because the
+  fuel gauge can report slightly more than the design capacity.
+
+Fitness workouts choose their own power mode per workout type in the workout
+settings.
 The power page summarizes reported profile policy (AOD, radios, GNSS, audio,
 raw sensors, steps, and HR) and does not infer runtime, fabricate emulator
 telemetry, or draw a battery-life projection. AOD, ambient-light and tilt are
@@ -346,7 +361,7 @@ The UI expects these methods on service `org.bolideos.powerd`, object
   `BandScheduleChanged()` signal for the Power Saver bedtime schedule (see
   Power management page). `GetBandSchedule` returns JSON:
   `{"available", "enabled", "bedtime_minute", "wake_minute"` (local minutes
-  0..1439)`, "min_battery_percent", "state"` (`disabled`, `armed`,
+  0..1439)`, "min_battery_percent", "heart_rate", "heart_rate_supported", "state"` (`disabled`, `armed`,
   `waiting_idle`, `entering`, `failed`, `suppressed`)`, "next_entry_epoch",
   "next_wake_epoch", "vetoes"` (any of `charger`, `display_on`, `lease`,
   `alarm_soon`, `rtc_invalid`, `battery_low`, `helper_missing`,
@@ -355,7 +370,7 @@ The UI expects these methods on service `org.bolideos.powerd`, object
   rtc/key/charger/unknown, `hook` pass/fail/unknown, `detail`)`,
   "estimated_percent_per_hour_min", "estimated_percent_per_hour_max"}`.
   `SetBandSchedule` takes a partial update of `enabled`, `bedtime_minute`,
-  `wake_minute` and `min_battery_percent` and returns `false` for invalid
+  `wake_minute`, `min_battery_percent` and `heart_rate` and returns `false` for invalid
   input. A powerd without these methods, an `available: false` reply or an
   unparsable reply leaves the section disabled with "Not available on this
   build"; the shell never invents a schedule.
@@ -440,9 +455,11 @@ BlueZ `hci0` adapter once the stack appears.
 ### Power management page
 
 `settings/PowerManagementPage.qml` (route `powermanagement`, also reachable
-via the `syncschedule` key for backward compatibility) is the single place
-that holds every scheduled/power-saving rule, so the user is never hunting
-across separate pages for "things that turn off on a schedule":
+via the `syncschedule` key for backward compatibility) holds every
+scheduled/power-saving rule, grouped as Screen, Radios & sync and Low-power
+mode. A `highlightSection` property (`screen`; `bluetooth`, `wifi` or `sync`;
+`sleep`) narrows the page to that group, which is how the Battery hub rows and
+deep links open it; without it every group is shown:
 
 - **Screen** — the inactivity timeout (`AdaptiveOptionCycler` over
   `powerd.GetDisplayTimeoutChoicesMs()`, default 7 s, persisted via
@@ -475,10 +492,15 @@ across separate pages for "things that turn off on a schedule":
   (`bandStatus`, `bandLast`, `bandEstimate`); QML only maps their ids to
   translated strings. The Bluetooth/Wi-Fi off schedules above stay separate:
   they only switch radios off.
+  **Start now** opens `BandStartPage.qml`, which enters low-power mode right
+  away until the next wake-up time (clamped to powerd's 4 minutes to 7 hours).
+  It calls `EnterBand("idle:<seconds>")`, so powerd turns the screen off first
+  and enters once it reports off; vetoes such as charging or a running activity
+  are shown instead of starting.
 
-Deep links: the Bluetooth, Wi-Fi, Display and Battery/Power-profile pages each
-end with a `PowerManagementLinkRow` ("Schedule Bluetooth off", etc.) that opens
-Power management, scrolls straight to the matching section, and makes that
+Deep links: the Bluetooth, Wi-Fi and Display pages each end with a
+`PowerManagementLinkRow` ("Schedule Bluetooth off", etc.) that opens the
+matching group, scrolls straight to the section, and makes that
 section's title blink 2-3 short pulses (~1.2 s total, Samsung-style) before
 going still — no timers or animations run once the pulses finish. Link rows
 use a large touch target (`height: Math.max(UiScale.controlPx(64), implicitHeight)`)

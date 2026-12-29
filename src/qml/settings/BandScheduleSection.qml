@@ -72,20 +72,20 @@ Column {
             switch (s.day) {
             case "tonight":
                 //: %1 and %2 are times like "23:00" and "07:00"
-                //% "Next: powers off at %1 (tonight), wakes at %2"
-                return qsTr("Next: powers off at %1 (tonight), wakes at %2")
+                //% "Next: powers off at %1 (tonight), wakes by %2"
+                return qsTr("Next: powers off at %1 (tonight), wakes by %2")
                     .arg(s.bedtime).arg(s.wake)
             case "today":
-                //% "Next: powers off at %1 (today), wakes at %2"
-                return qsTr("Next: powers off at %1 (today), wakes at %2")
+                //% "Next: powers off at %1 (today), wakes by %2"
+                return qsTr("Next: powers off at %1 (today), wakes by %2")
                     .arg(s.bedtime).arg(s.wake)
             case "tomorrow":
-                //% "Next: powers off at %1 (tomorrow), wakes at %2"
-                return qsTr("Next: powers off at %1 (tomorrow), wakes at %2")
+                //% "Next: powers off at %1 (tomorrow), wakes by %2"
+                return qsTr("Next: powers off at %1 (tomorrow), wakes by %2")
                     .arg(s.bedtime).arg(s.wake)
             }
-            //% "Next: powers off at %1, wakes at %2"
-            return qsTr("Next: powers off at %1, wakes at %2")
+            //% "Next: powers off at %1, wakes by %2"
+            return qsTr("Next: powers off at %1, wakes by %2")
                 .arg(s.bedtime).arg(s.wake)
         case "waiting":
             if (s.reason === "screen")
@@ -154,22 +154,24 @@ Column {
             text = qsTr("Last: woke by timer at %1")
             break
         case "key":
-            //% "Last: ended early by key hold at %1"
-            text = qsTr("Last: ended early by key hold at %1")
+            // powerd records only the planned wake, so early exits have no time.
+            //% "Last: ended early by key hold"
+            text = qsTr("Last: ended early by key hold")
             break
         case "charger":
-            //% "Last: ended early when charging started at %1"
-            text = qsTr("Last: ended early when charging started at %1")
+            //% "Last: ended early when charging started"
+            text = qsTr("Last: ended early when charging started")
             break
         case "entered":
             //% "Last: powered off at %1"
             text = qsTr("Last: powered off at %1")
             break
         default:
-            //% "Last: ended at %1"
-            text = qsTr("Last: ended at %1")
+            //% "Last: ended"
+            text = qsTr("Last: ended")
         }
-        text = text.arg(last.time)
+        if (last.time !== "")
+            text = text.arg(last.time)
         if (last.hook === "fail") {
             if (last.detail !== "")
                 //% "The restart check failed: %1"
@@ -252,11 +254,23 @@ Column {
     }
 
     Component { id: editLayer; BandScheduleEditPage {} }
+    Component { id: startLayer; BandStartPage {} }
+
+    AdaptiveActionButton {
+        objectName: "bandStartButton"
+        width: parent.width
+        height: Math.max(root.rowHeight, implicitHeight)
+        enabled: root.available
+        //% "Start now"
+        text: qsTr("Start now")
+        icon: "ios-power-outline"
+        onClicked: layerStack.push(startLayer)
+    }
 
     AdaptiveLabeledSwitch {
         objectName: "bandScheduleSwitch"
         width: parent.width
-        height: root.rowHeight
+        height: Math.max(root.rowHeight, implicitHeight)
         enabled: root.available
         //% "Power Saver at bedtime"
         text: qsTr("Power Saver at bedtime")
@@ -265,6 +279,46 @@ Column {
             if (enabled && nextChecked !== (root.info && root.info.enabled))
                 powerd.update({"enabled": nextChecked})
         }
+    }
+
+    // Offered only where powerd says the MCU can record heart rate while the
+    // application processor is off. Its sampling interval is fixed in the
+    // MCU firmware, so the only choice is whether to record it at all.
+    AdaptiveOptionCycler {
+        objectName: "bandSensorsCycler"
+        width: parent.width
+        height: Math.max(root.rowHeight, implicitHeight)
+        visible: root.available && root.info.heartRateSupported
+        enabled: root.available && root.info.heartRateSupported
+        //% "Sensors while off"
+        text: qsTr("Sensors while off")
+        valueArray: [false, true]
+        displayArray: [
+            //% "Steps only"
+            qsTr("Steps only"),
+            //% "Steps + heart rate"
+            qsTr("Steps + heart rate")
+        ]
+        currentValue: root.available && root.info.heartRate
+        onValueChanged: {
+            if (enabled && value !== (root.info && root.info.heartRate))
+                powerd.update({"heart_rate": value})
+        }
+    }
+
+    AdaptiveLabel {
+        objectName: "bandSensorsHint"
+        width: parent.width * 0.9
+        anchors.horizontalCenter: parent.horizontalCenter
+        visible: root.available && root.info.heartRateSupported
+        horizontalAlignment: Text.AlignHCenter
+        wrapMode: Text.WordWrap
+        //% "Heart rate is measured every 2 minutes while off and costs more battery. Applies from the next power off."
+        text: qsTr("Heart rate is measured every 2 minutes while off and costs more battery. Applies from the next power off.")
+        color: Theme.textSecondary
+        font.pixelSize: UiScale.textPx(Dims.l(4))
+        font.family: Theme.fontFamily
+        opacity: 0.7
     }
 
     AdaptiveActionButton {
@@ -340,8 +394,12 @@ Column {
         anchors.horizontalCenter: parent.horizontalCenter
         horizontalAlignment: Text.AlignHCenter
         wrapMode: Text.WordWrap
-        //% "Powers the watch off at bedtime and wakes it by timer at your wake-up time. While it is off the watch shows only time and steps on its own display; notifications, sync, heart rate and sleep logging pause. Not used while charging. An alarm before your wake-up time still wakes it early. Hold the side key for 15 seconds or place it on the charger to restart early."
-        text: qsTr("Powers the watch off at bedtime and wakes it by timer at your wake-up time. While it is off the watch shows only time and steps on its own display; notifications, sync, heart rate and sleep logging pause. Not used while charging. An alarm before your wake-up time still wakes it early. Hold the side key for 15 seconds or place it on the charger to restart early.")
+        text: root.available && root.info.heartRateSupported
+                && root.info.heartRate
+            //% "Powers the watch off at bedtime and wakes it by timer at your wake-up time, or after 7 hours if that is sooner. While it is off the watch shows only time and steps on its own display; heart rate keeps recording; notifications, sync and sleep logging pause. Not used while charging. An alarm before your wake-up time still wakes it early. Hold the side key for 15 seconds or place it on the charger to restart early."
+            ? qsTr("Powers the watch off at bedtime and wakes it by timer at your wake-up time, or after 7 hours if that is sooner. While it is off the watch shows only time and steps on its own display; heart rate keeps recording; notifications, sync and sleep logging pause. Not used while charging. An alarm before your wake-up time still wakes it early. Hold the side key for 15 seconds or place it on the charger to restart early.")
+            //% "Powers the watch off at bedtime and wakes it by timer at your wake-up time, or after 7 hours if that is sooner. While it is off the watch shows only time and steps on its own display; notifications, sync, heart rate and sleep logging pause. Not used while charging. An alarm before your wake-up time still wakes it early. Hold the side key for 15 seconds or place it on the charger to restart early."
+            : qsTr("Powers the watch off at bedtime and wakes it by timer at your wake-up time, or after 7 hours if that is sooner. While it is off the watch shows only time and steps on its own display; notifications, sync, heart rate and sleep logging pause. Not used while charging. An alarm before your wake-up time still wakes it early. Hold the side key for 15 seconds or place it on the charger to restart early.")
         color: Theme.textSecondary
         font.pixelSize: UiScale.textPx(Dims.l(4))
         font.family: Theme.fontFamily

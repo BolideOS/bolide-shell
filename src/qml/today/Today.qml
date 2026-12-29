@@ -108,8 +108,8 @@ ListView {
         defaultValue: false
     }
 
-    // A plausible air temperature in Kelvin; the keys' defaults and any
-    // unsynced or malformed value fall outside it or are not numbers.
+    // A plausible air temperature in Kelvin. A missing key defaults to 0,
+    // which falls outside it, so an unsynced day is not drawn as 0 °C.
     function validKelvin(val) {
         var kelvin = Number(val)
         return isFinite(kelvin) && kelvin > 150 && kelvin < 350
@@ -135,6 +135,8 @@ ListView {
     // Whole degrees, as the weather glance shows them; the phone sends
     // fractional Kelvin such as 290.15.
     function convertTemp(val) {
+        if (!validKelvin(val))
+            return ""
         return GlanceData.degrees(Number(val), useFahrenheit.value)
             + (useFahrenheit.value ? "°F" : "°C")
     }
@@ -147,12 +149,12 @@ ListView {
     ConfigurationValue {
         id: minTemp
         key: "/org/asteroidos/weather/day" + dayNb + "/min-temp"
-        defaultValue: 273
+        defaultValue: 0
     }
     ConfigurationValue {
         id: maxTemp
         key: "/org/asteroidos/weather/day" + dayNb + "/max-temp"
-        defaultValue: 273
+        defaultValue: 0
     }
 
     footer: Item { height: Dims.h(25) }

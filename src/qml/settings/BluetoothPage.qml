@@ -231,8 +231,8 @@ Item {
                 section: "bluetooth"
                 //% "Schedule Bluetooth off"
                 title: qsTr("Schedule Bluetooth off")
-                //% "Power management"
-                subtitle: qsTr("Power management")
+                //% "Battery"
+                subtitle: qsTr("Battery")
             }
 
             Item { width: 1; height: Dims.h(14) }

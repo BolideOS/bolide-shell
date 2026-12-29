@@ -62,6 +62,11 @@ Item {
 
     property real rowHeight: Math.max(
         Dims.h(18), UiScale.controlPx(44))
+    // Always-on, tilt and tap wake can't be configured on every backend.
+    readonly property bool inputPolicyEditable:
+        powerdDisplay.serviceAvailable
+        && powerdDisplay.stateKnown
+        && powerdDisplay.inputPolicySupported
     property var scaleValues: ["standard", "large", "extra-large"]
     property var scaleLabels: [
         qsTr("Standard"),
@@ -264,8 +269,7 @@ Item {
                 objectName: "alwaysOnDisplaySwitch"
                 height: rowHeight
                 width: parent.width
-                enabled: powerdDisplay.serviceAvailable
-                    && powerdDisplay.stateKnown
+                enabled: root.inputPolicyEditable
                 //% "Always on Display"
                 text: qsTr("Always-on display")
                 checked: powerdDisplay.stateKnown
@@ -278,14 +282,18 @@ Item {
             }
 
             AdaptiveLabel {
+                objectName: "alwaysOnDisplayNote"
                 width: parent.width * 0.88
                 anchors.horizontalCenter: parent.horizontalCenter
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap
-                text: powerdDisplay.stateKnown
-                    ? qsTr("Applied by bolide-powerd")
-                    : qsTr("Always-on policy unavailable: %1").arg(
+                text: !powerdDisplay.stateKnown
+                    ? qsTr("Always-on policy unavailable: %1").arg(
                         powerdDisplay.fault || powerdDisplay.stateStatus)
+                    : (powerdDisplay.inputPolicySupported
+                        ? qsTr("Applied by bolide-powerd")
+                        //% "Not supported on this watch"
+                        : qsTr("Not supported on this watch"))
                 color: powerdDisplay.stateKnown
                     ? Theme.textSecondary : Theme.healthBad
                 font.pixelSize: UiScale.textPx(Dims.l(4))
@@ -339,8 +347,7 @@ Item {
                 objectName: "tiltToWakeSwitch"
                 height: rowHeight
                 width: parent.width
-                enabled: powerdDisplay.serviceAvailable
-                    && powerdDisplay.stateKnown
+                enabled: root.inputPolicyEditable
                 //% "Tilt-to-wake"
                 text: qsTr("Wake on tilt")
                 checked: powerdDisplay.stateKnown
@@ -353,14 +360,17 @@ Item {
             }
 
             AdaptiveLabel {
+                objectName: "tiltToWakeNote"
                 width: parent.width * 0.88
                 anchors.horizontalCenter: parent.horizontalCenter
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap
-                text: powerdDisplay.stateKnown
-                    ? qsTr("Turn off to wake only by pressing the button. Applied by bolide-powerd.")
-                    : qsTr("Tilt policy unavailable: %1").arg(
+                text: !powerdDisplay.stateKnown
+                    ? qsTr("Tilt policy unavailable: %1").arg(
                         powerdDisplay.fault || powerdDisplay.stateStatus)
+                    : (powerdDisplay.inputPolicySupported
+                        ? qsTr("Turn off to wake only by pressing the button. Applied by bolide-powerd.")
+                        : qsTr("Not supported on this watch"))
                 color: powerdDisplay.stateKnown
                     ? Theme.textSecondary : Theme.healthBad
                 font.pixelSize: UiScale.textPx(Dims.l(4))
@@ -371,10 +381,10 @@ Item {
             RowSeparator {}
 
             AdaptiveLabeledSwitch {
+                objectName: "tapToWakeSwitch"
                 height: rowHeight
                 width: parent.width
-                enabled: powerdDisplay.serviceAvailable
-                    && powerdDisplay.stateKnown
+                enabled: root.inputPolicyEditable
                 //% "Tap-to-wake"
                 text: qsTr("Tap To Wake")
                 checked: powerdDisplay.stateKnown
@@ -387,14 +397,17 @@ Item {
             }
 
             AdaptiveLabel {
+                objectName: "tapToWakeNote"
                 width: parent.width * 0.88
                 anchors.horizontalCenter: parent.horizontalCenter
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap
-                text: powerdDisplay.stateKnown
-                    ? qsTr("Tap policy applied by bolide-powerd")
-                    : qsTr("Tap policy unavailable: %1").arg(
+                text: !powerdDisplay.stateKnown
+                    ? qsTr("Tap policy unavailable: %1").arg(
                         powerdDisplay.fault || powerdDisplay.stateStatus)
+                    : (powerdDisplay.inputPolicySupported
+                        ? qsTr("Tap policy applied by bolide-powerd")
+                        : qsTr("Not supported on this watch"))
                 color: powerdDisplay.stateKnown
                     ? Theme.textSecondary : Theme.healthBad
                 font.pixelSize: UiScale.textPx(Dims.l(4))
@@ -409,8 +422,8 @@ Item {
                 section: "screen"
                 //% "Screen timeout & wake settings"
                 title: qsTr("Screen timeout & wake settings")
-                //% "Power management"
-                subtitle: qsTr("Power management")
+                //% "Battery"
+                subtitle: qsTr("Battery")
             }
         }
     }

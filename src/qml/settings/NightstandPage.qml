@@ -227,10 +227,15 @@ Item {
                 }
 
                 AdaptiveLabeledSwitch {
+                    objectName: "nightstandAodSwitch"
                     height: Math.max(rowHeight, implicitHeight)
                     width: parent.width
                     text: qsTr("Always-on display while docked")
                     checked: nightstandAlwaysOnDisplay.value
+                    // A watch whose display backend has no always-on mode
+                    // can only turn this off.
+                    enabled: powerdDisplay.inputPolicySupported
+                        || nightstandAlwaysOnDisplay.value
                     onToggled: {
                         if (nightstandAlwaysOnDisplay.value !== nextChecked)
                             nightstandAlwaysOnDisplay.value = nextChecked
@@ -265,6 +270,8 @@ Item {
                             return qsTr("Temporary Nightstand AOD is applied by bolide-powerd")
                         if (nightstandAlwaysOnDisplay.value)
                             return qsTr("Nightstand AOD will be applied while docked")
+                        if (!powerdDisplay.inputPolicySupported)
+                            return qsTr("Not supported on this watch")
                         return qsTr("Nightstand AOD uses the active profile")
                     }
                     color: nightstandAodOverrideFault.value

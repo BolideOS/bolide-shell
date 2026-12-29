@@ -37,6 +37,7 @@ var musicAppId = "app:bolide-music.desktop"
 
 // Shown when the list has never been edited.
 var defaultList = [
+    "start-workout",
     "steps",
     "heart-rate",
     "calories",
@@ -224,6 +225,12 @@ var fitness = {
 // System-backed glances. Their data comes from the lazy sources in
 // qml/glances/, loaded only while the glance is in the list and visible.
 var system = {
+    // No data: a tap opens the workout types, then the chosen Start page.
+    "start-workout": {
+        "title": "Start Workout", "layout": "name-only",
+        "icon": "ios-run", "accent": "workouts", "source": "none",
+        "target": "workouts"
+    },
     "calendar": {
         "title": "Calendar", "layout": "timeline",
         "icon": "ios-calendar-outline", "accent": "calendar",
@@ -262,7 +269,8 @@ var system = {
 
 // The order of the "Add" section of Settings -> Glances.
 var ids = [
-    "steps", "heart-rate", "calories", "calendar", "notifications",
+    "start-workout", "steps", "heart-rate", "calories", "calendar",
+    "notifications",
     "weather", "sun", "app:asteroid-alarmclock.desktop",
     "app:bolide-music.desktop", "workouts",
     "vo2max", "readiness", "training-status", "training-effect", "sleep",

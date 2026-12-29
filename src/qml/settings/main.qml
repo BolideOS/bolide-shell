@@ -424,9 +424,8 @@ Application {
             "language": languageLayer,
             "bluetooth": bluetoothLayer,
             "wifi": wifiLayer,
-            // Scheduled sync now lives inside Power management; this key is
-            // kept so existing callers (and muscle memory) still land
-            // somewhere useful, scrolled straight to that section.
+            // Scheduled sync lives under Battery > Radios & sync; this key
+            // is kept so existing callers still land on that section.
             "syncschedule": powerManagementLayer,
             "display": displayLayer,
             "sound": soundLayer,
@@ -625,11 +624,6 @@ Application {
                 menuModel.append({title: qsTr("Power"), iconName: "ios-power-outline", pageKey: "power"})
                 //% "Battery Profile Manager"
                 menuModel.append({title: qsTr("Battery"), iconName: "ios-battery-full", pageKey: "powermanager"})
-                // Every scheduled/power-saving rule (screen, radio
-                // schedules, sync, sleep) lives in one place so the user
-                // isn't hunting across separate pages for it.
-                //% "Power management"
-                menuModel.append({title: qsTr("Power management"), iconName: "ios-timer-outline", pageKey: "powermanagement"})
                 //% "Health"
                 menuModel.append({title: qsTr("Health"), iconName: "ios-heart-outline", pageKey: "health"})
                 //% "About"

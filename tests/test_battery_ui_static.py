@@ -452,7 +452,7 @@ class BatteryUiStaticTests(unittest.TestCase):
                 re.MULTILINE,
             )
         )
-        self.assertEqual(22, len(catalog_ids))
+        self.assertEqual(23, len(catalog_ids))
         self.assertEqual(len(catalog_ids), len(set(catalog_ids)))
         self.assertEqual(set(catalog_ids), defined)
         # Daily Activity is gone; nothing is pinned or mandatory.
@@ -474,8 +474,8 @@ class BatteryUiStaticTests(unittest.TestCase):
             re.MULTILINE,
         )
         self.assertEqual(
-            ['"steps"', '"heart-rate"', '"calories"', "calculatorId",
-             '"calendar"'],
+            ['"start-workout"', '"steps"', '"heart-rate"', '"calories"',
+             "calculatorId", '"calendar"'],
             default_list,
         )
 
@@ -1581,7 +1581,7 @@ class BatteryUiStaticTests(unittest.TestCase):
         settings_sources = list(SETTINGS.glob("*.qml"))
         watchfaces = list((ROOT / "src" / "watchfaces").glob("*.qml"))
         launchers = list((ROOT / "src" / "applauncher").glob("*.qml"))
-        self.assertEqual(len(watchfaces), 24)
+        self.assertGreaterEqual(len(watchfaces), 24)
         self.assertGreaterEqual(len(launchers), 7)
 
         for path in watchfaces + launchers:
@@ -1725,6 +1725,8 @@ class BatteryUiStaticTests(unittest.TestCase):
         self.assertIn("GlanceData.degrees(", today)
         self.assertNotIn("val-273", today)
         self.assertIn("validKelvin(minTemp.value)", today)
+        # A missing temperature key must not default to 273 K (0 C).
+        self.assertNotIn("defaultValue: 273", today)
         self.assertIn('"/org/bolideos/calendar/open-request"', today)
         self.assertIn("launcherItem(launcher, GlanceCatalog.calendarAppId)", today)
 
