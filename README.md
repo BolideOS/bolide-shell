@@ -282,25 +282,27 @@ highlight. If read-back reports a different valid active profile, that profile
 is shown.
 **Battery** (Settings > Battery, route `powermanager`, `PowerManagerPage.qml`)
 is the one power menu. It shows the charge level and estimate on top, then
-large rows that each open a sub-page:
+five large rows:
 
-- **Low-power mode** (subtitle shows the schedule and whether heart rate stays
-  on): the Power Saver section with **Start now** and, where the sensor MCU
-  supports it, **Sensors while off** (steps only, or steps and heart rate every
-  2 minutes; the interval is fixed in the MCU firmware).
-- **Power modes**: the day-to-day power mode picker (the profile selector, with
-  each mode's description) and profile editing (`{"view": "modes"}`).
+- **Full mode** (subtitle shows the active profile), when the watch is fully on
+  (`{"view": "modes"}`): the power profile picker (with each profile's
+  description), profile editing, and **Screen** and **Radios & sync** (the
+  matching groups of the page described under Power management page).
+- **BAND mode** (subtitle like "On 23:00-07:00, steps + heart rate", or
+  "Off"): the BAND mode group of the same page, with the schedule, the sensors
+  (**Steps only**, or **Steps + heart rate** every 2 minutes where the sensor
+  MCU supports it; the interval is fixed in the MCU firmware) and **Start BAND
+  now**.
+- **Workouts**: the power profile (sensors and GPS) of each workout type
+  (`WorkoutPowerPage.qml`, route `workoutpower`). The Fitness workout settings
+  change the same value.
 - **Charge limit**: 100, 95, 90 or 85 %, through `SetChargeLimitEnabled` and
   `SetChargeLimitPercent`.
-- **Screen** and **Radios & sync**: the matching group of the page described
-  under Power management page.
-- **Health & history**: the current state (including "charging paused" from
-  `GetCurrentState().battery.charging_paused`), battery health, and the 7-day
-  history (`{"view": "health"}`). Battery health is clamped to 100 % because the
-  fuel gauge can report slightly more than the design capacity.
+- **Health & history**: the current state (including "charging paused"
+  from `GetCurrentState().battery.charging_paused`), battery health, and the
+  7-day history (`{"view": "health"}`). Battery health is clamped to 100 %
+  because the fuel gauge can report slightly more than the design capacity.
 
-Fitness workouts choose their own power mode per workout type in the workout
-settings.
 The power page summarizes reported profile policy (AOD, radios, GNSS, audio,
 raw sensors, steps, and HR) and does not infer runtime, fabricate emulator
 telemetry, or draw a battery-life projection. AOD, ambient-light and tilt are
@@ -347,8 +349,8 @@ The UI expects these methods on service `org.bolideos.powerd`, object
   Nightstand intent and marker and retry only on profile/service changes,
   display wake, or an explicit UI retry.
 - `GetBandSchedule() -> QString`, `SetBandSchedule(QString) -> bool` and the
-  `BandScheduleChanged()` signal for the Power Saver bedtime schedule (see
-  Power management page). `GetBandSchedule` returns JSON:
+  `BandScheduleChanged()` signal for the BAND mode schedule (see Power
+  management page). `GetBandSchedule` returns JSON:
   `{"available", "enabled", "bedtime_minute", "wake_minute"` (local minutes
   0..1439)`, "min_battery_percent", "heart_rate", "heart_rate_supported", "state"` (`disabled`, `armed`,
   `waiting_idle`, `entering`, `failed`, `suppressed`)`, "next_entry_epoch",
@@ -363,6 +365,11 @@ The UI expects these methods on service `org.bolideos.powerd`, object
   input. A powerd without these methods, an `available: false` reply or an
   unparsable reply leaves the section disabled with "Not available on this
   build"; the shell never invents a schedule.
+- `GetWorkoutProfiles() -> QString` (`{workoutType: profileId}`),
+  `GetWorkoutProfileChoices() -> QString` (`[{id, name, description,
+  heart_rate_ms, gps_ms}]`) and `SetWorkoutProfile(QString, QString) -> bool`
+  for the Workouts page. `false` means a workout is running; the page keeps
+  showing the stored profile.
 
 Missing, malformed, or failed replies are displayed as unavailable/fault
 states. They are never converted into simulated readings. SensorFW readiness
@@ -445,10 +452,10 @@ BlueZ `hci0` adapter once the stack appears.
 
 `settings/PowerManagementPage.qml` (route `powermanagement`, also reachable
 via the `syncschedule` key for backward compatibility) holds every
-scheduled/power-saving rule, grouped as Screen, Radios & sync and Low-power
-mode. A `highlightSection` property (`screen`; `bluetooth`, `wifi` or `sync`;
-`sleep`) narrows the page to that group, which is how the Battery hub rows and
-deep links open it; without it every group is shown:
+scheduled/power-saving rule, grouped as Screen, Radios & sync and BAND mode. A
+`highlightSection` property (`screen`; `bluetooth`, `wifi` or `sync`; `sleep`)
+narrows the page to that group, which is how the Battery rows and deep links
+open it; without it every group is shown:
 
 - **Screen** — the inactivity timeout (`AdaptiveOptionCycler` over
   `powerd.GetDisplayTimeoutChoicesMs()`, default 7 s, persisted via
@@ -464,28 +471,30 @@ deep links open it; without it every group is shown:
   unchanged, just relocated into this page as its own section (the old
   standalone menu entry and `syncschedule` route now land here, scrolled to
   this section).
-- **Sleep/low-power schedule** — the **Power Saver (bedtime)** section
-  (`BandScheduleSection.qml`). A switch ("Power Saver at bedtime"), two large
-  buttons ("Bedtime HH:MM", "Wake-up HH:MM") that open
-  `BandScheduleEditPage.qml` (the same hour/minute spinners as
-  `RadioOffScheduleEditPage.qml`), a status line, last night's result, the
-  explanatory copy and a battery-per-hour estimate. When the bedtime window
-  starts powerd powers the watch off and an RTC alarm wakes it at the wake-up
-  time. The section talks to powerd directly (`GetBandSchedule`,
-  `SetBandSchedule`, `BandScheduleChanged`, see the D-Bus list below); the
-  switch is never optimistic, it re-reads the state after every write. When
-  powerd reports `available: false`, answers garbage, or has no
-  `GetBandSchedule` at all (an older build), the switch and both buttons are
-  disabled and the section says "Not available on this build". The status
-  line and the last-night line are derived in `PowerManagementUi.js`
-  (`bandStatus`, `bandLast`, `bandEstimate`); QML only maps their ids to
-  translated strings. The Bluetooth/Wi-Fi off schedules above stay separate:
-  they only switch radios off.
-  **Start now** opens `BandStartPage.qml`, which enters low-power mode right
-  away until the next wake-up time (clamped to powerd's 4 minutes to 7 hours).
-  It calls `EnterBand("idle:<seconds>")`, so powerd turns the screen off first
-  and enters once it reports off; vetoes such as charging or a running activity
-  are shown instead of starting.
+- **BAND mode** (`BandScheduleSection.qml`), top to bottom: a status line, a
+  short explanation, the "On a schedule" switch, two large buttons ("Starts
+  HH:MM", "Ends HH:MM") that open `BandScheduleEditPage.qml` (the same
+  hour/minute spinners as `RadioOffScheduleEditPage.qml`; "Ends" stays usable
+  with the schedule off because it also bounds a manual start), the two sensor
+  rows ("Steps only", "Steps + heart rate", writing `heart_rate`), **Start BAND
+  now**, last night's result and a battery-per-hour estimate. When the window
+  starts powerd powers the watch off and an RTC alarm wakes it at the end time.
+  To leave early, put the watch on the charger or hold the side key for 15
+  seconds. The section talks to powerd directly (`GetBandSchedule`,
+  `SetBandSchedule`, `BandScheduleChanged`, see the D-Bus list below); nothing
+  is optimistic, it re-reads the state after every write and says "Couldn't
+  save" when powerd refuses. When powerd reports `available: false`, answers
+  garbage, or has no `GetBandSchedule` at all (an older build), every control is
+  disabled and the section says "Not available on this build". The status line
+  and the last-night line are derived in `PowerManagementUi.js` (`bandStatus`,
+  `bandLast`, `bandEstimate`); QML only maps their ids to translated strings.
+  The Bluetooth/Wi-Fi off schedules above stay separate: they only switch
+  radios off.
+  **Start BAND now** opens `BandStartPage.qml`, which enters BAND mode right
+  away until the next end time (clamped to powerd's 4 minutes to 7 hours). It
+  calls `EnterBand("idle:<seconds>")`, so powerd turns the screen off first and
+  enters once it reports off; vetoes such as charging or a running activity are
+  shown instead of starting.
 
 Deep links: the Bluetooth, Wi-Fi and Display pages each end with a
 `PowerManagementLinkRow` ("Schedule Bluetooth off", etc.) that opens the
@@ -505,9 +514,11 @@ pass `{"highlightSection": "..."}` down to the opened page.
 Pure-logic helpers live in `settings/PowerManagementUi.js` (a
 `.pragma library`, following the `BatteryUi.js`/`SyncSchedule.js`
 convention) so they are unit-testable without the full app context: the
-timeout-label formatting and the Power Saver parsing/status helpers.
+timeout-label formatting, the BAND mode parsing/status helpers and the workout
+profile parsers.
 `tests/tst_powermanagementui.qml` also drives `BandScheduleSection`,
-`BandScheduleEditPage` and the page itself against a fake powerd. That needs
+`BandScheduleEditPage`, the page itself and the Workouts pages against a fake
+powerd. That needs
 the self-contained module tree in `tests/mock-qml-powerui/` (a recording
 `Nemo.DBus` mock whose `MockBus` singleton answers or fails each method, plus
 stubs for the Asteroid controls); it is separate from `tests/mock-qml`, which

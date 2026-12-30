@@ -24,7 +24,7 @@ import Nemo.DBus 2.0
 import "SyncSchedule.js" as SyncSchedule
 import "PowerManagementUi.js" as PowerManagementUi
 
-// Power off into low-power mode right away, until the next wake-up time.
+// Power off into BAND mode right away, until the next end time.
 // powerd turns the screen off first and enters once it reports off.
 Item {
     id: root
@@ -83,8 +83,8 @@ Item {
             return qsTr("The watch clock is not set.")
         case "helper_missing":
         case "exit_hook_missing":
-            //% "Low-power mode is not installed correctly."
-            return qsTr("Low-power mode is not installed correctly.")
+            //% "BAND mode is not installed correctly."
+            return qsTr("BAND mode is not installed correctly.")
         }
         return ""
     }

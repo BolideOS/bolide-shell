@@ -23,8 +23,8 @@ import org.bolide.shellui 1.0
 import Nemo.DBus 2.0
 import "PowerManagementUi.js" as PowerManagementUi
 
-// Edit one time of the Power Saver (bedtime) schedule: when the watch powers
-// off ("bedtime") or when its timer wakes it again ("wake"). Same hour and
+// Edit one time of the BAND mode schedule: when it starts ("bedtime") or when
+// the watch's timer ends it again ("wake"). Same hour and
 // minute pickers as RadioOffScheduleEditPage. The new time is sent to powerd
 // as a partial SetBandSchedule update; the page only closes once powerd
 // accepted it, and tells the user otherwise.
@@ -44,14 +44,14 @@ Item {
         iface: "org.bolideos.powerd.ProfileManager"
 
         function handleError(error) {
-            console.log("Power Saver time edit D-Bus error:", error)
+            console.log("BAND time edit D-Bus error:", error)
         }
 
         function load() {
             typedCall("GetBandSchedule", [], function(result) {
                 var info = PowerManagementUi.bandInfoFromJson(result)
                 if (!info) {
-                    console.log("Power Saver time edit: invalid reply")
+                    console.log("BAND time edit: invalid reply")
                     return
                 }
                 var minute = root.field === "wake"
@@ -73,7 +73,7 @@ Item {
                     if (accepted) {
                         layerStack.pop(root)
                     } else {
-                        console.log("Power Saver time rejected by powerd")
+                        console.log("BAND time rejected by powerd")
                         root.saveFailed = true
                     }
                 }, function(error) {
@@ -161,9 +161,9 @@ Item {
     PageTitle {
         id: title
         text: root.field === "wake"
-            //% "Wake-up time"
-            ? qsTr("Wake-up time")
-            //% "Bedtime"
-            : qsTr("Bedtime")
+            //% "Ends"
+            ? qsTr("Ends")
+            //% "Starts"
+            : qsTr("Starts")
     }
 }

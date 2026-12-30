@@ -103,6 +103,48 @@ public:
     Q_ENUM(BusType)
 };
 
+// Canned powerd replies for the power menu tests; other methods never answer.
+static QHash<QString, QJSValue> s_powerdReplies;
+
+static void servePowerd()
+{
+    const auto reply = [](const char *method, const char *json) {
+        s_powerdReplies.insert(QLatin1String(method),
+                               QJSValue(QString::fromUtf8(json)));
+    };
+    reply("GetBandSchedule",
+          R"({"available":true,"enabled":true,"bedtime_minute":1380,)"
+          R"("wake_minute":420,"state":"armed","vetoes":[],)"
+          R"("heart_rate_supported":true,"heart_rate":true,)"
+          R"("estimated_percent_per_hour_min":0.1,)"
+          R"("estimated_percent_per_hour_max":0.3})");
+    reply("GetActiveProfile", "week");
+    reply("GetProfile", R"({"id":"week","name":"Normal"})");
+    reply("GetProfiles", R"([{"id":"week","name":"Normal"}])");
+    reply("GetCurrentState",
+          R"({"battery":{"level":82,"health_percent":96,)"
+          R"("charge_limit_enabled":true,"charge_limit_percent":90}})");
+    reply("GetBatteryPrediction",
+          R"({"charging":false,"hours_remaining":52})");
+    reply("GetWorkoutProfiles",
+          R"({"outdoor_run":"health_outdoor","indoor_run":"health_indoor",)"
+          R"("treadmill":"health_indoor","hike":"hike_balanced",)"
+          R"("ultra_hike":"ultra_saver_outdoor","swimming":"week"})");
+    reply("GetWorkoutProfileChoices",
+          R"([{"id":"week","name":"Normal",)"
+          R"("description":"Steps, and heart rate every 10 minutes. Same as every day."},)"
+          R"({"id":"health_indoor","name":"Indoor",)"
+          R"("description":"Steps, and heart rate every second."},)"
+          R"({"id":"health_outdoor","name":"Outdoor",)"
+          R"("description":"Steps, heart rate every second and GPS."},)"
+          R"({"id":"hike_balanced","name":"Long hike",)"
+          R"("description":"GPS every minute, heart rate every 15 seconds. Saves battery."},)"
+          R"({"id":"ultra_saver_outdoor","name":"Ultra hike",)"
+          R"("description":"GPS every minute, heart rate every 30 minutes. Lasts longest."},)"
+          R"({"id":"performance_outdoor","name":"Outdoor, screen on",)"
+          R"("description":"Like Outdoor, and the screen stays on. Uses the most battery."}])");
+}
+
 class MockDBusInterface : public QObject
 {
     Q_OBJECT
@@ -164,6 +206,10 @@ public:
         const QJSValue &success = {}, const QJSValue &failure = {})
     {
         m_methods.append(method);
+        if (s_powerdReplies.contains(method) && success.isCallable()) {
+            QJSValue(success).call({s_powerdReplies.value(method)});
+            return;
+        }
         if (method == QLatin1String("GetHealthSummary")) {
             m_healthSuccess = success;
             m_healthFailure = failure;
@@ -2952,7 +2998,7 @@ void TestAdaptiveUi::lastActivityDetailShowsTheActivityAndItsHistory()
     auto *layer = stack->property("currentLayer").value<QQuickItem *>();
     QQuickItem *pager = nullptr;
     QTRY_VERIFY((pager = namedItem(layer, QStringLiteral("detailPager"))));
-    QTRY_COMPARE(pager->property("count").toInt(), 3);
+    QTRY_COMPARE(pager->property("count").toInt(), 4);
 
     const auto shownTexts = [&]() {
         QStringList out;
@@ -2989,12 +3035,25 @@ void TestAdaptiveUi::lastActivityDetailShowsTheActivityAndItsHistory()
     QTest::mouseRelease(
         m_settingsWindow, Qt::LeftButton, Qt::NoModifier, to, 16);
     QTRY_COMPARE(pager->property("currentIndex").toInt(), 1);
+    // One swipe away: the Start workout button, the Workouts page.
+    QQuickItem *start = nullptr;
+    QTRY_VERIFY((start = namedItem(pager, QStringLiteral("detailButton"))));
+    VERIFY_NO_COLLISIONS(pager);
+    QTest::qWait(300);
+    QTest::mouseClick(
+        m_settingsWindow, Qt::LeftButton, Qt::NoModifier,
+        start->mapToScene(start->boundingRect().center()).toPoint());
+    QTRY_COMPARE(m_fitnessHost.workoutRequests(), requests + 1);
+
+    VERIFY_NO_COLLISIONS(pager);
+    QVERIFY(QMetaObject::invokeMethod(pager, "forward"));
+    QTRY_COMPARE(pager->property("currentIndex").toInt(), 2);
     QTRY_VERIFY(shownTexts().contains(QStringLiteral("Morning run")));
     QVERIFY(shownTexts().contains(QStringLiteral("HISTORY")));
 
     VERIFY_NO_COLLISIONS(pager);
     QVERIFY(QMetaObject::invokeMethod(pager, "forward"));
-    QTRY_COMPARE(pager->property("currentIndex").toInt(), 2);
+    QTRY_COMPARE(pager->property("currentIndex").toInt(), 3);
     QTRY_VERIFY(shownTexts().contains(QStringLiteral("152 bpm")));
     QVERIFY(shownTexts().contains(QStringLiteral("930 kcal")));
     QVERIFY(!pager->property("canGoForward").toBool());
@@ -3486,7 +3545,7 @@ void TestAdaptiveUi::everySettingsRouteLoadsAndReopens()
         "bluetooth", "display", "sound", "nightstand",
         "nightstandwatchface", "units", "calendar", "glances",
         "wallpaper", "watchface", "launcher", "usb", "power",
-        "powermanager", "health", "weather-detail", "sun-detail", "vo2-detail",
+        "powermanager", "workoutpower", "health", "weather-detail", "sun-detail", "vo2-detail",
         "training-detail", "training-effect-detail", "endurance-detail", "last-activity-detail", "steps-detail", "heart-rate-detail", "sleep-detail", "calories-detail", "readiness-detail", "about",
         "theme"
     };
@@ -4554,6 +4613,42 @@ void TestAdaptiveUi::settingsTextStaysInsideTheViewportAtShellScale()
         "power", "powermanager", "health", "about", "theme"
     };
     QStringList failures;
+    servePowerd();
+    const auto reset = qScopeGuard([] { s_powerdReplies.clear(); });
+    const auto check = [&](const QString &where) {
+        collectOverflowingText(scene, scene, where, &failures);
+        if (shotDir.isEmpty())
+            return;
+        m_settingsWindow->grabWindow();
+        QTest::qWait(150);
+        const QString file = shotDir + QLatin1Char('/')
+            + QString(where).replace(QLatin1Char('/'), QLatin1Char('-'))
+            + QStringLiteral(".png");
+        if (!m_settingsWindow->grabWindow().save(file))
+            qWarning("could not save %s", qPrintable(file));
+    };
+    // Screenshots of the rest of a scrolling power page.
+    const auto checkScrolled = [&](const QString &where) {
+        if (shotDir.isEmpty())
+            return;
+        for (const char *name : {"batteryManagerScroll", "powerManagementFlickable",
+                                 "workoutPowerFlickable", "workoutChoiceFlickable"}) {
+            QList<QQuickItem *> found;
+            collectNamedItems(scene, QLatin1String(name), &found);
+            for (QQuickItem *scroll : found) {
+                if (!scroll->isVisible())
+                    continue;
+                const qreal step = scroll->height() * 0.8;
+                const qreal end = scroll->property("contentHeight").toReal()
+                    - scroll->height();
+                for (int page = 1; (page - 1) * step < end; ++page) {
+                    scroll->setProperty("contentY", qMin(page * step, end));
+                    check(where + QStringLiteral("-%1").arg(page));
+                }
+                scroll->setProperty("contentY", 0);
+            }
+        }
+    };
 
     for (const QString &size : {QStringLiteral("standard"),
                                 QStringLiteral("extra-large")}) {
@@ -4567,17 +4662,9 @@ void TestAdaptiveUi::settingsTextStaysInsideTheViewportAtShellScale()
             // The launcher page is a horizontal carousel, so its off-screen
             // pages legitimately sit outside the viewport.
             if (route != QStringLiteral("launcher"))
-                collectOverflowingText(scene, scene, where, &failures);
-            if (!shotDir.isEmpty()) {
-                m_settingsWindow->grabWindow();
-                QTest::qWait(150);
-                const QImage shot = m_settingsWindow->grabWindow();
-                const QString file = QStringLiteral("%1/%2-%3.png").arg(
-                    shotDir, size,
-                    route.isEmpty() ? QStringLiteral("root") : route);
-                if (shot.isNull() || !shot.save(file))
-                    qWarning("could not save %s", qPrintable(file));
-            }
+                check(where);
+            if (route == QStringLiteral("powermanager"))
+                checkScrolled(where);
             if (route.isEmpty())
                 continue;
             QVariant wentBack;
@@ -4592,6 +4679,30 @@ void TestAdaptiveUi::settingsTextStaysInsideTheViewportAtShellScale()
                     pop.call();
                 QTest::qWait(30);
             }
+        }
+
+        // name, page key, properties, row tapped on that page
+        const QList<std::tuple<QString, QString, QVariantMap, QString>> views = {
+            {"full-mode", "powermanager", {{"view", "modes"}}, ""},
+            {"band", "powermanagement", {{"highlightSection", "sleep"}}, ""},
+            {"workouts", "workoutpower", {}, ""},
+            {"workout-choice", "workoutpower", {}, "workoutRow_outdoor_run"},
+        };
+        for (const auto &[name, key, properties, tap] : views) {
+            QVERIFY(QMetaObject::invokeMethod(
+                m_settingsRoot, "openPageWithProperties",
+                Q_ARG(QVariant, key), Q_ARG(QVariant, QVariant(properties))));
+            QTest::qWait(120);
+            if (!tap.isEmpty()) {
+                auto *row = findVisualItem(scene, tap);
+                QVERIFY2(row, qPrintable(tap));
+                QVERIFY(QMetaObject::invokeMethod(row, "clicked"));
+                QTest::qWait(400);
+            }
+            check(size + QLatin1Char('/') + name);
+            checkScrolled(size + QLatin1Char('/') + name);
+            QVERIFY(QMetaObject::invokeMethod(m_settingsRoot, "backToMainMenu"));
+            QTest::qWait(120);
         }
     }
     applyScale(QStringLiteral("standard"), QStringLiteral("standard"));
@@ -4642,25 +4753,57 @@ void TestAdaptiveUi::batteryHistoryScrollsBelowTheProfile()
 void TestAdaptiveUi::batteryHubRowsOpenTheirPages()
 {
     applyScale(QStringLiteral("standard"), QStringLiteral("standard"));
-    const QList<QPair<QString, QString>> rows = {
-        {"batteryHubLowPower", "sleepSectionGroup"},
-        {"batteryHubModes", "batteryModesView"},
-        {"batteryHubScreen", "screenSectionGroup"},
-        {"batteryHubRadios", "radiosSectionGroup"},
-        {"batteryHubHealth", "batteryHealthView"},
+    servePowerd();
+    const auto reset = qScopeGuard([] { s_powerdReplies.clear(); });
+
+    QVERIFY(QMetaObject::invokeMethod(m_settingsRoot, "openPage",
+                                      Q_ARG(QVariant, QStringLiteral("powermanager"))));
+    QQuickItem *hub = nullptr;
+    QTRY_VERIFY((hub = m_settingsRoot->findChild<QQuickItem *>(
+        QStringLiteral("batteryHubView"))));
+    QStringList titles;
+    for (QQuickItem *child : hub->childItems()) {
+        if (child->objectName().startsWith(QLatin1String("batteryHub"))
+                && child->isVisible()
+                && child->property("title").isValid())
+            titles << child->property("title").toString();
+    }
+    QCOMPARE(titles, QStringList({"Full mode", "BAND mode", "Workouts",
+                                  "Charge limit", "Health & history"}));
+    const auto subtitle = [&](const char *name) {
+        auto *row = hub->findChild<QQuickItem *>(QLatin1String(name));
+        return row ? row->property("subtitle").toString() : QString();
     };
-    for (const auto &row : rows) {
-        QVERIFY(QMetaObject::invokeMethod(m_settingsRoot, "openPage",
-                                          Q_ARG(QVariant, QStringLiteral("powermanager"))));
+    QCOMPARE(subtitle("batteryHubModes"), QStringLiteral("Normal"));
+    QCOMPARE(subtitle("batteryHubLowPower"),
+             QStringLiteral("On 23:00-07:00, steps + heart rate"));
+    QVERIFY(QMetaObject::invokeMethod(m_settingsRoot, "backToMainMenu"));
+    QTRY_VERIFY(!m_settingsRoot->findChild<QQuickItem *>(QStringLiteral("batteryManagerScroll")));
+
+    // row, the page it opens, the battery view it is on
+    const QList<std::tuple<QString, QString, QString>> rows = {
+        {"batteryHubModes", "batteryModesView", ""},
+        {"batteryHubLowPower", "sleepSectionGroup", ""},
+        {"batteryHubWorkouts", "workoutPowerPage", ""},
+        {"batteryHubHealth", "batteryHealthView", ""},
+        {"batteryHubScreen", "screenSectionGroup", "modes"},
+        {"batteryHubRadios", "radiosSectionGroup", "modes"},
+    };
+    for (const auto &[name, target, view] : rows) {
+        QVERIFY(QMetaObject::invokeMethod(
+            m_settingsRoot, "openPageWithProperties",
+            Q_ARG(QVariant, QStringLiteral("powermanager")),
+            Q_ARG(QVariant, QVariant(QVariantMap{{"view", view}}))));
         QQuickItem *link = nullptr;
-        QTRY_VERIFY((link = m_settingsRoot->findChild<QQuickItem *>(row.first)));
+        QTRY_VERIFY((link = m_settingsRoot->findChild<QQuickItem *>(name)));
         QTest::qWait(400);
+        QVERIFY2(link->isVisible(), qPrintable(name));
         QVERIFY(QMetaObject::invokeMethod(link, "clicked"));
-        QTRY_VERIFY2(([&] {
-            const auto items = m_settingsRoot->findChildren<QQuickItem *>(row.second);
+        QTRY_VERIFY2(([&, page = target] {
+            const auto items = m_settingsRoot->findChildren<QQuickItem *>(page);
             return std::any_of(items.begin(), items.end(),
                                [](QQuickItem *item) { return item->isVisible(); });
-        }()), qPrintable(row.second));
+        }()), qPrintable(target));
         QVERIFY(QMetaObject::invokeMethod(m_settingsRoot, "backToMainMenu"));
         QTRY_VERIFY(!m_settingsRoot->findChild<QQuickItem *>(QStringLiteral("batteryManagerScroll")));
     }

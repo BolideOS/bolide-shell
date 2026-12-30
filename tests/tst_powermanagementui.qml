@@ -10,9 +10,10 @@ import "../src/qml/settings"
 //    Saver (bedtime) schedule helpers in PowerManagementUi.js, and the
 //    interval/clock formatting shared by the sync-on and sync-off ("radio
 //    off") schedule rows (SyncSchedule.js);
-//  - the Power Saver section, its time edit page and the page that hosts
+//  - the BAND mode section, its time edit page and the page that hosts
 //    them, driven against a fake powerd (tests/mock-qml-powerui, see
-//    Nemo.DBus MockBus).
+//    Nemo.DBus MockBus);
+//  - the workout profile pages.
 //
 // Run it with the mock module tree on the import path:
 //   QT_QPA_PLATFORM=offscreen qmltestrunner \
@@ -67,6 +68,8 @@ TestCase {
     Component { id: editPageComponent; BandScheduleEditPage {} }
     Component { id: pageComponent; PowerManagementPage { width: 360; height: 900 } }
     Component { id: startPageComponent; BandStartPage { width: 360; height: 400 } }
+    Component { id: workoutPageComponent; WorkoutPowerPage { width: 360; height: 900 } }
+
 
     // ---- fixtures -------------------------------------------------------
 
@@ -145,7 +148,7 @@ TestCase {
         layerStack.popped = []
     }
 
-    // ---- Power Saver helpers -------------------------------------------
+    // ---- BAND mode helpers -------------------------------------------
 
     function test_band_info_from_json_reads_every_field() {
         var info = PowerManagementUi.bandInfoFromJson(bandJson({
@@ -366,7 +369,7 @@ TestCase {
         compare(PowerManagementUi.bandEstimate("x", 1), {"kind": "none"})
     }
 
-    // ---- Power Saver section -------------------------------------------
+    // ---- BAND mode section -------------------------------------------
 
     function test_section_renders_the_schedule() {
         serve({})
@@ -375,47 +378,81 @@ TestCase {
         compare(toggle.enabled, true)
         compare(toggle.checked, true)
         compare(find(section, "bandBedtimeButton").enabled, true)
-        compare(find(section, "bandBedtimeButton").text, "Bedtime 23:00")
-        compare(find(section, "bandWakeButton").text, "Wake-up 07:00")
+        compare(find(section, "bandBedtimeButton").text, "Starts 23:00")
+        compare(find(section, "bandWakeButton").text, "Ends 07:00")
         compare(find(section, "bandUnavailableLabel").visible, false)
         compare(find(section, "bandStatusLabel").text,
-                "Next: powers off at 23:00 (tonight), wakes by 07:00")
+                "Next: starts at 23:00 (tonight), ends by 07:00")
         compare(find(section, "bandEstimateLabel").text,
                 "About 0.1-0.3% battery per hour")
         verify(find(section, "bandCopyLabel").text.indexOf(
-            "Hold the side key for 15 seconds") >= 0)
+            "hold the side key for 15 seconds") >= 0)
         compare(MockBus.callsTo("SetBandSchedule").length, 0)
     }
 
-    function test_sensor_choice_is_offered_only_when_supported() {
+    function chosenSensors(section) {
+        return [find(section, "bandSensorsSteps").chosen,
+                find(section, "bandSensorsHeartRate").chosen]
+    }
+
+    function test_heart_rate_row_is_selectable_only_when_supported() {
         serve({})
         var section = makeSection()
-        compare(find(section, "bandSensorsCycler").visible, false)
+        var heart = find(section, "bandSensorsHeartRate")
+        compare(chosenSensors(section), [true, false])
+        compare(find(section, "bandSensorsSteps").enabled, true)
+        compare(heart.enabled, false)
+        compare(heart.subtitle, "Not supported on this watch")
         compare(find(section, "bandSensorsHint").visible, false)
+        mouseClick(heart)
+        compare(MockBus.callsTo("SetBandSchedule").length, 0)
 
-        serve({"heart_rate_supported": true})
+        serve({"heart_rate_supported": true, "heart_rate": true})
         section = makeSection()
-        compare(find(section, "bandSensorsCycler").visible, true)
-        compare(find(section, "bandSensorsCycler").enabled, true)
-        compare(find(section, "bandSensorsCycler").currentValue, false)
+        heart = find(section, "bandSensorsHeartRate")
+        compare(heart.enabled, true)
+        compare(heart.subtitle, "Heart rate every 2 minutes")
+        compare(chosenSensors(section), [false, true])
         compare(find(section, "bandSensorsHint").visible, true)
 
         serve({"heart_rate_supported": true, "available": false})
         section = makeSection()
-        compare(find(section, "bandSensorsCycler").visible, false)
+        compare(find(section, "bandSensorsSteps").enabled, false)
+        compare(find(section, "bandSensorsHeartRate").enabled, false)
+        compare(chosenSensors(section), [false, false])
     }
 
-    function test_sensor_choice_sends_only_the_heart_rate_flag() {
+    function test_sensor_rows_send_only_the_heart_rate_flag() {
         serveWritable({"heart_rate_supported": true})
         var section = makeSection()
-        var cycler = find(section, "bandSensorsCycler")
-        cycler.choose(1)
+        mouseClick(find(section, "bandSensorsHeartRate"))
         compare(setPayloads(), ['{"heart_rate":true}'])
-        compare(cycler.currentValue, true)
+        compare(chosenSensors(section), [false, true])
         compare(find(section, "bandScheduleSwitch").checked, true)
-        cycler.choose(0)
+        mouseClick(find(section, "bandSensorsHeartRate"))
+        compare(setPayloads(), ['{"heart_rate":true}'])
+        mouseClick(find(section, "bandSensorsSteps"))
         compare(setPayloads(), ['{"heart_rate":true}', '{"heart_rate":false}'])
-        compare(cycler.currentValue, false)
+        compare(chosenSensors(section), [true, false])
+    }
+
+    function test_sensor_rows_keep_the_stored_value_after_a_failed_save() {
+        serve({"heart_rate_supported": true})
+        MockBus.handle("SetBandSchedule", function() { return false })
+        var section = makeSection()
+        var error = find(section, "bandSensorsError")
+        compare(error.visible, false)
+        mouseClick(find(section, "bandSensorsHeartRate"))
+        compare(setPayloads(), ['{"heart_rate":true}'])
+        compare(chosenSensors(section), [true, false])
+        compare(error.visible, true)
+        compare(find(section, "bandScheduleError").visible, false)
+
+        MockBus.fail("SetBandSchedule", "org.freedesktop.DBus.Error.Failed")
+        mouseClick(find(section, "bandScheduleSwitch"))
+        compare(error.visible, false)
+        compare(find(section, "bandScheduleError").visible, true)
+        compare(find(section, "bandScheduleSwitch").checked, true)
     }
 
     function test_section_off_state_shows_unchecked_switch() {
@@ -424,6 +461,8 @@ TestCase {
         compare(find(section, "bandScheduleSwitch").checked, false)
         compare(find(section, "bandScheduleSwitch").enabled, true)
         compare(find(section, "bandStatusLabel").text, "")
+        compare(find(section, "bandBedtimeButton").enabled, false)
+        compare(find(section, "bandWakeButton").enabled, true)
     }
 
     function test_section_is_disabled_when_powerd_says_unavailable() {
@@ -443,7 +482,7 @@ TestCase {
         compare(find(section, "bandScheduleSwitch").enabled, false)
         compare(find(section, "bandScheduleSwitch").checked, false)
         compare(find(section, "bandBedtimeButton").enabled, false)
-        compare(find(section, "bandBedtimeButton").text, "Bedtime --:--")
+        compare(find(section, "bandBedtimeButton").text, "Starts --:--")
         compare(find(section, "bandUnavailableLabel").visible, true)
         compare(find(section, "bandStatusLabel").visible, false)
         mouseClick(find(section, "bandScheduleSwitch"))
@@ -501,8 +540,8 @@ TestCase {
              "Waiting for a running activity to finish"],
             [{"state": "entering"}, "Powering off now"],
             [{"state": "failed", "last": {"detail": "helper exited 3"}},
-             "Power Saver failed: helper exited 3"],
-            [{"state": "failed"}, "Power Saver failed to start"],
+             "BAND mode failed: helper exited 3"],
+            [{"state": "failed"}, "BAND mode failed to start"],
             [{"state": "suppressed", "vetoes": ["charger"]},
              "Skipped while charging"],
             [{"state": "suppressed", "vetoes": ["battery_low"]},
@@ -516,9 +555,9 @@ TestCase {
             [{"state": "armed", "vetoes": ["exit_hook_missing"]},
              "Unavailable: the restart hook is missing"],
             [{"state": "suppressed", "vetoes": ["window_too_short"]},
-             "Skipped: bedtime and wake-up are too close together"],
+             "Skipped: start and end are too close together"],
             [{"state": "suppressed", "vetoes": ["suppressed"]},
-             "Skipped until the next bedtime"]
+             "Skipped until the next start"]
         ]
         for (var i = 0; i < cases.length; i++) {
             MockBus.reset()
@@ -598,10 +637,10 @@ TestCase {
         MockBus.emitSignal("BandScheduleChanged")
         compare(MockBus.callsTo("GetBandSchedule").length, before + 1)
         compare(toggle.checked, true)
-        compare(find(section, "bandWakeButton").text, "Wake-up 06:30")
+        compare(find(section, "bandWakeButton").text, "Ends 06:30")
     }
 
-    // ---- Power Saver time edit page ------------------------------------
+    // ---- BAND mode time edit page ------------------------------------
 
     function test_buttons_open_the_edit_page_for_their_time() {
         serve({})
@@ -646,8 +685,8 @@ TestCase {
         // The section re-reads the stored schedule when powerd announces
         // the change.
         MockBus.emitSignal("BandScheduleChanged")
-        compare(find(section, "bandBedtimeButton").text, "Bedtime 22:30")
-        compare(find(section, "bandWakeButton").text, "Wake-up 07:00")
+        compare(find(section, "bandBedtimeButton").text, "Starts 22:30")
+        compare(find(section, "bandWakeButton").text, "Ends 07:00")
 
         mouseClick(find(section, "bandWakeButton"))
         page = layerStack.current
@@ -682,7 +721,7 @@ TestCase {
 
     // ---- hosting page ---------------------------------------------------
 
-    function test_page_hosts_the_power_saver_section_instead_of_the_stub() {
+    function test_page_hosts_the_band_section_instead_of_the_stub() {
         serve({})
         var page = createTemporaryObject(pageComponent, pageHost)
         verify(page !== null)
@@ -708,6 +747,95 @@ TestCase {
         compare(find(page, "radiosSectionGroup").visible, true)
         compare(find(page, "screenSectionGroup").visible, false)
         compare(find(page, "sleepSectionGroup").visible, false)
+    }
+
+    // ---- Workout power profiles -----------------------------------------
+
+    function serveWorkouts(assignments) {
+        MockBus.handle("GetWorkoutProfiles", function() {
+            return JSON.stringify(assignments)
+        })
+        MockBus.handle("GetWorkoutProfileChoices", function() {
+            return JSON.stringify([
+                {"id": "week", "name": "Normal",
+                 "description": "Everyday sensors.",
+                 "heart_rate_ms": 600000, "gps_ms": 0},
+                {"id": "health_outdoor", "name": "Outdoor",
+                 "description": "", "heart_rate_ms": 1000, "gps_ms": 1000}])
+        })
+        MockBus.handle("SetWorkoutProfile", function(args) {
+            assignments[args[0].value] = args[1].value
+            return true
+        })
+    }
+
+    function test_workout_parsers_reject_broken_replies() {
+        var broken = ["", "<html>", "null", "5", "\"x\"", undefined]
+        for (var i = 0; i < broken.length; i++) {
+            compare(PowerManagementUi.workoutAssignmentsFromJson(broken[i]),
+                    null)
+            compare(PowerManagementUi.workoutChoicesFromJson(broken[i]), null)
+        }
+        compare(PowerManagementUi.workoutAssignmentsFromJson("[]"), null)
+        compare(PowerManagementUi.workoutChoicesFromJson("{}"), null)
+        compare(PowerManagementUi.workoutAssignmentsFromJson('{"other":5}'),
+                [{"type": "other", "profileId": ""}])
+        compare(PowerManagementUi.workoutChoicesFromJson(
+                    '[null,{"name":"x"},{"id":"my_run","gps_ms":-4}]'),
+                [{"id": "my_run", "name": "My run", "description": "",
+                  "heartRateMs": 0, "gpsMs": 0}])
+    }
+
+    function test_workout_page_lists_types_in_order() {
+        serveWorkouts({"zumba_dance": "gone_profile", "other": "",
+                       "indoor_run": "week", "outdoor_run": "health_outdoor"})
+        var page = createTemporaryObject(workoutPageComponent, pageHost)
+        verify(page !== null)
+        compare(page.assignments.map(function(row) {
+            return [page.workoutName(row.type),
+                    page.profileName(row.profileId)]
+        }), [["Outdoor run", "Outdoor"], ["Indoor run", "Normal"],
+             ["Other", "Not set"], ["Zumba dance", "Gone profile"]])
+        compare(find(page, "workoutRow_indoor_run").subtitle, "Normal")
+        compare(find(page, "workoutLoadError").visible, false)
+    }
+
+    function test_workout_page_saves_the_chosen_profile() {
+        serveWorkouts({"outdoor_run": "week"})
+        var page = createTemporaryObject(workoutPageComponent, pageHost)
+        find(page, "workoutRow_outdoor_run").clicked()
+        var choices = layerStack.current
+        compare(find(choices, "workoutChoice_week").highlight, true)
+        compare(find(choices, "workoutChoice_health_outdoor").subtitle,
+                "Heart rate every 1 s, GPS every 1 s")
+        find(choices, "workoutChoice_health_outdoor").clicked()
+        var call = MockBus.callsTo("SetWorkoutProfile")[0]
+        compare([call.args[0].value, call.args[1].value],
+                ["outdoor_run", "health_outdoor"])
+        compare(layerStack.popped.length, 1)
+    }
+
+    function test_workout_page_reports_a_refused_change() {
+        serveWorkouts({"hike": "week"})
+        MockBus.handle("SetWorkoutProfile", function() { return false })
+        var page = createTemporaryObject(workoutPageComponent, pageHost)
+        find(page, "workoutRow_hike").clicked()
+        var choices = layerStack.current
+        find(choices, "workoutChoice_health_outdoor").clicked()
+        compare(layerStack.popped.length, 0)
+        compare(find(choices, "workoutChoiceError").text,
+                "Can't change this during a workout")
+        compare(find(choices, "workoutChoice_week").highlight, true)
+
+        MockBus.fail("SetWorkoutProfile", "org.freedesktop.DBus.Error.Failed")
+        find(choices, "workoutChoice_health_outdoor").clicked()
+        compare(find(choices, "workoutChoiceError").text, "Couldn't save")
+        compare(layerStack.popped.length, 0)
+    }
+
+    function test_workout_page_reports_a_failed_load() {
+        var page = createTemporaryObject(workoutPageComponent, pageHost)
+        compare(find(page, "workoutLoadError").visible, true)
     }
 
     // ---- Always-on display and tilt wake --------------------------------

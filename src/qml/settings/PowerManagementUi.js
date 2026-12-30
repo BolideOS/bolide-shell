@@ -43,7 +43,7 @@ function timeoutChoicesFromJson(json) {
     return choices.length > 0 ? choices : null
 }
 
-// ─── Power Saver (bedtime "BAND") schedule ────────────────────────────
+// ─── BAND mode schedule ───────────────────────────────────────────────
 // The page talks to powerd's GetBandSchedule/SetBandSchedule. These helpers
 // normalise the JSON reply, decide what the status line should say and
 // build the partial-update payload. They return plain ids and values, never
@@ -194,7 +194,7 @@ function firstBandVeto(vetoes, candidates) {
 
 // What the status line should say right now. Returns {id, tone, ...}:
 //   unavailable  powerd reports the feature unusable
-//   off          Power Saver is switched off (nothing to say)
+//   off          the schedule is switched off (nothing to say)
 //   next         armed: bedtime / wake clock times and a day word
 //   waiting      waiting for idle; reason is "idle", "screen" or "activity"
 //   entering     powering off right now
@@ -251,7 +251,7 @@ function bandStatus(info, nowEpoch) {
     return {id: "unknown", tone: "normal"}
 }
 
-// What the previous Power Saver night did, or null if there was none.
+// What the previous BAND night did, or null if there was none.
 // id is "timer", "key", "charger", "ended" (woke for another or unknown
 // reason) or "entered" (powered off but no wake was recorded); time is the
 // "HH:MM" the timer woke it (or it started), else "". hook "fail" means
@@ -358,4 +358,61 @@ function bandEstimate(minPerHour, maxPerHour) {
     if (loText === hiText)
         return {kind: "single", value: hiText}
     return {kind: "range", lo: loText, hi: hiText}
+}
+
+// ─── Workout power profiles ───────────────────────────────────────────
+
+var workoutTypeOrder = [
+    "outdoor_run", "indoor_run", "treadmill", "hike", "ultra_hike",
+    "cycling", "swimming", "strength", "yoga", "other"
+]
+
+function parsedJson(text) {
+    try {
+        return JSON.parse(text)
+    } catch (error) {
+        return null
+    }
+}
+
+// GetWorkoutProfiles answers {"type":"profileId"}. Returns [{type,
+// profileId}] with the known types first, or null for a broken reply.
+function workoutAssignmentsFromJson(text) {
+    var raw = parsedJson(text)
+    if (!raw || typeof raw !== "object" || Array.isArray(raw))
+        return null
+    function rank(type) {
+        var index = workoutTypeOrder.indexOf(type)
+        return index < 0 ? workoutTypeOrder.length : index
+    }
+    return Object.keys(raw).sort(function(a, b) {
+        return rank(a) - rank(b) || a.localeCompare(b)
+    }).map(function(type) {
+        return {type: type, profileId: validText(raw[type])}
+    })
+}
+
+// GetWorkoutProfileChoices answers [{id, name, description, heart_rate_ms,
+// gps_ms}], with 0 meaning off. Returns null for a broken reply.
+function workoutChoicesFromJson(text) {
+    var raw = parsedJson(text)
+    if (!Array.isArray(raw))
+        return null
+    return raw.filter(function(choice) {
+        return !!choice && validText(choice.id) !== ""
+    }).map(function(choice) {
+        return {
+            id: choice.id,
+            name: validText(choice.name) || readableName(choice.id),
+            description: validText(choice.description),
+            heartRateMs: Math.max(0, Number(choice.heart_rate_ms) || 0),
+            gpsMs: Math.max(0, Number(choice.gps_ms) || 0)
+        }
+    })
+}
+
+// "stand_up_paddle" -> "Stand up paddle", for ids without a proper name.
+function readableName(id) {
+    var words = String(id).replace(/_/g, " ")
+    return words.charAt(0).toUpperCase() + words.slice(1)
 }

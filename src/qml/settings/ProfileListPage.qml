@@ -203,7 +203,7 @@ Item {
     }
 
     PageTitle {
-        //% "Power modes"
-        text: qsTr("Power modes")
+        //% "Power profiles"
+        text: qsTr("Power profiles")
     }
 }

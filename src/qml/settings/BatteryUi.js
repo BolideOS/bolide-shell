@@ -624,65 +624,51 @@ function profileUsesHardwareSteps(profile) {
         || features.dedicated_step_counter === true
 }
 
+// One plain sentence for a profile without a description. Says only what the
+// profile and health settings define.
 function profilePolicySummary(profile, healthSettings) {
     if (!profile || typeof profile !== "object")
         return "Active profile details unavailable"
 
-    var parts = []
     var system = profile.system || {}
     var radios = profile.radios || {}
     var sensors = profile.sensors || {}
-    var processes = profile.processes || {}
-
-    parts.push(system.always_on_display === false
-        ? "AOD off" : system.always_on_display === true
-            ? "AOD on" : "AOD unknown")
-    parts.push(radios.wifi && radios.wifi.state === "off"
-        ? "Wi-Fi off" : radios.wifi ? "Wi-Fi on/limited" : "Wi-Fi unknown")
-    parts.push(radios.ble && radios.ble.state === "off"
-        ? "BLE off" : radios.ble ? "BLE on/limited" : "BLE unknown")
-    parts.push(sensors.gps === "off"
-        ? "GNSS off" : sensors.gps ? "GNSS " + sensors.gps : "GNSS unknown")
-    parts.push(processes.audio_enabled === false
-        && processes.pulseaudio === "stopped"
-        ? "audio off" : "audio managed/unknown")
-    if (sensors.accelerometer === "off" && sensors.gyroscope === "off") {
-        parts.push("raw motion off")
-    } else if (sensors.accelerometer !== undefined
-            && sensors.gyroscope !== undefined) {
-        parts.push("raw motion enabled/mixed")
-    } else {
-        parts.push("raw motion unknown")
+    var parts = []
+    function add(name, on) {
+        if (on !== undefined)
+            parts.push(name + (on ? " on" : " off"))
+    }
+    function radioOn(radio) {
+        return radio && radio.state ? radio.state !== "off" : undefined
     }
 
-    var settingsAvailable = healthSettings
+    var settingsAvailable = !!healthSettings
         && typeof healthSettings.enabled === "boolean"
     var settings = settingsAvailable
         ? normalizeHealthSettings(healthSettings)
         : defaultHealthSettings()
-    var stepsEnabled = (settingsAvailable && settings.enabled
-            && settings.steps.enabled) || profileUsesHardwareSteps(profile)
-    if (settingsAvailable || profileUsesHardwareSteps(profile)) {
-        parts.push(stepsEnabled ? "hardware steps on" : "hardware steps off")
-    } else {
-        parts.push("hardware steps unknown")
-    }
 
-    if (settingsAvailable && settings.enabled && settings.heart_rate.enabled
-            && settings.heart_rate.sampling_mode === "ten_minute_burst") {
-        parts.push("10-minute HR bursts")
-    } else if (profileUsesTenMinuteHr(profile)) {
-        parts.push("10-minute HR bursts")
-    } else if (settingsAvailable && settings.enabled
-            && settings.heart_rate.enabled) {
-        parts.push(settings.heart_rate.minimum_mode + " HR mode")
-    } else if (sensors.heart_rate && typeof sensors.heart_rate === "string") {
-        parts.push(sensors.heart_rate === "off"
-            ? "HR off" : sensors.heart_rate + " HR mode")
-    } else {
-        parts.push("HR state unknown")
-    }
-    return parts.join(" | ")
+    var hardwareSteps = profileUsesHardwareSteps(profile)
+    if (settingsAvailable || hardwareSteps)
+        add("steps", hardwareSteps
+            || (settings.enabled && settings.steps.enabled))
+
+    var healthHeartRate = settingsAvailable && settings.enabled
+        && settings.heart_rate.enabled
+    if (profileUsesTenMinuteHr(profile) || (healthHeartRate
+            && settings.heart_rate.sampling_mode === "ten_minute_burst"))
+        parts.push("heart rate every 10 minutes")
+    else if (healthHeartRate || sensors.heart_rate !== undefined)
+        add("heart rate", healthHeartRate || sensors.heart_rate !== "off")
+
+    if (sensors.gps !== undefined)
+        add("GPS", sensors.gps !== "off")
+    add("always-on screen", system.always_on_display)
+    add("Bluetooth", radioOn(radios.ble))
+    add("Wi-Fi", radioOn(radios.wifi))
+
+    var text = parts.join(", ")
+    return text.charAt(0).toUpperCase() + text.slice(1)
 }
 
 function profileAodEnabled(profile) {

@@ -682,11 +682,9 @@ TestCase {
         var settings = BatteryUi.defaultHealthSettings()
         var summary = BatteryUi.profilePolicySummary(profile, settings)
 
-        verify(summary.indexOf("AOD off") >= 0)
-        verify(summary.indexOf("GNSS off") >= 0)
-        verify(summary.indexOf("raw motion off") >= 0)
-        verify(summary.indexOf("hardware steps on") >= 0)
-        verify(summary.indexOf("10-minute HR bursts") >= 0)
+        compare(summary, "Steps on, heart rate every 10 minutes, GPS off, "
+            + "always-on screen off, Bluetooth off, Wi-Fi off")
+        compare(BatteryUi.profilePolicySummary({}, null), "")
         verify(BatteryUi.profileUsesTenMinuteHr({
             "sampling": {
                 "heart_rate": {"mode": "ten_minute_burst"}

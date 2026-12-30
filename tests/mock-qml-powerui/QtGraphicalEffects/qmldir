@@ -1,2 +1,4 @@
 module QtGraphicalEffects
 LinearGradient 1.0 LinearGradient.qml
+RadialGradient 1.0 RadialGradient.qml
+ColorOverlay 1.0 ColorOverlay.qml

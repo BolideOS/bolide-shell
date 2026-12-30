@@ -16,16 +16,16 @@
  */
 
 /*
- * Power Saver at bedtime: the controls and status of powerd's BAND schedule
- * (the watch powers off at bedtime and an RTC timer wakes it at the wake-up
- * time). Lives in the Sleep / low-power section of the Power management page
- * and owns its own D-Bus connection, like the schedule edit pages do.
+ * BAND mode: status, schedule, sensors and "start now" for powerd's BAND
+ * schedule (the watch powers off at the start time and an RTC timer wakes it
+ * at the end time). Lives in the sleep group of the Power management page and
+ * owns its own D-Bus connection, like the schedule edit pages do.
  *
  * Everything is driven by powerd's GetBandSchedule reply. If powerd lacks the
  * method (an older build), the reply is garbled, or powerd reports the
- * feature unavailable, the switch and both time buttons stay disabled and the
- * section says "Not available on this build" instead of offering a dead
- * control.
+ * feature unavailable, every control stays disabled and the section says
+ * "Not available on this build" instead of offering a dead control. Rows only
+ * ever show what powerd stores, never an unconfirmed choice.
  */
 
 import QtQuick 2.9
@@ -40,16 +40,30 @@ import "PowerManagementUi.js" as PowerManagementUi
 Column {
     id: root
     objectName: "bandScheduleSection"
-    spacing: Dims.h(1)
+    spacing: Dims.h(1.5)
 
-    readonly property real rowHeight: Math.max(Dims.h(18), UiScale.controlPx(44))
+    readonly property real rowHeight: UiScale.controlPx(Dims.h(19))
 
     // Normalised GetBandSchedule reply (PowerManagementUi.bandInfoFromJson),
     // or null while loading and whenever powerd cannot answer.
     property var info: null
     property bool loaded: false
+    property int loadRequest: 0
+    // "schedule" or "sensors" after powerd did not store a change.
+    property string saveFault: ""
 
     readonly property bool available: info !== null && info.available === true
+    readonly property bool heartRateSupported:
+        available && info.heartRateSupported === true
+    readonly property bool heartRateOn:
+        heartRateSupported && info.heartRate === true
+
+    onVisibleChanged: {
+        if (visible && loaded) {
+            saveFault = ""
+            powerd.load()
+        }
+    }
     readonly property var status: PowerManagementUi.bandStatus(
         info, Math.floor(Date.now() / 1000))
     readonly property var lastNight: PowerManagementUi.bandLast(info)
@@ -59,6 +73,11 @@ Column {
 
     function clockOrBlank(minute) {
         return info ? SyncSchedule.clockText(minute) : "--:--"
+    }
+
+    function chooseHeartRate(value) {
+        if (value !== heartRateOn)
+            powerd.update({"heart_rate": value})
     }
 
     function toneColor(tone) {
@@ -72,20 +91,20 @@ Column {
             switch (s.day) {
             case "tonight":
                 //: %1 and %2 are times like "23:00" and "07:00"
-                //% "Next: powers off at %1 (tonight), wakes by %2"
-                return qsTr("Next: powers off at %1 (tonight), wakes by %2")
+                //% "Next: starts at %1 (tonight), ends by %2"
+                return qsTr("Next: starts at %1 (tonight), ends by %2")
                     .arg(s.bedtime).arg(s.wake)
             case "today":
-                //% "Next: powers off at %1 (today), wakes by %2"
-                return qsTr("Next: powers off at %1 (today), wakes by %2")
+                //% "Next: starts at %1 (today), ends by %2"
+                return qsTr("Next: starts at %1 (today), ends by %2")
                     .arg(s.bedtime).arg(s.wake)
             case "tomorrow":
-                //% "Next: powers off at %1 (tomorrow), wakes by %2"
-                return qsTr("Next: powers off at %1 (tomorrow), wakes by %2")
+                //% "Next: starts at %1 (tomorrow), ends by %2"
+                return qsTr("Next: starts at %1 (tomorrow), ends by %2")
                     .arg(s.bedtime).arg(s.wake)
             }
-            //% "Next: powers off at %1, wakes by %2"
-            return qsTr("Next: powers off at %1, wakes by %2")
+            //% "Next: starts at %1, ends by %2"
+            return qsTr("Next: starts at %1, ends by %2")
                 .arg(s.bedtime).arg(s.wake)
         case "waiting":
             if (s.reason === "screen")
@@ -101,10 +120,10 @@ Column {
             return qsTr("Powering off now")
         case "failed":
             if (s.detail !== "")
-                //% "Power Saver failed: %1"
-                return qsTr("Power Saver failed: %1").arg(s.detail)
-            //% "Power Saver failed to start"
-            return qsTr("Power Saver failed to start")
+                //% "BAND mode failed: %1"
+                return qsTr("BAND mode failed: %1").arg(s.detail)
+            //% "BAND mode failed to start"
+            return qsTr("BAND mode failed to start")
         case "skipped":
             return skippedText(s)
         }
@@ -136,11 +155,11 @@ Column {
             //% "Unavailable: the restart hook is missing"
             return qsTr("Unavailable: the restart hook is missing")
         case "window_too_short":
-            //% "Skipped: bedtime and wake-up are too close together"
-            return qsTr("Skipped: bedtime and wake-up are too close together")
+            //% "Skipped: start and end are too close together"
+            return qsTr("Skipped: start and end are too close together")
         case "suppressed":
-            //% "Skipped until the next bedtime"
-            return qsTr("Skipped until the next bedtime")
+            //% "Skipped until the next start"
+            return qsTr("Skipped until the next start")
         }
         //% "Skipped"
         return qsTr("Skipped")
@@ -210,40 +229,47 @@ Column {
         iface: "org.bolideos.powerd.ProfileManager"
         signalsEnabled: true
 
-        function handleError(error) {
-            console.log("Power Saver schedule D-Bus error:", error)
-        }
-
         function load() {
+            var request = ++root.loadRequest
             typedCall("GetBandSchedule", [], function(result) {
+                if (request !== root.loadRequest)
+                    return
                 root.info = PowerManagementUi.bandInfoFromJson(result)
                 if (root.info === null)
-                    console.log("Power Saver schedule: invalid reply")
+                    console.log("BAND mode schedule: invalid reply")
                 root.loaded = true
             }, function(error) {
+                if (request !== root.loadRequest)
+                    return
                 // An older powerd has no GetBandSchedule at all.
-                handleError(error)
+                console.log("BAND mode schedule D-Bus error:", error)
                 root.info = null
                 root.loaded = true
             })
         }
 
         // Partial update. Whatever powerd answers, re-read the real state so
-        // the switch never shows something powerd did not accept.
+        // no row shows something powerd did not accept.
         function update(changes) {
             var payload = PowerManagementUi.bandUpdateJson(changes)
             if (payload === "")
                 return
+            var group = changes.heart_rate === undefined
+                ? "schedule" : "sensors"
+            function refused(reason) {
+                console.log("BAND mode change not saved:", reason)
+                root.saveFault = group
+                load()
+            }
+            root.saveFault = ""
             typedCall("SetBandSchedule",
                 [{"type": "s", "value": payload}],
                 function(accepted) {
-                    if (!accepted)
-                        console.log("Power Saver schedule rejected by powerd")
-                    load()
-                }, function(error) {
-                    handleError(error)
-                    load()
-                })
+                    if (accepted)
+                        load()
+                    else
+                        refused("rejected by powerd")
+                }, refused)
         }
 
         function bandScheduleChanged() {
@@ -255,95 +281,6 @@ Column {
 
     Component { id: editLayer; BandScheduleEditPage {} }
     Component { id: startLayer; BandStartPage {} }
-
-    AdaptiveActionButton {
-        objectName: "bandStartButton"
-        width: parent.width
-        height: Math.max(root.rowHeight, implicitHeight)
-        enabled: root.available
-        //% "Start now"
-        text: qsTr("Start now")
-        icon: "ios-power-outline"
-        onClicked: layerStack.push(startLayer)
-    }
-
-    AdaptiveLabeledSwitch {
-        objectName: "bandScheduleSwitch"
-        width: parent.width
-        height: Math.max(root.rowHeight, implicitHeight)
-        enabled: root.available
-        //% "Power Saver at bedtime"
-        text: qsTr("Power Saver at bedtime")
-        checked: root.available && root.info.enabled
-        onToggled: {
-            if (enabled && nextChecked !== (root.info && root.info.enabled))
-                powerd.update({"enabled": nextChecked})
-        }
-    }
-
-    // Offered only where powerd says the MCU can record heart rate while the
-    // application processor is off. Its sampling interval is fixed in the
-    // MCU firmware, so the only choice is whether to record it at all.
-    AdaptiveOptionCycler {
-        objectName: "bandSensorsCycler"
-        width: parent.width
-        height: Math.max(root.rowHeight, implicitHeight)
-        visible: root.available && root.info.heartRateSupported
-        enabled: root.available && root.info.heartRateSupported
-        //% "Sensors while off"
-        text: qsTr("Sensors while off")
-        valueArray: [false, true]
-        displayArray: [
-            //% "Steps only"
-            qsTr("Steps only"),
-            //% "Steps + heart rate"
-            qsTr("Steps + heart rate")
-        ]
-        currentValue: root.available && root.info.heartRate
-        onValueChanged: {
-            if (enabled && value !== (root.info && root.info.heartRate))
-                powerd.update({"heart_rate": value})
-        }
-    }
-
-    AdaptiveLabel {
-        objectName: "bandSensorsHint"
-        width: parent.width * 0.9
-        anchors.horizontalCenter: parent.horizontalCenter
-        visible: root.available && root.info.heartRateSupported
-        horizontalAlignment: Text.AlignHCenter
-        wrapMode: Text.WordWrap
-        //% "Heart rate is measured every 2 minutes while off and costs more battery. Applies from the next power off."
-        text: qsTr("Heart rate is measured every 2 minutes while off and costs more battery. Applies from the next power off.")
-        color: Theme.textSecondary
-        font.pixelSize: UiScale.textPx(Dims.l(4))
-        font.family: Theme.fontFamily
-        opacity: 0.7
-    }
-
-    AdaptiveActionButton {
-        objectName: "bandBedtimeButton"
-        width: parent.width
-        height: Math.max(root.rowHeight, implicitHeight)
-        enabled: root.available
-        //% "Bedtime %1"
-        text: qsTr("Bedtime %1").arg(root.clockOrBlank(
-            root.info ? root.info.bedtimeMinute : 0))
-        icon: "ios-moon-outline"
-        onClicked: layerStack.push(editLayer, {field: "bedtime"})
-    }
-
-    AdaptiveActionButton {
-        objectName: "bandWakeButton"
-        width: parent.width
-        height: Math.max(root.rowHeight, implicitHeight)
-        enabled: root.available
-        //% "Wake-up %1"
-        text: qsTr("Wake-up %1").arg(root.clockOrBlank(
-            root.info ? root.info.wakeMinute : 0))
-        icon: "ios-alarm-outline"
-        onClicked: layerStack.push(editLayer, {field: "wake"})
-    }
 
     AdaptiveLabel {
         objectName: "bandUnavailableLabel"
@@ -373,6 +310,165 @@ Column {
     }
 
     AdaptiveLabel {
+        objectName: "bandIntroLabel"
+        width: parent.width * 0.9
+        anchors.horizontalCenter: parent.horizontalCenter
+        horizontalAlignment: Text.AlignHCenter
+        wrapMode: Text.WordWrap
+        //% "Time and steps stay on. Everything else sleeps. Alarms still wake the watch."
+        text: qsTr("Time and steps stay on. Everything else sleeps. Alarms still wake the watch.")
+        color: Theme.textSecondary
+        font.pixelSize: UiScale.textPx(Dims.l(4))
+        font.family: Theme.fontFamily
+    }
+
+    AdaptiveLabeledSwitch {
+        objectName: "bandScheduleSwitch"
+        width: parent.width
+        height: Math.max(root.rowHeight, implicitHeight)
+        enabled: root.available
+        //% "On a schedule"
+        text: qsTr("On a schedule")
+        checked: root.available && root.info.enabled
+        onToggled: {
+            if (enabled && nextChecked !== (root.info && root.info.enabled))
+                powerd.update({"enabled": nextChecked})
+        }
+    }
+
+    AdaptiveActionButton {
+        objectName: "bandBedtimeButton"
+        width: parent.width
+        height: Math.max(root.rowHeight, implicitHeight)
+        enabled: root.available && root.info.enabled
+        //% "Starts %1"
+        text: qsTr("Starts %1").arg(root.clockOrBlank(
+            root.info ? root.info.bedtimeMinute : 0))
+        icon: "ios-moon-outline"
+        onClicked: layerStack.push(editLayer, {field: "bedtime"})
+    }
+
+    // Also editable with the schedule off: "Start BAND now" runs until it.
+    AdaptiveActionButton {
+        objectName: "bandWakeButton"
+        width: parent.width
+        height: Math.max(root.rowHeight, implicitHeight)
+        enabled: root.available
+        //% "Ends %1"
+        text: qsTr("Ends %1").arg(root.clockOrBlank(
+            root.info ? root.info.wakeMinute : 0))
+        icon: "ios-alarm-outline"
+        onClicked: layerStack.push(editLayer, {field: "wake"})
+    }
+
+    AdaptiveLabel {
+        objectName: "bandScheduleError"
+        width: parent.width * 0.9
+        anchors.horizontalCenter: parent.horizontalCenter
+        visible: root.saveFault === "schedule"
+        horizontalAlignment: Text.AlignHCenter
+        wrapMode: Text.WordWrap
+        //% "Couldn't save"
+        text: qsTr("Couldn't save")
+        color: Theme.healthBad
+        font.pixelSize: UiScale.textPx(Dims.l(4.5))
+        font.family: Theme.fontFamily
+    }
+
+    RowSeparator {}
+
+    AdaptiveLabel {
+        objectName: "bandSensorsHeading"
+        width: parent.width * 0.9
+        anchors.horizontalCenter: parent.horizontalCenter
+        horizontalAlignment: Text.AlignHCenter
+        wrapMode: Text.WordWrap
+        //% "Sensors in BAND mode"
+        text: qsTr("Sensors in BAND mode")
+        color: Theme.textPrimary
+        font.pixelSize: UiScale.textPx(Dims.l(5))
+        font.family: Theme.fontFamily
+        font.weight: Font.DemiBold
+    }
+
+    // The MCU can only keep steps, or steps and heart rate at the interval
+    // fixed in its firmware, so these two rows are the BAND profiles.
+    CompactListItem {
+        objectName: "bandSensorsSteps"
+        readonly property bool chosen: root.available && !root.heartRateOn
+        width: parent.width
+        height: Math.max(root.rowHeight, implicitHeight)
+        enabled: root.available
+        opacity: enabled ? 1 : 0.5
+        //% "Steps only"
+        title: qsTr("Steps only")
+        //% "Longest battery"
+        subtitle: qsTr("Longest battery")
+        iconName: chosen ? "ios-radio-button-on" : "ios-radio-button-off"
+        highlight: chosen
+        onClicked: root.chooseHeartRate(false)
+    }
+
+    CompactListItem {
+        objectName: "bandSensorsHeartRate"
+        readonly property bool chosen: root.heartRateOn
+        width: parent.width
+        height: Math.max(root.rowHeight, implicitHeight)
+        enabled: root.heartRateSupported
+        opacity: enabled ? 1 : 0.5
+        //% "Steps + heart rate"
+        title: qsTr("Steps + heart rate")
+        subtitle: root.available && !root.heartRateSupported
+            //% "Not supported on this watch"
+            ? qsTr("Not supported on this watch")
+            //% "Heart rate every 2 minutes"
+            : qsTr("Heart rate every 2 minutes")
+        iconName: chosen ? "ios-radio-button-on" : "ios-radio-button-off"
+        highlight: chosen
+        onClicked: root.chooseHeartRate(true)
+    }
+
+    AdaptiveLabel {
+        objectName: "bandSensorsHint"
+        width: parent.width * 0.9
+        anchors.horizontalCenter: parent.horizontalCenter
+        visible: root.heartRateSupported
+        horizontalAlignment: Text.AlignHCenter
+        wrapMode: Text.WordWrap
+        //% "Applies the next time BAND mode starts."
+        text: qsTr("Applies the next time BAND mode starts.")
+        color: Theme.textSecondary
+        font.pixelSize: UiScale.textPx(Dims.l(4))
+        font.family: Theme.fontFamily
+    }
+
+    AdaptiveLabel {
+        objectName: "bandSensorsError"
+        width: parent.width * 0.9
+        anchors.horizontalCenter: parent.horizontalCenter
+        visible: root.saveFault === "sensors"
+        horizontalAlignment: Text.AlignHCenter
+        wrapMode: Text.WordWrap
+        text: qsTr("Couldn't save")
+        color: Theme.healthBad
+        font.pixelSize: UiScale.textPx(Dims.l(4.5))
+        font.family: Theme.fontFamily
+    }
+
+    RowSeparator {}
+
+    AdaptiveActionButton {
+        objectName: "bandStartButton"
+        width: parent.width
+        height: Math.max(root.rowHeight, implicitHeight)
+        enabled: root.available
+        //% "Start BAND now"
+        text: qsTr("Start BAND now")
+        icon: "ios-power-outline"
+        onClicked: layerStack.push(startLayer)
+    }
+
+    AdaptiveLabel {
         objectName: "bandLastLabel"
         width: parent.width * 0.9
         anchors.horizontalCenter: parent.horizontalCenter
@@ -389,24 +485,6 @@ Column {
     }
 
     AdaptiveLabel {
-        objectName: "bandCopyLabel"
-        width: parent.width * 0.9
-        anchors.horizontalCenter: parent.horizontalCenter
-        horizontalAlignment: Text.AlignHCenter
-        wrapMode: Text.WordWrap
-        text: root.available && root.info.heartRateSupported
-                && root.info.heartRate
-            //% "Powers the watch off at bedtime and wakes it by timer at your wake-up time, or after 7 hours if that is sooner. While it is off the watch shows only time and steps on its own display; heart rate keeps recording; notifications, sync and sleep logging pause. Not used while charging. An alarm before your wake-up time still wakes it early. Hold the side key for 15 seconds or place it on the charger to restart early."
-            ? qsTr("Powers the watch off at bedtime and wakes it by timer at your wake-up time, or after 7 hours if that is sooner. While it is off the watch shows only time and steps on its own display; heart rate keeps recording; notifications, sync and sleep logging pause. Not used while charging. An alarm before your wake-up time still wakes it early. Hold the side key for 15 seconds or place it on the charger to restart early.")
-            //% "Powers the watch off at bedtime and wakes it by timer at your wake-up time, or after 7 hours if that is sooner. While it is off the watch shows only time and steps on its own display; notifications, sync, heart rate and sleep logging pause. Not used while charging. An alarm before your wake-up time still wakes it early. Hold the side key for 15 seconds or place it on the charger to restart early."
-            : qsTr("Powers the watch off at bedtime and wakes it by timer at your wake-up time, or after 7 hours if that is sooner. While it is off the watch shows only time and steps on its own display; notifications, sync, heart rate and sleep logging pause. Not used while charging. An alarm before your wake-up time still wakes it early. Hold the side key for 15 seconds or place it on the charger to restart early.")
-        color: Theme.textSecondary
-        font.pixelSize: UiScale.textPx(Dims.l(4))
-        font.family: Theme.fontFamily
-        opacity: 0.7
-    }
-
-    AdaptiveLabel {
         objectName: "bandEstimateLabel"
         width: parent.width * 0.9
         anchors.horizontalCenter: parent.horizontalCenter
@@ -414,6 +492,20 @@ Column {
         horizontalAlignment: Text.AlignHCenter
         wrapMode: Text.WordWrap
         text: root.estimateText(root.estimate)
+        color: Theme.textSecondary
+        font.pixelSize: UiScale.textPx(Dims.l(4))
+        font.family: Theme.fontFamily
+        opacity: 0.7
+    }
+
+    AdaptiveLabel {
+        objectName: "bandCopyLabel"
+        width: parent.width * 0.9
+        anchors.horizontalCenter: parent.horizontalCenter
+        horizontalAlignment: Text.AlignHCenter
+        wrapMode: Text.WordWrap
+        //% "Notifications, sync and sleep logging pause. After 7 hours the watch wakes for a moment, then carries on until the end time. It is not used while charging. To leave early, put it on the charger or hold the side key for 15 seconds."
+        text: qsTr("Notifications, sync and sleep logging pause. After 7 hours the watch wakes for a moment, then carries on until the end time. It is not used while charging. To leave early, put it on the charger or hold the side key for 15 seconds.")
         color: Theme.textSecondary
         font.pixelSize: UiScale.textPx(Dims.l(4))
         font.family: Theme.fontFamily

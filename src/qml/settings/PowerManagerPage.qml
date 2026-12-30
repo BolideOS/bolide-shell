@@ -95,22 +95,23 @@ Item {
         app.openPageWithProperties(key, properties)
     }
 
-    function lowPowerLabel() {
+    function bandModeLabel() {
         if (bandState === "loading")
             //% "Loading schedule"
             return qsTr("Loading schedule")
         if (!bandInfo || !bandInfo.available)
             //% "Not available on this build"
             return qsTr("Not available on this build")
-        var text = bandInfo.enabled
-            ? SyncSchedule.clockText(bandInfo.bedtimeMinute) + " - "
-                + SyncSchedule.clockText(bandInfo.wakeMinute)
-            //% "Bedtime schedule off"
-            : qsTr("Bedtime schedule off")
-        if (bandInfo.heartRateSupported && bandInfo.heartRate)
-            //% "%1, heart rate on"
-            text = qsTr("%1, heart rate on").arg(text)
-        return text
+        if (!bandInfo.enabled)
+            //% "Off"
+            return qsTr("Off")
+        var times = SyncSchedule.clockText(bandInfo.bedtimeMinute) + "-"
+            + SyncSchedule.clockText(bandInfo.wakeMinute)
+        return bandInfo.heartRateSupported && bandInfo.heartRate
+            //% "On %1, steps + heart rate"
+            ? qsTr("On %1, steps + heart rate").arg(times)
+            //% "On %1, steps only"
+            : qsTr("On %1, steps only").arg(times)
     }
 
     function activeProfileLabel() {
@@ -435,7 +436,7 @@ Item {
                 if (request !== bandRequest)
                     return
                 // An older powerd has no GetBandSchedule at all.
-                console.log("Power Saver schedule D-Bus error:", error)
+                console.log("BAND mode schedule D-Bus error:", error)
                 bandInfo = null
                 bandState = "ready"
             })
@@ -553,12 +554,25 @@ Item {
                 RowSeparator {}
 
                 CompactListItem {
+                    objectName: "batteryHubModes"
+                    width: parent.width
+                    height: Math.max(root.rowHeight, implicitHeight)
+                    //% "Full mode"
+                    title: qsTr("Full mode")
+                    subtitle: root.activeProfileLabel()
+                    iconName: "ios-flash-outline"
+                    highlight: false
+                    onClicked: root.openSettings("powermanager",
+                                                 {"view": "modes"})
+                }
+
+                CompactListItem {
                     objectName: "batteryHubLowPower"
                     width: parent.width
                     height: Math.max(root.rowHeight, implicitHeight)
-                    //% "Low-power mode"
-                    title: qsTr("Low-power mode")
-                    subtitle: root.lowPowerLabel()
+                    //% "BAND mode"
+                    title: qsTr("BAND mode")
+                    subtitle: root.bandModeLabel()
                     iconName: "ios-moon-outline"
                     highlight: false
                     onClicked: root.openSettings("powermanagement",
@@ -566,17 +580,19 @@ Item {
                 }
 
                 CompactListItem {
-                    objectName: "batteryHubModes"
+                    objectName: "batteryHubWorkouts"
                     width: parent.width
                     height: Math.max(root.rowHeight, implicitHeight)
-                    //% "Power modes"
-                    title: qsTr("Power modes")
-                    subtitle: root.activeProfileLabel()
-                    iconName: "ios-settings-outline"
+                    //% "Workouts"
+                    title: qsTr("Workouts")
+                    //% "Sensors and GPS for each workout"
+                    subtitle: qsTr("Sensors and GPS for each workout")
+                    iconName: "ios-walk"
                     highlight: false
-                    onClicked: root.openSettings("powermanager",
-                                                 {"view": "modes"})
+                    onClicked: root.openSettings("workoutpower")
                 }
+
+                RowSeparator {}
 
                 CompactListItem {
                     objectName: "batteryHubChargeLimit"
@@ -590,39 +606,13 @@ Item {
                 }
 
                 CompactListItem {
-                    objectName: "batteryHubScreen"
-                    width: parent.width
-                    height: Math.max(root.rowHeight, implicitHeight)
-                    title: qsTr("Screen")
-                    //% "Timeout, wake on tilt, always-on"
-                    subtitle: qsTr("Timeout, wake on tilt, always-on")
-                    iconName: "ios-display-outline"
-                    highlight: false
-                    onClicked: root.openSettings("powermanagement",
-                                                 {"highlightSection": "screen"})
-                }
-
-                CompactListItem {
-                    objectName: "batteryHubRadios"
-                    width: parent.width
-                    height: Math.max(root.rowHeight, implicitHeight)
-                    title: qsTr("Radios & sync")
-                    //% "Off schedules and sync"
-                    subtitle: qsTr("Off schedules and sync")
-                    iconName: "ios-bluetooth-outline"
-                    highlight: false
-                    onClicked: root.openSettings("powermanagement",
-                                                 {"highlightSection": "bluetooth"})
-                }
-
-                CompactListItem {
                     objectName: "batteryHubHealth"
                     width: parent.width
                     height: Math.max(root.rowHeight, implicitHeight)
                     //% "Health & history"
                     title: qsTr("Health & history")
-                    //% "Battery health and last 7 days"
-                    subtitle: qsTr("Battery health and last 7 days")
+                    //% "Battery wear and the last 7 days"
+                    subtitle: qsTr("Battery wear and the last 7 days")
                     iconName: "ios-pulse-outline"
                     highlight: false
                     onClicked: root.openSettings("powermanager",
@@ -630,12 +620,25 @@ Item {
                 }
             }
 
-            // ───── Power modes ─────
+            // ───── Full mode ─────
             Column {
                 objectName: "batteryModesView"
                 width: parent.width
                 spacing: Dims.h(1.5)
                 visible: root.view === "modes"
+
+                AdaptiveLabel {
+                    objectName: "fullModeIntro"
+                    width: parent.width * 0.88
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                    //% "When the watch is fully on."
+                    text: qsTr("When the watch is fully on.")
+                    color: Theme.textSecondary
+                    font.pixelSize: UiScale.textPx(Dims.l(4))
+                    font.family: UiScale.fontFamily || Theme.fontFamily
+                }
 
                 MouseArea {
                     id: profileSelector
@@ -665,7 +668,7 @@ Item {
                                 width: parent.width
                                 horizontalAlignment: Text.AlignHCenter
                                 wrapMode: Text.WordWrap
-                                text: qsTr("Power mode")
+                                text: qsTr("Power profile")
                                 font.pixelSize: UiScale.textPx(Dims.l(4.5))
                                 font.family: UiScale.fontFamily || Theme.fontFamily
                                 opacity: 0.6
@@ -706,29 +709,20 @@ Item {
                             }
 
                             AdaptiveLabel {
+                                objectName: "activeProfileDescription"
                                 width: parent.width
                                 horizontalAlignment: Text.AlignHCenter
                                 wrapMode: Text.WordWrap
                                 visible: activeProfileState === "ready"
                                     && text !== ""
-                                text: String(activeProfile.description || "")
+                                text: activeProfile.description
+                                    || BatteryUi.profilePolicySummary(
+                                        activeProfile,
+                                        healthSettingsState === "ready"
+                                            ? healthSettings : null)
                                 font.pixelSize: UiScale.textPx(Dims.l(3.8))
                                 font.family: UiScale.fontFamily || Theme.fontFamily
                                 opacity: 0.75
-                            }
-
-                            AdaptiveLabel {
-                                width: parent.width
-                                horizontalAlignment: Text.AlignHCenter
-                                wrapMode: Text.WordWrap
-                                visible: activeProfileState === "ready"
-                                text: BatteryUi.profilePolicySummary(
-                                    activeProfile,
-                                    healthSettingsState === "ready"
-                                        ? healthSettings : null)
-                                font.pixelSize: UiScale.textPx(Dims.l(3.5))
-                                font.family: UiScale.fontFamily || Theme.fontFamily
-                                opacity: 0.6
                             }
                         }
                     }
@@ -761,7 +755,9 @@ Item {
                 CompactListItem {
                     width: parent.width
                     height: Math.max(root.rowHeight, implicitHeight)
-                    title: qsTr("Edit power modes")
+                    objectName: "batteryEditProfiles"
+                    //% "Edit profiles"
+                    title: qsTr("Edit profiles")
                     subtitle: profilesLabel()
                     iconName: "ios-settings-outline"
                     highlight: false
@@ -778,6 +774,34 @@ Item {
                     color: Theme.healthBad
                     font.pixelSize: UiScale.textPx(Dims.l(4))
                     font.family: UiScale.fontFamily || Theme.fontFamily
+                }
+
+                RowSeparator {}
+
+                CompactListItem {
+                    objectName: "batteryHubScreen"
+                    width: parent.width
+                    height: Math.max(root.rowHeight, implicitHeight)
+                    title: qsTr("Screen")
+                    //% "Timeout, wake on tilt, always-on"
+                    subtitle: qsTr("Timeout, wake on tilt, always-on")
+                    iconName: "ios-display-outline"
+                    highlight: false
+                    onClicked: root.openSettings("powermanagement",
+                                                 {"highlightSection": "screen"})
+                }
+
+                CompactListItem {
+                    objectName: "batteryHubRadios"
+                    width: parent.width
+                    height: Math.max(root.rowHeight, implicitHeight)
+                    title: qsTr("Radios & sync")
+                    //% "Off schedules and sync"
+                    subtitle: qsTr("Off schedules and sync")
+                    iconName: "ios-bluetooth-outline"
+                    highlight: false
+                    onClicked: root.openSettings("powermanagement",
+                                                 {"highlightSection": "bluetooth"})
                 }
             }
 
@@ -1065,7 +1089,7 @@ Item {
 
     PageTitle {
         id: batteryTitle
-        text: root.view === "modes" ? qsTr("Power modes")
+        text: root.view === "modes" ? qsTr("Full mode")
             : root.view === "health" ? qsTr("Health & history")
             : qsTr("Battery")
     }

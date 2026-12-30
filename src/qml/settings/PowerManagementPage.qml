@@ -18,10 +18,10 @@
 /*
  * Power management — every scheduled / power-saving rule: screen timeout and
  * wake behaviour, Bluetooth/Wi-Fi radio schedules (both the "on for sync" and
- * the "off for bedtime" side), and the Power Saver bedtime schedule that
- * powers the whole watch off until a wake-up time (BandScheduleSection).
+ * the "off for bedtime" side), and BAND mode, which powers the whole watch off
+ * until an end time (BandScheduleSection).
  *
- * Reached from the Battery hub and from deep links at the bottom of
+ * Reached from the Battery & power hub and from deep links at the bottom of
  * Bluetooth/Wi-Fi/Display. highlightSection narrows the page to that
  * section's group (screen, radios or sleep) and blinks (Samsung-style) the
  * matching header; without it every group is shown.
@@ -52,7 +52,7 @@ Item {
         return shownGroup === "" || shownGroup === group
     }
 
-    readonly property real rowHeight: Math.max(Dims.h(18), UiScale.controlPx(44))
+    readonly property real rowHeight: UiScale.controlPx(Dims.h(19))
     // Always-on, tilt and tap wake can't be configured on every backend.
     readonly property bool inputPolicyEditable:
         powerdDisplay.serviceAvailable
@@ -526,7 +526,7 @@ Item {
                 Item { width: 1; height: Dims.h(2) }
             }
 
-            // ───── Sleep / low-power schedule ─────
+            // ───── BAND mode ─────
             Column {
                 objectName: "sleepSectionGroup"
                 width: parent.width
@@ -540,25 +540,12 @@ Item {
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.WordWrap
                     visible: root.shownGroup === ""
-                    text: qsTr("Sleep / low-power schedule")
+                    //% "BAND mode"
+                    text: qsTr("BAND mode")
                     color: Theme.textPrimary
                     font.pixelSize: UiScale.textPx(Dims.l(6))
                     font.family: Theme.fontFamily
                     font.weight: Font.DemiBold
-                }
-
-                AdaptiveLabel {
-                    width: parent.width * 0.9
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    visible: root.shownGroup === ""
-                    horizontalAlignment: Text.AlignHCenter
-                    wrapMode: Text.WordWrap
-                    //% "The Bluetooth/Wi-Fi off schedules above only switch the radios off at bedtime. Power Saver goes further and powers the whole watch off until your wake-up time."
-                    text: qsTr("The Bluetooth/Wi-Fi off schedules above only switch the radios off at bedtime. Power Saver goes further and powers the whole watch off until your wake-up time.")
-                    color: Theme.textSecondary
-                    font.pixelSize: UiScale.textPx(Dims.l(4))
-                    font.family: Theme.fontFamily
-                    opacity: 0.7
                 }
 
                 BandScheduleSection {
@@ -579,8 +566,8 @@ Item {
                 //% "Radios & sync"
                 return qsTr("Radios & sync")
             case "sleep":
-                //% "Low-power mode"
-                return qsTr("Low-power mode")
+                //% "BAND mode"
+                return qsTr("BAND mode")
             }
             return qsTr("Power management")
         }

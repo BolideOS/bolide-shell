@@ -137,6 +137,8 @@
         <file alias="settings/AboutPage.qml">qml/settings/AboutPage.qml</file>
         <file alias="settings/PowerManagerPage.qml">qml/settings/PowerManagerPage.qml</file>
         <file alias="settings/HealthPage.qml">qml/settings/HealthPage.qml</file>
+        <file alias="settings/WorkoutPowerPage.qml">qml/settings/WorkoutPowerPage.qml</file>
+        <file alias="settings/WorkoutProfileChoicePage.qml">qml/settings/WorkoutProfileChoicePage.qml</file>
         <file alias="settings/BatteryUi.js">qml/settings/BatteryUi.js</file>
         <file alias="settings/ProfileSelectorPage.qml">qml/settings/ProfileSelectorPage.qml</file>
         <file alias="settings/ChargeLimitPage.qml">qml/settings/ChargeLimitPage.qml</file>

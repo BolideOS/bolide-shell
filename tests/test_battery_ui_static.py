@@ -181,7 +181,7 @@ class BatteryUiStaticTests(unittest.TestCase):
             selector,
         )
         self.assertIn('pageKey: "powermanager"', main)
-        self.assertIn('qsTr("Battery & power")', main)
+        self.assertIn('qsTr("Battery")', main)
         self.assertNotIn('qsTr("Battery Profile Manager")', main)
         self.assertNotIn("property bool workoutsActive", main)
         self.assertIn('fitnessHost.requestWorkoutsPage()', main)

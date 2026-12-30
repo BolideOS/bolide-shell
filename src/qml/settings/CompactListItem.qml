@@ -22,6 +22,7 @@ Item {
     property int labelFontSize: UiScale.textPx(Dims.l(5.5))
     property string subtitle: ""
     property int subtitleFontSize: UiScale.textPx(Dims.l(3.8))
+    property int subtitleLines: 2
     property color iconColor: Theme.iconActive
     signal clicked()
 
@@ -338,7 +339,7 @@ Item {
             top: label.bottom
         }
         wrapMode: Text.WordWrap
-        maximumLineCount: 2
+        maximumLineCount: root.subtitleLines
         elide: Text.ElideRight
         horizontalAlignment: Text.AlignLeft
         font {

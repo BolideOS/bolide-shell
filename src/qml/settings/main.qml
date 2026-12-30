@@ -210,6 +210,7 @@ Application {
     Component { id: powerLayer; PowerPage {} }
     Component { id: powerManagerLayer; PowerManagerPage {} }
     Component { id: powerManagementLayer; PowerManagementPage {} }
+    Component { id: workoutPowerLayer; WorkoutPowerPage {} }
     Component { id: healthLayer; HealthPage {} }
     Component { id: weatherDetailLayer; GlanceDetailPage { detailKey: "weather" } }
     Component { id: sunDetailLayer; GlanceDetailPage { detailKey: "sun" } }
@@ -441,6 +442,7 @@ Application {
             "power": powerLayer,
             "powermanager": powerManagerLayer,
             "powermanagement": powerManagementLayer,
+            "workoutpower": workoutPowerLayer,
             "health": healthLayer,
             "weather-detail": weatherDetailLayer,
             "sun-detail": sunDetailLayer,
