@@ -29,6 +29,8 @@ class FitnessShellHost : public QObject
                READ preparedFitnessComponentReady
                NOTIFY preparedFitnessComponentReadyChanged)
     Q_PROPERTY(bool viewActive READ viewActive NOTIFY viewActiveChanged)
+    Q_PROPERTY(bool workoutActive
+               READ workoutActive NOTIFY workoutActiveChanged)
     Q_PROPERTY(QVariantMap activeGlance
                READ activeGlance NOTIFY activeGlanceChanged)
 
@@ -44,6 +46,7 @@ public:
     bool preparedFitnessComponentReady() const;
     QVariantMap activeGlance() const;
     bool viewActive() const;
+    bool workoutActive() const;
 
     Q_INVOKABLE bool preload();
     Q_INVOKABLE void setDisplayOn(bool on);
@@ -64,6 +67,7 @@ signals:
     void readyChanged();
     void errorChanged();
     void viewActiveChanged();
+    void workoutActiveChanged();
     void activeGlanceChanged();
     void workoutsPageRequested();
     void glancesPageRequested();

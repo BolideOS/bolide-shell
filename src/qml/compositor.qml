@@ -195,11 +195,54 @@ Item {
         interval: 5000
         repeat: false
         onTriggered: {
-            if (comp.topmostWindow && comp.topmostWindow !== comp.homeWindow) {
-                Lipstick.compositor.closeClientForWindowId(comp.topmostWindow.window.windowId)
-            }
+            if (!openApp.keepable())
+                openApp.close()
             Lipstick.compositor.setAmbientUpdatesEnabled(true)
         }
+    }
+
+    // The app or page in use survives a short screen-off, so an answer or a
+    // half-typed number is still there on the next wake. After that the watch
+    // wakes to the watch face again.
+    QtObject {
+        id: openApp
+        readonly property int keepMs: 120000
+        property real displayOffAtMs: 0
+
+        // An ambient display shows the watch face. The compass and the heart
+        // rate app would keep their sensors running in the dark.
+        function keepable() {
+            return !Lipstick.compositor.ambientEnabled
+                    && !(comp.appActive && comp.topmostWindow
+                         && /asteroid-(compass|hrm)/.test(
+                             comp.topmostWindow.appFile))
+        }
+
+        function close() {
+            if (!comp.topmostWindow || comp.topmostWindow === comp.homeWindow)
+                return
+            var app = comp.topmostWindow
+            comp.setCurrentWindow(comp.homeWindow, true)
+            Lipstick.compositor.closeClientForWindowId(app.window.windowId)
+        }
+
+        // Wall clock: timers stand still while the watch sleeps.
+        function dropStale() {
+            if (displayOffAtMs === 0
+                    || Math.abs(Date.now() - displayOffAtMs) < keepMs)
+                return
+            displayOffAtMs = 0
+            settingsPanel.dropStalePage()
+            close()
+        }
+    }
+
+    Timer {
+        interval: 10000
+        repeat: true
+        running: openApp.displayOffAtMs > 0
+                 && (comp.appActive || settingsPanel.active)
+        onTriggered: openApp.dropStale()
     }
 
     Compositor {
@@ -306,6 +349,8 @@ Item {
             topmostWindow = w;
 
             if (topmostWindow != homeWindow && topmostWindow != null) {
+                // An alarm that rings in the dark is new, not left over.
+                openApp.displayOffAtMs = 0
                 if (topmostApplicationWindow) topmostApplicationWindow.visible = false
                 topmostApplicationWindow = topmostWindow
                 topmostApplicationWindow.visible = true
@@ -317,7 +362,8 @@ Item {
 
         onDisplayOff: {
             comp.displayOn = false
-            settingsPanel.suspend()
+            openApp.displayOffAtMs = Date.now()
+            settingsPanel.displayTurnedOff(openApp.keepable())
 
             // Kill cached windows to free memory
             for (var title in Desktop.cachedWindows) {
@@ -336,13 +382,20 @@ Item {
             // setAmbientUpdatesEnabled) while the panel stays off; latching
             // displayOn there kept charging animations running at 60 Hz with
             // the display off. A real wake sets it here or in onDisplayOn.
-            if (!comp.displayAmbient)
+            if (!comp.displayAmbient) {
                 comp.displayOn = true
+                openApp.dropStale()
+                openApp.displayOffAtMs = 0
+                settingsPanel.displayTurningOn()
+            }
             delayTimer.stop()
             // No preloading needed — settings is in-process
         }
         onDisplayOn: {
             comp.displayOn = true
+            openApp.dropStale()
+            openApp.displayOffAtMs = 0
+            settingsPanel.displayTurningOn()
             // Starts 900 ms after the display is actually on, after the
             // 770 ms physical-wake ceiling.
             settingsPanel.schedulePreload()
@@ -375,6 +428,8 @@ Item {
                 return
             }
             window.userData = w
+            w.appFile = Desktop.launchAppFile
+            Desktop.launchAppFile = ""
 
             if (isHomeWindow) {
                 parent.z = Qt.binding(function() {

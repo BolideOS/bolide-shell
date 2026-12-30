@@ -51,6 +51,12 @@ public:
     {
         ++glanceRefreshCalls;
     }
+
+    bool active = false;
+    bool workoutActive() const override
+    {
+        return active;
+    }
 };
 
 class TestFitnessShellHost : public QObject

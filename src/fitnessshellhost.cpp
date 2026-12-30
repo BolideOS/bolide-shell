@@ -15,8 +15,11 @@ FitnessShellHost::FitnessShellHost(
     , m_viewActive(false)
     , m_preparedFitnessComponent(nullptr)
 {
-    if (m_backend)
+    if (m_backend) {
         m_backend->setParent(this);
+        connect(m_backend, &FitnessRuntimeBackend::workoutActiveChanged,
+                this, &FitnessShellHost::workoutActiveChanged);
+    }
     m_glanceRefreshTimer.setSingleShot(true);
     m_glanceRefreshTimer.setInterval(700);
     connect(&m_glanceRefreshTimer, &QTimer::timeout,
@@ -62,6 +65,11 @@ QVariantMap FitnessShellHost::activeGlance() const
 bool FitnessShellHost::viewActive() const
 {
     return m_viewActive;
+}
+
+bool FitnessShellHost::workoutActive() const
+{
+    return m_backend && m_backend->workoutActive();
 }
 
 bool FitnessShellHost::preload()

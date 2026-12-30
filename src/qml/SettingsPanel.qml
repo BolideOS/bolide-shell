@@ -223,6 +223,39 @@ Item {
         }
     }
 
+    readonly property bool glanceDetailOpen:
+        directWorkoutsActive
+        ? !!fitnessHost && Object.keys(fitnessHost.activeGlance || {}).length > 0
+        : leaveOnFirstBack
+
+    // A short screen-off keeps the open page: the panel times out after a few
+    // seconds, which is quickly reached while reading or thinking. A glance
+    // was only looked at, so the next wake shows the time.
+    function displayTurnedOff(keep) {
+        if (!keep || !active || glanceDetailOpen || hideAnim.running) {
+            suspend()
+            return
+        }
+        showAnim.stop()
+        x = 0
+        visible = false
+    }
+
+    // A running workout stays in front for as long as it takes.
+    readonly property bool liveWorkoutOpen:
+        active && directWorkoutsActive && !!fitnessHost
+        && fitnessHost.workoutActive
+
+    function dropStalePage() {
+        if (active && !liveWorkoutOpen)
+            suspend()
+    }
+
+    function displayTurningOn() {
+        if (active)
+            visible = true
+    }
+
     function unload() {
         suspend()
         settingsLoader.active = false
@@ -316,6 +349,8 @@ Item {
     onDisplayOnChanged: {
         if (fitnessHost)
             fitnessHost.setDisplayOn(displayOn)
+        if (displayOn && directWorkoutsActive && directWorkoutsLoader.item)
+            directWorkoutsLoader.item.updateRouteActivity()
     }
 
     Component.onCompleted: {

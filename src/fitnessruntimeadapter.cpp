@@ -25,6 +25,8 @@ bool FitnessRuntimeAdapter::initialize()
     m_runtime = new BolideFitness::FitnessRuntime(
         BolideFitness::FitnessRuntime::Options::fromEnvironment(),
         this);
+    connect(m_runtime, &BolideFitness::FitnessRuntime::workoutActiveChanged,
+            this, &FitnessRuntimeBackend::workoutActiveChanged);
     if (m_runtime->initialize()) {
         attachWindow(m_window);
         setDisplayVisible(false);
@@ -83,6 +85,11 @@ void FitnessRuntimeAdapter::setDisplayVisible(bool visible)
 {
     if (m_runtime)
         m_runtime->setDisplayVisible(visible);
+}
+
+bool FitnessRuntimeAdapter::workoutActive() const
+{
+    return m_runtime && m_runtime->workoutActive();
 }
 
 void FitnessRuntimeAdapter::refreshGlances()

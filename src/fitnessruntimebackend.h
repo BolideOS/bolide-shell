@@ -23,6 +23,13 @@ public:
     virtual void refreshGlances()
     {
     }
+    virtual bool workoutActive() const
+    {
+        return false;
+    }
+
+signals:
+    void workoutActiveChanged();
 };
 
 #endif // FITNESSRUNTIMEBACKEND_H

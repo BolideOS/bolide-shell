@@ -54,7 +54,7 @@ class BatteryUiStaticTests(unittest.TestCase):
         self.assertIn("settingsPanel.preload()", compositor)
         self.assertIn("displayOn: Lipstick.compositor.displayOn", compositor)
         self.assertIn("onDisplayOn:", compositor)
-        self.assertIn("settingsPanel.suspend()", compositor)
+        self.assertIn("settingsPanel.displayTurnedOff(openApp.keepable())", compositor)
         self.assertNotIn('if (settingsPanel.active) settingsPanel.hide()', compositor)
 
         suspend = panel.split("function suspend()", 1)[1].split(
@@ -181,7 +181,7 @@ class BatteryUiStaticTests(unittest.TestCase):
             selector,
         )
         self.assertIn('pageKey: "powermanager"', main)
-        self.assertIn('qsTr("Battery")', main)
+        self.assertIn('qsTr("Battery & power")', main)
         self.assertNotIn('qsTr("Battery Profile Manager")', main)
         self.assertNotIn("property bool workoutsActive", main)
         self.assertIn('fitnessHost.requestWorkoutsPage()', main)
@@ -1245,7 +1245,8 @@ class BatteryUiStaticTests(unittest.TestCase):
         compositor = self.read(QML / "compositor.qml")
         panel = self.read(QML / "SettingsPanel.qml")
         self.assertIn("onDisplayOff:", compositor)
-        self.assertIn("settingsPanel.suspend()", compositor)
+        self.assertIn("settingsPanel.displayTurnedOff(openApp.keepable())", compositor)
+        self.assertIn("settingsPanel.dropStalePage()", compositor)
         self.assertIn("settingsLoader.item.backToMainMenu()", panel)
 
     def test_gesture_disabling_window_cannot_be_swiped_closed(self):
@@ -1267,7 +1268,7 @@ class BatteryUiStaticTests(unittest.TestCase):
         )[0]
         self.assertRegex(
             about,
-            r"if \(!comp\.displayAmbient\)\s*comp\.displayOn = true",
+            r"if \(!comp\.displayAmbient\) \{\s*comp\.displayOn = true",
         )
         on = compositor.split("onDisplayOn: {", 1)[1].split("}", 1)[0]
         self.assertIn("comp.displayOn = true", on)
@@ -1852,10 +1853,10 @@ class BatteryUiStaticTests(unittest.TestCase):
     def test_power_mode_picker_shows_descriptions(self):
         selector = self.read(SETTINGS / "ProfileSelectorPage.qml")
         item = self.read(SETTINGS / "CompactListItem.qml")
-        self.assertIn('qsTr("Power mode")', selector)
+        self.assertIn('qsTr("Power profile")', selector)
         self.assertIn("subtitle:", selector)
         self.assertIn("property string subtitle", item)
-        self.assertIn("maximumLineCount: 2", item)
+        self.assertIn("property int subtitleLines: 2", item)
 
     def test_battery_health_is_clamped_and_shown_near_the_top(self):
         manager = self.read(SETTINGS / "PowerManagerPage.qml")

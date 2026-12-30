@@ -39,6 +39,7 @@ Item {
     property alias moveInAnim: moveInAnimation
 
     property Item window
+    property string appFile
     property bool smoothBorders: false
     width: window !== null ? Dims.w(100) : 0
     height: window !== null ? Dims.h(100) : 0

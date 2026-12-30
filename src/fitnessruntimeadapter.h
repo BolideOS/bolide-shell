@@ -26,6 +26,7 @@ public:
     QUrl glanceCardUrl() const override;
     void setDisplayVisible(bool visible) override;
     void refreshGlances() override;
+    bool workoutActive() const override;
 
 private:
     BolideFitness::FitnessRuntime *m_runtime;

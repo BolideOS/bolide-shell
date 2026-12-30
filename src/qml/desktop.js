@@ -4,6 +4,7 @@ var appLauncher
 var desktop
 var launchTimestamp = 0
 var launchAppName = ""
+var launchAppFile = ""
 var requestInteractionBoost = null
 
 function launchApplication(app) {
@@ -12,6 +13,7 @@ function launchApplication(app) {
 
     launchTimestamp = Date.now()
     launchAppName = app.title || app.filePath || ""
+    launchAppFile = app.filePath || ""
     if (requestInteractionBoost)
         requestInteractionBoost()
     var result = app.launchApplication()

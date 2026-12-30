@@ -648,8 +648,11 @@ class MockFitnessHost : public QObject
     Q_PROPERTY(bool preparedFitnessComponentReady READ ready NOTIFY readyChanged)
     Q_PROPERTY(int workoutRequests READ workoutRequests
                    NOTIFY workoutRequestsChanged)
+    Q_PROPERTY(bool workoutActive MEMBER workoutActive
+                   NOTIFY workoutActiveChanged)
 
 public:
+    bool workoutActive = false;
     bool ready() const { return m_ready; }
     QString error() const { return m_ready ? QString() : QStringLiteral("Fitness unavailable"); }
     QUrl qmlEntryUrl() const { return QUrl::fromLocalFile(QStringLiteral(MOCK_FITNESS_VIEW)); }
@@ -701,6 +704,7 @@ signals:
     void activeGlanceChanged();
     void workoutsPageRequested();
     void workoutRequestsChanged();
+    void workoutActiveChanged();
     void glancesPageRequested();
 
 private:
@@ -1053,6 +1057,7 @@ private slots:
     void glanceOpensFitnessDirectlyOnTheRequestedPage();
     void settingsDeepLinkNeverShowsTheRootMenuWhileLoading();
     void settingsDeepLinkKeepsBackNavigationAndFallsBackToTheMenu();
+    void openPageSurvivesAShortScreenOff();
     void glanceDetailBackLeavesSettingsInsteadOfShowingTheMenu();
     void soundPageNeverLooksDisabledAndAsksForAudioOnlyOnInteraction_data();
     void soundPageNeverLooksDisabledAndAsksForAudioOnlyOnInteraction();
@@ -6392,6 +6397,70 @@ void TestAdaptiveUi::settingsDeepLinkKeepsBackNavigationAndFallsBackToTheMenu()
     QVERIFY(settingsRootMenu(panel.get())->isVisible());
     QVERIFY(incubation.run(pageReady, [] {}));
     QVERIFY(incubation.run([&] { return incubation.incubatingObjectCount() == 0; }, [] {}));
+}
+
+void TestAdaptiveUi::openPageSurvivesAShortScreenOff()
+{
+    QQmlComponent component(m_engine, QUrl(QStringLiteral("qrc:/qml/SettingsPanel.qml")));
+    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+    const std::unique_ptr<QQuickItem> panel(qobject_cast<QQuickItem *>(component.create()));
+    QVERIFY2(panel, qPrintable(component.errorString()));
+    panel->setParentItem(m_settingsWindow->contentItem());
+    const auto call = [&](const char *name) { return QMetaObject::invokeMethod(panel.get(), name); };
+    const auto displayOff = [&](bool keep) {
+        panel->setProperty("displayOn", false);
+        return QMetaObject::invokeMethod(panel.get(), "displayTurnedOff", Q_ARG(QVariant, keep));
+    };
+    const auto displayOn = [&] {
+        panel->setProperty("displayOn", true);
+        return QMetaObject::invokeMethod(panel.get(), "displayTurningOn");
+    };
+    const auto open = [&] { return panel->property("active").toBool(); };
+    m_fitnessHost.workoutActive = false;
+
+    // Settings: hidden while dark, back on the next wake, gone once stale.
+    QVERIFY(displayOn());
+    QVERIFY(!panel->isVisible());
+    QVERIFY(call("show"));
+    QVERIFY(displayOff(true));
+    QVERIFY(open());
+    QVERIFY(!panel->isVisible());
+    QVERIFY(displayOn());
+    QVERIFY(open());
+    QVERIFY(panel->isVisible());
+    QCOMPARE(panel->x(), 0.0);
+    QVERIFY(displayOff(true));
+    QVERIFY(call("dropStalePage"));
+    QVERIFY(displayOn());
+    QVERIFY(!open());
+    QVERIFY(!panel->isVisible());
+
+    // The ambient display shows the watch face.
+    QVERIFY(call("show"));
+    QVERIFY(displayOff(false));
+    QVERIFY(!open());
+
+    // A glance was only looked at.
+    QVERIFY(displayOn());
+    emit m_glanceRegistry.glanceActivationRequested({{"id", "sleep"}, {"pageId", "sleep-overview"}});
+    QVERIFY(open());
+    QVERIFY(displayOff(true));
+    QVERIFY(!open());
+
+    // A running workout is never stale.
+    QVERIFY(displayOn());
+    m_fitnessHost.workoutActive = true;
+    emit m_fitnessHost.workoutActiveChanged();
+    QVERIFY(call("showWorkouts"));
+    QVERIFY(displayOff(true));
+    QVERIFY(call("dropStalePage"));
+    QVERIFY(displayOn());
+    QVERIFY(open());
+    QVERIFY(panel->isVisible());
+    m_fitnessHost.workoutActive = false;
+    emit m_fitnessHost.workoutActiveChanged();
+    QVERIFY(call("dropStalePage"));
+    QVERIFY(!open());
 }
 
 void TestAdaptiveUi::glanceDetailBackLeavesSettingsInsteadOfShowingTheMenu()
