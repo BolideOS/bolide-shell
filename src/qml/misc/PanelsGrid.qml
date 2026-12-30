@@ -33,6 +33,11 @@ import org.bolide.launcher 1.0
 GestureFilterArea {
     id: panelsGrid
     pressAndHoldInterval: 5000
+    // The panel below the watchface is the launcher, most of which scroll. A
+    // swipe down leaves it from the start of the list, or from the top edge
+    // wherever the list is.
+    scrollAware: currentVerticalPos === 1
+    topEdge: height * 0.12
 
     property real normalizedHorOffset: 0
     property real normalizedVerOffset: 0
@@ -156,8 +161,13 @@ GestureFilterArea {
         }
     }
 
-    onCurrentVerticalPosChanged:   changeAllowedDirections()
-    onCurrentHorizontalPosChanged: changeAllowedDirections()
+    onCurrentVerticalPosChanged:   panelChanged()
+    onCurrentHorizontalPosChanged: panelChanged()
+
+    function panelChanged() {
+        changeAllowedDirections()
+        console.log("[NAV] panel " + currentHorizontalPos + "," + currentVerticalPos)
+    }
 
     /* Swipe handling */
 

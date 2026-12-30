@@ -794,7 +794,14 @@ public:
     {
         return parent.isValid() ? 0 : m_items.size();
     }
-    QVariant data(const QModelIndex &, int) const override { return {}; }
+    QVariant data(const QModelIndex &index, int role) const override
+    {
+        return role == Qt::UserRole ? QVariant::fromValue(get(index.row())) : QVariant();
+    }
+    QHash<int, QByteArray> roleNames() const override
+    {
+        return {{Qt::UserRole, "object"}};
+    }
     Q_INVOKABLE QObject *get(int index) const
     {
         return m_items.value(index);
@@ -1040,6 +1047,8 @@ private slots:
     void minuteWatchfacesLoad();
     void actualGlanceSwipeReturnsToWatchFaceFromBeginning_data();
     void actualGlanceSwipeReturnsToWatchFaceFromBeginning();
+    void everyLauncherReturnsToWatchface_data();
+    void everyLauncherReturnsToWatchface();
     void glanceOpensFullDetailAndBackRespectsOrigin();
     void glanceOpensFitnessDirectlyOnTheRequestedPage();
     void settingsDeepLinkNeverShowsTheRootMenuWhileLoading();
@@ -5931,6 +5940,181 @@ void TestAdaptiveUi::actualGlanceSwipeReturnsToWatchFaceFromBeginning()
     drag(m_window, QPoint(160, 110), QPoint(160, 290), touchDevice);
     QTRY_COMPARE(grid->property("currentVerticalPos").toInt(), 0);
     QTRY_COMPARE(grid->property("contentY").toReal(), -360.0);
+}
+
+void TestAdaptiveUi::everyLauncherReturnsToWatchface_data()
+{
+    QTest::addColumn<QString>("file");
+    QTest::addColumn<bool>("touch");
+    const QDir launchers(QFileInfo(QStringLiteral(ADAPTIVE_QML_TEST)).dir()
+                             .filePath(QStringLiteral("../src/applauncher")));
+    const auto files = launchers.entryList({QStringLiteral("*.qml")}, QDir::Files);
+    QVERIFY(files.size() >= 8);
+    for (const auto &file : files) {
+        QTest::newRow(qPrintable(file + QStringLiteral(" touch"))) << file << true;
+        QTest::newRow(qPrintable(file + QStringLiteral(" mouse"))) << file << false;
+    }
+}
+
+void TestAdaptiveUi::everyLauncherReturnsToWatchface()
+{
+    QFETCH(QString, file);
+    QFETCH(bool, touch);
+    auto *touchDevice = touch ? QTest::createTouchDevice() : nullptr;
+    s_launchedApps.clear();
+    s_launcherRecords.clear();
+    for (int i = 0; i < 14; ++i) {
+        const QString number = QString::number(i);
+        s_launcherRecords.append({{"filePath", "/usr/share/applications/app" + number},
+                                  {"title", "App " + number}, {"iconId", "ios-help"}});
+    }
+    const auto reset = qScopeGuard([] {
+        s_launcherRecords.clear();
+        s_launchedApps.clear();
+    });
+    QQmlComponent component(m_engine);
+    component.setData(R"qml(
+        import QtQuick 2.9
+        import "qrc:/qml" as Shell
+        import org.nemomobile.lipstick 0.1
+
+        Shell.PanelsGrid {
+            id: grid
+            width: 320
+            height: 360
+            property string launcherFile
+            property var launcher
+            property bool displayAmbient: false
+            property bool launcherColorOverride: false
+            property bool fakePressed: false
+            property color launcherCenterColor
+            property color launcherOuterColor
+            property QtObject indicator: QtObject {
+                function animate() {}
+                function animateFar() {}
+            }
+            readonly property QtObject leftIndicator: indicator
+            readonly property QtObject rightIndicator: indicator
+            readonly property QtObject topIndicator: indicator
+            readonly property QtObject bottomIndicator: indicator
+            readonly property QtObject alb: QtObject {
+                function centerColor(path) { return "#888888" }
+                function outerColor(path) { return "#000000" }
+            }
+            readonly property QtObject appLauncher: QtObject {
+                property bool fakePressed: false
+            }
+            readonly property QtObject localeManager: QtObject {
+                property string changesObserver: ""
+            }
+            property var launcherModel: LauncherModel {}
+            Component { id: empty; Item {} }
+            Component {
+                id: tiles
+                Loader {
+                    property bool forbidTop: false
+                    property bool forbidBottom: false
+                    property bool forbidLeft: false
+                    property bool forbidRight: false
+                    property bool toTopAllowed: true
+                    property bool toBottomAllowed: true
+                    property bool toLeftAllowed: true
+                    property bool toRightAllowed: true
+                    source: "../src/applauncher/" + grid.launcherFile
+                }
+            }
+            Component.onCompleted: {
+                addPanel(0, 0, empty)
+                addPanel(0, -1, empty)
+                launcher = addPanel(0, 1, tiles)
+            }
+        }
+    )qml", QUrl::fromLocalFile(QStringLiteral(ADAPTIVE_QML_TEST)));
+    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+    const std::unique_ptr<QQuickItem> grid(qobject_cast<QQuickItem *>(
+        component.createWithInitialProperties({{"launcherFile", file}})));
+    QVERIFY2(grid, qPrintable(component.errorString()));
+    grid->setParentItem(m_window->contentItem());
+    grid->setZ(10);
+    auto *launcher = grid->property("launcher").value<QObject *>();
+    QTRY_VERIFY(launcher->property("item").value<QQuickItem *>());
+    auto *item = launcher->property("item").value<QQuickItem *>();
+
+    // The vertically scrolling view, if this launcher has one.
+    QQuickItem *list = nullptr;
+    auto candidates = item->findChildren<QQuickItem *>();
+    candidates.prepend(item);
+    for (auto *candidate : qAsConst(candidates)) {
+        if (candidate->inherits("QQuickFlickable")
+                && candidate->property("contentHeight").toReal() > candidate->height() + 1) {
+            list = candidate;
+            break;
+        }
+    }
+    const bool wheel = file.contains(QStringLiteral("speed-dial"));
+
+    const auto position = [&] { return grid->property("currentVerticalPos").toInt(); };
+    // Swipes, then waits for the expected panel to come to rest.
+    const auto swipe = [&](const char *step, QPoint from, QPoint to, int panel) {
+        drag(m_window, from, to, touchDevice);
+        const bool rested = QTest::qWaitFor([&] {
+            return position() == panel
+                && qFuzzyCompare(grid->property("contentY").toReal(), -360.0 * (panel + 1))
+                && !(list && list->property("moving").toBool());
+        }, 3000);
+        QTest::qWait(60);
+        if (!rested)
+            qWarning("%s: panel %d, content at %g, list moving %d", step, position(),
+                     grid->property("contentY").toReal(),
+                     list && list->property("moving").toBool());
+        return rested;
+    };
+    const auto open = [&](const char *step) {
+        return swipe(step, QPoint(160, 280), QPoint(160, 90), 1);
+    };
+
+    // From the start of the list, a swipe down anywhere on the content.
+    QVERIFY(open("open 1"));
+    QVERIFY(swipe("leave from the start", QPoint(160, 180), QPoint(160, 340), 0));
+
+    // A swipe with nowhere to go ends on an icon without opening it.
+    QVERIFY(open("open 2"));
+    QVERIFY(swipe("blocked swipe", QPoint(160, 300), QPoint(160, 60), 1));
+    QCOMPARE(s_launchedApps, QStringList());
+
+    if (list) {
+        // Scrolled away from the start, a swipe down scrolls back instead.
+        QTRY_VERIFY(!list->property("atYBeginning").toBool());
+        QVERIFY(swipe("scroll on", QPoint(160, 300), QPoint(160, 60), 1));
+        const qreal scrolled = list->property("contentY").toReal();
+        QVERIFY(swipe("scroll back", QPoint(160, 180), QPoint(160, 260), 1));
+        QVERIFY(list->property("contentY").toReal() < scrolled);
+        QVERIFY(!list->property("atYBeginning").toBool());
+        QCOMPARE(s_launchedApps, QStringList());
+    }
+    if (wheel) {
+        // Turning the wheel by an icon does not block the way out afterwards.
+        QVERIFY(swipe("turn the wheel", QPoint(273, 180), QPoint(240, 270), 1));
+        QCOMPARE(s_launchedApps, QStringList());
+        QVERIFY(swipe("leave the wheel", QPoint(160, 180), QPoint(160, 340), 0));
+    } else {
+        QVERIFY(swipe("leave from the top edge", QPoint(160, 20), QPoint(160, 250), 0));
+    }
+
+    // A tap still opens an app. The Glances cards are not app icons.
+    if (file.contains(QStringLiteral("glances")))
+        return;
+    QVERIFY(open("open 3"));
+    const QPoint icon(wheel ? QPoint(160, 180) : QPoint(110, 150));
+    if (touchDevice) {
+        auto tap = QTest::touchEvent(m_window, touchDevice);
+        tap.press(0, icon, m_window).commit();
+        tap.release(0, icon, m_window).commit();
+    } else {
+        QTest::mouseClick(m_window, Qt::LeftButton, Qt::NoModifier, icon);
+    }
+    QTRY_COMPARE(s_launchedApps.size(), 1);
+    QCOMPARE(position(), 1);
 }
 
 void TestAdaptiveUi::glanceOpensFullDetailAndBackRespectsOrigin()

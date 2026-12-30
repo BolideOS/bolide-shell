@@ -117,6 +117,8 @@ Item {
                 pressAndHoldTimer.stop();
             }
 
+            onCanceled: pressAndHoldTimer.stop()
+
             onTimedPressAndHold: {
                 appTitle = model.object.title
                 clickToggle = false

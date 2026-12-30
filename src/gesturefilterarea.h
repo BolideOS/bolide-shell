@@ -49,15 +49,25 @@ class GestureFilterArea : public QQuickItem
                READ pressAndHoldInterval
                WRITE setPressAndHoldInterval
                NOTIFY pressAndHoldIntervalChanged)
+    // For a panel with scrolling content: a downward swipe belongs to this
+    // area when the pressed content is scrolled to its start, or when the
+    // swipe starts within topEdge of the top. A blocked swipe is not a tap.
+    Q_PROPERTY(bool scrollAware READ scrollAware WRITE setScrollAware NOTIFY scrollAwareChanged)
+    Q_PROPERTY(qreal topEdge READ topEdge WRITE setTopEdge NOTIFY topEdgeChanged)
 
 public:
     GestureFilterArea(QQuickItem *parent = 0);
     bool toRightAllowed()  { return m_toRightAllowed;  }
     bool toLeftAllowed()   { return m_toLeftAllowed;   }
-    bool toBottomAllowed() { return m_toBottomAllowed; }
+    bool toBottomAllowed() {
+        return m_downOverride == Down::Default ? m_toBottomAllowed
+                                               : m_downOverride == Down::Allowed;
+    }
     bool toTopAllowed()    { return m_toTopAllowed;    }
     bool pressAndHoldEnabled() const { return m_pressAndHoldEnabled; }
     int pressAndHoldInterval() const { return m_pressAndHoldInterval; }
+    bool scrollAware() const { return m_scrollAware; }
+    qreal topEdge() const { return m_topEdge; }
 
     void setToRightAllowed(const bool allowed) {
         if (m_toRightAllowed != allowed) {
@@ -72,10 +82,10 @@ public:
         }
     }
     void setToBottomAllowed(const bool allowed) {
-        if (m_toBottomAllowed != allowed) {
-            m_toBottomAllowed = allowed;
+        const bool before = toBottomAllowed();
+        m_toBottomAllowed = allowed;
+        if (toBottomAllowed() != before)
             emit toBottomAllowedChanged();
-        }
     }
     void setToTopAllowed(const bool allowed) {
         if (m_toTopAllowed != allowed) {
@@ -85,6 +95,8 @@ public:
     }
     void setPressAndHoldEnabled(bool enabled);
     void setPressAndHoldInterval(int interval);
+    void setScrollAware(bool aware);
+    void setTopEdge(qreal height);
 
 signals:
     // Any finger-down inside the area, before children or gestures act on it.
@@ -99,8 +111,12 @@ signals:
     void toBottomAllowedChanged();
     void pressAndHoldEnabledChanged();
     void pressAndHoldIntervalChanged();
+    void scrollAwareChanged();
+    void topEdgeChanged();
 
 private:
+    enum class Down { Default, Allowed, Blocked };
+
     bool m_toRightAllowed, m_toLeftAllowed, m_toBottomAllowed, m_toTopAllowed;
 
     bool m_horizontal = false;
@@ -119,8 +135,15 @@ private:
     QTimer *m_pressAndHoldTimer = nullptr;
     QElapsedTimer m_pressClock;
     qreal m_maxDrift = 0;
+    bool m_scrollAware = false;
+    qreal m_topEdge = 0;
+    Down m_downOverride = Down::Default;
 
     void stopHoldTimer(const char *why);
+    void setDownOverride(Down down);
+    Down downwardOwner(QQuickItem *pressed) const;
+    void takeOverFromList();
+    bool cancelBlockedSwipe(QQuickItem *item, const QPointF &pos);
 
 protected:
     virtual bool childMouseEventFilter(QQuickItem *, QEvent *);

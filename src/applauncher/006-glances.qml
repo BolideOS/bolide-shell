@@ -278,7 +278,6 @@ ListView {
                  Math.round(height / GlanceStyle.targetVisibleCards))
 
     property int currentPos: 0
-    property bool pullingFromTop: false
 
     // The card under a line across the middle of the viewport is the selected
     // one. The line runs from the middle of the first card at the top of the
@@ -319,18 +318,6 @@ ListView {
 
     function hasFitnessHost() {
         return typeof fitnessHost !== "undefined" && fitnessHost !== null
-    }
-
-    onDragStarted: {
-        pullingFromTop = glancesOnScreen() && contentY <= originY
-    }
-    onDragEnded: {
-        // The Flickable may grab the pointer before the outer grid can.
-        if (pullingFromTop && glancesOnScreen() && contentY < originY - height * 0.08) {
-            showPinnedGlances()
-            grid.moveTo(0, 0)
-        }
-        pullingFromTop = false
     }
 
     Connections {

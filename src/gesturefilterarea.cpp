@@ -30,6 +30,7 @@
 #include "gesturefilterarea.h"
 
 #include <QDebug>
+#include <QPointer>
 #include <QQuickWindow>
 #include <QScreen>
 #include <QtGlobal>
@@ -92,6 +93,8 @@ bool GestureFilterArea::childMouseEventFilter(QQuickItem *i, QEvent *e)
     switch (e->type()) {
     case QEvent::MouseButtonPress:
         emit touchPressed();
+        if (m_scrollAware)
+            setDownOverride(downwardOwner(i));
         return filterMouseEvent(i, static_cast<QMouseEvent *>(e));
     case QEvent::MouseMove:
     case QEvent::MouseButtonRelease:
@@ -99,7 +102,10 @@ bool GestureFilterArea::childMouseEventFilter(QQuickItem *i, QEvent *e)
     case QEvent::UngrabMouse:
         if (m_tracing && !m_holdEmitted) {
             stopHoldTimer("child ungrab");
-            m_pressed = false;
+            // A Flickable starts dragging before this area has a direction.
+            // Keep tracing: at its start, a downward drag is still ours.
+            if (!m_scrollAware)
+                m_pressed = false;
         }
         break;
     default:
@@ -114,6 +120,8 @@ void GestureFilterArea::mousePressEvent(QMouseEvent *event) {
         QQuickItem::mousePressEvent(event);
     } else {
         emit touchPressed();
+        if (m_scrollAware && event->localPos().y() < m_topEdge)
+            setDownOverride(Down::Allowed);
         m_pressed = true;
         m_velocityX = 0;
         m_velocityY = 0;
@@ -194,9 +202,9 @@ void GestureFilterArea::mouseMoveEvent(QMouseEvent *event) {
         } else {
             if(totalDy > dispThreshold) {
                 m_tracing = false;
-                if(m_toBottomAllowed) {
+                if(toBottomAllowed()) {
                     m_horizontal = false;
-                    grabMouse();
+                    takeOverFromList();
                 }
                 else
                     m_pressed = false;
@@ -246,6 +254,7 @@ void GestureFilterArea::mouseReleaseEvent(QMouseEvent *event) {
         if (window() && window()->mouseGrabberItem() == this)
             ungrabMouse();
     }
+    setDownOverride(Down::Default);
 }
 
 bool GestureFilterArea::filterMouseEvent(QQuickItem *item, QMouseEvent *event) {
@@ -272,12 +281,72 @@ bool GestureFilterArea::filterMouseEvent(QQuickItem *item, QMouseEvent *event) {
         default:
             break;
         }
+        if (event->type() == QEvent::MouseButtonRelease
+                && cancelBlockedSwipe(item, localPos))
+            return true;
         return holdRelease;
     }
     stopHoldTimer("pointer left item");
-    if (event->type() == QEvent::MouseButtonRelease)
+    if (event->type() == QEvent::MouseButtonRelease) {
         m_pressed = false;
+        setDownOverride(Down::Default);
+    }
     return false;
+}
+
+GestureFilterArea::Down GestureFilterArea::downwardOwner(QQuickItem *pressed) const
+{
+    bool scrolls = false;
+    for (QQuickItem *it = pressed; it && it != this; it = it->parentItem()) {
+        if (!it->inherits("QQuickFlickable"))
+            continue;
+        scrolls = true;
+        if (it->property("atYBeginning").toBool())
+            continue;
+        // Snapping can settle a fraction of a pixel short of the start.
+        // yPosition counts from the start whatever the margins or header.
+        const auto *area = it->property("visibleArea").value<QObject *>();
+        const qreal ratio = area ? area->property("heightRatio").toReal() : 0;
+        if (ratio <= 0 || area->property("yPosition").toReal()
+                              / ratio * it->height() > 1.0)
+            return Down::Blocked;
+    }
+    return scrolls ? Down::Allowed : Down::Default;
+}
+
+void GestureFilterArea::setDownOverride(Down down)
+{
+    const bool before = toBottomAllowed();
+    m_downOverride = down;
+    if (toBottomAllowed() != before)
+        emit toBottomAllowedChanged();
+}
+
+void GestureFilterArea::takeOverFromList()
+{
+    QPointer<QQuickItem> grabber = window() ? window()->mouseGrabberItem() : nullptr;
+    grabMouse();
+    // A list that loses the grab exactly at its start has nothing to animate
+    // back, and Qt then leaves it "moving" for good.
+    if (m_scrollAware && grabber && grabber->inherits("QQuickFlickable")) {
+        QMetaObject::invokeMethod(grabber, "cancelFlick");
+        QMetaObject::invokeMethod(grabber, "returnToBounds");
+    }
+}
+
+// A swipe this area had no panel for ends on the button it started on, which
+// would take the release as a tap and launch an app.
+bool GestureFilterArea::cancelBlockedSwipe(QQuickItem *item, const QPointF &pos)
+{
+    if (!m_scrollAware || !item || item->keepMouseGrab()
+            || !item->inherits("QQuickMouseArea"))
+        return false;
+    const QPointF moved = pos - m_startPos;
+    if (qMax(qAbs(moved.x()), qAbs(moved.y())) < width() * 0.12)
+        return false;
+    if (window() && window()->mouseGrabberItem() == item)
+        item->ungrabMouse();
+    return true;
 }
 
 void GestureFilterArea::mouseUngrabEvent() {
@@ -307,4 +376,21 @@ void GestureFilterArea::setPressAndHoldInterval(int interval)
         return;
     m_pressAndHoldInterval = interval;
     emit pressAndHoldIntervalChanged();
+}
+
+void GestureFilterArea::setScrollAware(bool aware)
+{
+    if (m_scrollAware == aware)
+        return;
+    m_scrollAware = aware;
+    setDownOverride(Down::Default);
+    emit scrollAwareChanged();
+}
+
+void GestureFilterArea::setTopEdge(qreal height)
+{
+    if (qFuzzyCompare(m_topEdge + 1, height + 1))
+        return;
+    m_topEdge = height;
+    emit topEdgeChanged();
 }

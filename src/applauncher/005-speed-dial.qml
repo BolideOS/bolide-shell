@@ -44,13 +44,19 @@ Item {
         return index
     }
 
+    // Only a press on an icon or on the spinning wheel turns it. Decided before
+    // the press reaches the icons, so an earlier turn does not block leaving.
     Connections {
         target: grid
-        function onCurrentVerticalPosChanged() {
-            if (grid.currentVerticalPos === 1) {
-                forbidTop = false
-                grid.changeAllowedDirections()
-            }
+        ignoreUnknownSignals: true
+        function onCurrentVerticalPosChanged() { root.setTurning(false) }
+        function onTouchPressed() { root.setTurning(pv.moving) }
+    }
+
+    function setTurning(turning) {
+        if (grid.currentVerticalPos === 1) {
+            forbidTop = turning
+            grid.changeAllowedDirections()
         }
     }
 
@@ -312,7 +318,7 @@ Item {
         toLeftAllowed = false
         toRightAllowed = false
         toTopAllowed = false
-        toBottomAllowed =  Qt.binding(function() { return forbidTop })
+        toBottomAllowed = true
         forbidBottom = false
         forbidLeft = false
         forbidRight = false

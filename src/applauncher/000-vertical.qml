@@ -21,8 +21,6 @@ Item {
     id: root
     property alias currentIndex: appsListView.currentIndex
     property alias count: appsListView.count
-    property real deltaY: 0
-    property int targetVerticalPos: 0
 
     anchors.fill: parent
 
@@ -194,65 +192,6 @@ Item {
                     );
 
             currentPos = Math.round(lowerStop+ratio)
-        }
-    }
-    // Top-down edge swipe with single trigger
-    MultiPointTouchArea {
-        id: topEdgeSwipeArea
-        anchors {
-            top: parent.top
-            left: parent.left
-            right: parent.right
-        }
-        height: parent.height * DeviceSpecs.borderGestureWidth
-        z: 999
-        touchPoints: [ TouchPoint { id: point1 } ]
-        enabled: !appsListView.atYBeginning && grid.currentVerticalPos === 1
-
-        property real startY: 0
-        property bool swipeTriggered: false
-        property real deltaY: 0
-        property int targetVerticalPos: 0
-
-        onPressed: {
-            startY = point1.y
-            swipeTriggered = false
-        }
-
-        onUpdated: {
-            deltaY = point1.y - startY
-            if (swipeTriggered || (Math.abs(deltaY) > 20 && deltaY > 0)) {
-                swipeTriggered = true
-                var contentY = grid.contentY + deltaY
-                var currentPanelY = -grid.currentVerticalPos*grid.panelHeight
-                contentY = Math.max(contentY, currentPanelY + -grid.panelHeight)
-                grid.contentY = contentY
-            }
-        }
-
-        onReleased: {
-            if (swipeTriggered) {
-                swipeTriggered = false
-                var loc = grid.contentY+grid.currentVerticalPos*grid.panelHeight
-                targetVerticalPos = grid.currentVerticalPos
-
-                if ((loc > grid.height/2 && deltaY > 0) || deltaY > 10) {
-                    targetVerticalPos--
-                }
-                if ((loc < -grid.height/2 && deltaY < 0) || deltaY < -10) {
-                    targetVerticalPos++
-                }
-                grid.currentVerticalPos = targetVerticalPos
-                contentAnim.to = -grid.panelHeight*targetVerticalPos
-                contentAnim.start()
-            }
-        }
-
-        NumberAnimation {
-            id: contentAnim
-            target: grid
-            property: "contentY"
-            duration: 150
         }
     }
 }

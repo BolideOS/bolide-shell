@@ -44,31 +44,40 @@ Item {
     ConfigurationValue {
         id: appLauncherSource
         key: "/desktop/bolide/applauncher"
-        defaultValue: "file:///usr/share/bolide-launcher/applauncher/000-default-horizontal.qml"
+        defaultValue: "file:///usr/share/bolide-launcher/applauncher/006-glances.qml"
+    }
+
+    // Glances is the default launcher, so it leads the list. The rest keep
+    // their file name order.
+    readonly property string defaultLauncher: "006-glances.qml"
+
+    FolderListModel {
+        id: folderModel
+        folder: "file:///usr/share/bolide-launcher/applauncher"
+        nameFilters: ["*.qml"]
+        onCountChanged: {
+            var files = []
+            for (var i = 0; i < count; i++) {
+                var name = get(i, "fileName")
+                if (name === defaultLauncher)
+                    files.unshift(name)
+                else
+                    files.push(name)
+            }
+            grid.model = files
+            grid.positionViewAtIndex(
+                Math.max(0, files.indexOf(
+                    String(appLauncherSource.value).split("/").pop())),
+                GridView.Contain)
+        }
     }
 
     GridView {
         id: grid
+        objectName: "launcherGrid"
         cellWidth: width / 2
         cellHeight: Math.max(Dims.h(36), UiScale.controlPx(88))
         anchors.fill: parent
-
-        model: FolderListModel {
-            id: folderModel
-            folder: "file:///usr/share/bolide-launcher/applauncher"
-            nameFilters: ["*.qml"]
-            onCountChanged: {
-                var i = 0
-                while (i < folderModel.count){
-                    var fileName = folderModel.get(i, "fileName")
-                    if(appLauncherSource.value == folderModel.folder + "/" + fileName)
-                        grid.positionViewAtIndex(i, GridView.Center)
-
-                    i = i+1
-                }
-            }
-        }
-
 
         Item {
             id: burnInProtectionManager
@@ -148,6 +157,7 @@ Item {
         delegate: Component {
             id: fileDelegate
             Item {
+                readonly property string fileName: modelData
                 width: grid.cellWidth
                 height: grid.cellHeight
                 Loader {
