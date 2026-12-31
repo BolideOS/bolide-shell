@@ -629,22 +629,12 @@ TestCase {
         compare(restoreAction, "confirm_restore")
     }
 
-    function test_workout_and_battery_diagnostics_remain_daemon_sourced() {
-        var state = {
-            "workout_active": true,
-            "workout_type": "hiking",
-            "battery": {
-                "hardware_revision": "B",
-                "capacity_source": "beluga_hardware_revision",
-                "design_capacity_mah": 300
-            }
-        }
-
-        verify(BatteryUi.workoutSummary(state).indexOf("Hike active") >= 0)
-        verify(BatteryUi.workoutSummary(state).indexOf("bolide-powerd") >= 0)
-        verify(BatteryUi.batteryProvenance(state).indexOf("Beluga HW B") >= 0)
-        verify(BatteryUi.batteryProvenance(state).indexOf(
-            "Beluga hardware-revision table") >= 0)
+    function test_workout_summary_only_while_one_runs() {
+        compare(BatteryUi.workoutSummary({"workout_active": true,
+                                          "workout_type": "outdoor_run"}),
+                "Workout running: outdoor run")
+        compare(BatteryUi.workoutSummary({"workout_active": false}), "")
+        compare(BatteryUi.workoutSummary(null), "")
     }
 
     function test_week_policy_summary_uses_reported_inputs() {

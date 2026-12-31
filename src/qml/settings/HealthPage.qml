@@ -57,7 +57,7 @@ Item {
             saveFault = qsTr("Applied state remains unconfirmed: %1").arg(error)
             statusMessage = qsTr("Unconfirmed")
         } else {
-            saveFault = qsTr("bolide-powerd unavailable: %1").arg(error)
+            saveFault = qsTr("Power service unavailable: %1").arg(error)
             statusMessage = qsTr("Not available")
         }
     }
@@ -117,7 +117,7 @@ Item {
                     statusMessage = pending.message
                 } else {
                     draftSettings = BatteryUi.clone(settings)
-                    statusMessage = qsTr("Applied by bolide-powerd")
+                    statusMessage = qsTr("Saved")
                 }
                 refreshDiagnostics()
             } catch (error) {
@@ -441,19 +441,9 @@ Item {
                 anchors.horizontalCenter: parent.horizontalCenter
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap
+                visible: text !== ""
                 text: BatteryUi.workoutSummary(currentState)
-                color: currentState.workout_active === true
-                    ? Theme.healthGood : Theme.textSecondary
-                font.pixelSize: UiScale.textPx(Dims.l(4.5))
-                font.family: UiScale.fontFamily || Theme.fontFamily
-            }
-
-            AdaptiveLabel {
-                width: parent.width * 0.88
-                anchors.horizontalCenter: parent.horizontalCenter
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap
-                text: BatteryUi.batteryProvenance(currentState)
+                color: Theme.healthGood
                 font.pixelSize: UiScale.textPx(Dims.l(4.5))
                 font.family: UiScale.fontFamily || Theme.fontFamily
             }

@@ -498,7 +498,7 @@ Item {
         // is kept in settings and survives a shell restart or reboot while
         // docked.
         function restoreBrightness() {
-            if (nightstandSavedBrightness.value >= 0) {
+            if (nightstandSavedBrightness.value > 0) {
                 displaySettings.brightness = nightstandSavedBrightness.value
                 nightstandSavedBrightness.value = -1
             }
@@ -526,7 +526,8 @@ Item {
                         nightstandSavedBrightness.value =
                             displaySettings.brightness > 0
                             ? displaySettings.brightness : 100
-                    displaySettings.brightness = nightstandBrightness.value
+                    displaySettings.brightness =
+                        Math.max(10, nightstandBrightness.value)
                 }
             } else {
                 if (nightstandEnabled.value) {

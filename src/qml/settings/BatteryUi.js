@@ -143,7 +143,7 @@ function healthSaveResult(appliedSettings, requestedSettings, success, detail) {
         var confirmed = normalizeHealthSettings(requestedSettings)
         return {
             "settings": confirmed,
-            "message": "Applied by bolide-powerd",
+            "message": "Saved",
             "fault": ""
         }
     }
@@ -152,7 +152,7 @@ function healthSaveResult(appliedSettings, requestedSettings, success, detail) {
     return {
         "settings": rolledBack,
         "message": "Not applied",
-        "fault": detail || "bolide-powerd rejected the health settings"
+        "fault": detail || "The change was refused"
     }
 }
 
@@ -174,7 +174,7 @@ function healthReadbackResult(requestedSettings, confirmedSettings, detail) {
             "settings": confirmed,
             "retrySettings": null,
             "pending": false,
-            "message": "Applied by bolide-powerd",
+            "message": "Saved",
             "fault": ""
         }
     }
@@ -567,32 +567,10 @@ function backendSummary(diagnostics) {
 }
 
 function workoutSummary(currentState) {
-    if (!currentState || currentState.workout_active === undefined)
-        return "Workout state unavailable from bolide-powerd"
-    if (currentState.workout_active !== true)
-        return "No active workout reported by bolide-powerd"
-
-    var type = currentState.workout_type || "unknown"
-    if (type === "hike" || type === "hiking" || type === "ultra_hike")
-        return "Hike active in bolide-powerd (" + type + "); closing the shell does not stop it"
-    return "Workout active in bolide-powerd (" + type + "); closing the shell does not stop it"
-}
-
-function batteryProvenance(currentState) {
-    if (!currentState || !currentState.battery)
-        return "Battery provenance unavailable from bolide-powerd"
-    var battery = currentState.battery
-    var revision = battery.hardware_revision
-        ? String(battery.hardware_revision) : "unknown"
-    var source = battery.capacity_source || "unavailable"
-    var sourceLabel = {
-        "fuel_gauge_design": "fuel-gauge design capacity",
-        "beluga_hardware_revision": "Beluga hardware-revision table",
-        "unavailable": "capacity source unavailable"
-    }[source] || source
-    var capacity = Number(battery.design_capacity_mah) > 0
-        ? " | " + battery.design_capacity_mah + " mAh" : ""
-    return "Beluga HW " + revision + " | " + sourceLabel + capacity
+    if (!currentState || currentState.workout_active !== true)
+        return ""
+    return "Workout running: "
+        + String(currentState.workout_type || "unknown").replace(/_/g, " ")
 }
 
 function profileUsesTenMinuteHr(profile) {

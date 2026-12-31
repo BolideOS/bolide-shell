@@ -846,7 +846,7 @@ TestCase {
         compare(find(page, "wakeOnTiltSwitch").enabled, true)
         compare(find(page, "alwaysOnDisplaySwitch").enabled, true)
         compare(find(page, "alwaysOnDisplayNote").text,
-                "Applied by bolide-powerd")
+                "Saved")
 
         powerdDisplay.inputPolicySupported = false
         compare(find(page, "wakeOnTiltSwitch").enabled, false)

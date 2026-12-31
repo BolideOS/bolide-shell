@@ -44,7 +44,7 @@ Item {
 
         function handleError(error) {
             console.log("Profile List D-Bus error:", error)
-            listFault = qsTr("bolide-powerd error: %1").arg(error)
+            listFault = qsTr("Power service error: %1").arg(error)
         }
 
         function loadData() {

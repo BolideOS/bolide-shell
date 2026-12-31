@@ -390,7 +390,7 @@ Item {
                         ? qsTr("Display policy unavailable: %1").arg(
                             powerdDisplay.fault || powerdDisplay.stateStatus)
                         : (powerdDisplay.inputPolicySupported
-                            ? qsTr("Applied by bolide-powerd")
+                            ? qsTr("Saved")
                             : qsTr("Not supported on this watch"))
                     color: powerdDisplay.stateKnown
                         ? Theme.textSecondary : Theme.healthBad

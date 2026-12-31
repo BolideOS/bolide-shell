@@ -49,7 +49,7 @@ Item {
 
         function handleError(error) {
             console.log("Profile Selector D-Bus error:", error)
-            activationFault = qsTr("bolide-powerd error: %1").arg(error)
+            activationFault = qsTr("Power service error: %1").arg(error)
         }
 
         function loadData() {

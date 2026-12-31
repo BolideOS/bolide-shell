@@ -291,7 +291,7 @@ Item {
                     ? qsTr("Always-on policy unavailable: %1").arg(
                         powerdDisplay.fault || powerdDisplay.stateStatus)
                     : (powerdDisplay.inputPolicySupported
-                        ? qsTr("Applied by bolide-powerd")
+                        ? qsTr("Uses more battery")
                         //% "Not supported on this watch"
                         : qsTr("Not supported on this watch"))
                 color: powerdDisplay.stateKnown
@@ -369,7 +369,7 @@ Item {
                     ? qsTr("Tilt policy unavailable: %1").arg(
                         powerdDisplay.fault || powerdDisplay.stateStatus)
                     : (powerdDisplay.inputPolicySupported
-                        ? qsTr("Turn off to wake only by pressing the button. Applied by bolide-powerd.")
+                        ? qsTr("Turn off to wake only with the button")
                         : qsTr("Not supported on this watch"))
                 color: powerdDisplay.stateKnown
                     ? Theme.textSecondary : Theme.healthBad
@@ -406,7 +406,7 @@ Item {
                     ? qsTr("Tap policy unavailable: %1").arg(
                         powerdDisplay.fault || powerdDisplay.stateStatus)
                     : (powerdDisplay.inputPolicySupported
-                        ? qsTr("Tap policy applied by bolide-powerd")
+                        ? qsTr("Tap the dark screen to wake")
                         : qsTr("Not supported on this watch"))
                 color: powerdDisplay.stateKnown
                     ? Theme.textSecondary : Theme.healthBad

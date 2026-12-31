@@ -1104,7 +1104,6 @@ class BatteryUiStaticTests(unittest.TestCase):
         self.assertIn("Prediction dashed line", graph)
         self.assertIn("hoursToFull", graph)
         self.assertIn("hoursRemaining", graph)
-        self.assertIn("no battery-life qualification is claimed", power)
         helper = self.read(SETTINGS / "BatteryUi.js")
         self.assertIn(
             "entry.charger_connected !== undefined",
@@ -1134,7 +1133,7 @@ class BatteryUiStaticTests(unittest.TestCase):
             "Charging; time to full unavailable",
         ):
             self.assertIn(status, power)
-        self.assertIn('historyState === "ready"', power)
+        self.assertIn('historyState !== "ready"', power)
         self.assertIn('predictionState === "error"', power)
         self.assertIn("loadBatteryHistory()", power)
         self.assertIn("loadBatteryPrediction()", power)

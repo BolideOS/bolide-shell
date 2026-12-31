@@ -199,6 +199,7 @@ Item {
                     width: parent.width
                     height: Math.max(rowHeight, implicitHeight)
                     stepSize: 10
+                    min: 10
                     value: nightstandBrightness.value
                     onValueEdited: nightstandBrightness.value = value
                 }
@@ -267,7 +268,7 @@ Item {
                                 && !nightstandAodOverrideApplied.value)
                             return qsTr("Nightstand AOD is pending verification")
                         if (nightstandAodOverrideApplied.value)
-                            return qsTr("Temporary Nightstand AOD is applied by bolide-powerd")
+                            return qsTr("Nightstand AOD is on")
                         if (nightstandAlwaysOnDisplay.value)
                             return qsTr("Nightstand AOD will be applied while docked")
                         if (!powerdDisplay.inputPolicySupported)

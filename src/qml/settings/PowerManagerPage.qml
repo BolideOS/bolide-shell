@@ -167,8 +167,13 @@ Item {
                 && batteryTelemetry.charging)
         if (charging) {
             if (batteryPrediction.hoursToFull > 0)
-                return qsTr("About %1 until full")
-                    .arg(durationLabel(batteryPrediction.hoursToFull))
+                return (batteryTelemetry.chargeLimit < 100
+                    //% "About %1 until %2%"
+                    ? qsTr("About %1 until %2%")
+                        .arg(durationLabel(batteryPrediction.hoursToFull))
+                        .arg(batteryTelemetry.chargeLimit)
+                    : qsTr("About %1 until full")
+                        .arg(durationLabel(batteryPrediction.hoursToFull)))
             return qsTr("Charging; time to full unavailable")
         }
 
@@ -190,7 +195,7 @@ Item {
             }
             return result
         }
-        return qsTr("Battery prediction unavailable from bolide-powerd")
+        return qsTr("Learning your battery use")
     }
 
     function batteryStatusLabel() {
@@ -201,19 +206,18 @@ Item {
             return qsTr("Battery level unavailable")
         }
 
-        var result = batteryTelemetry.level + "%"
+        var level = batteryTelemetry.level + "%"
         if (batteryTelemetry.chargingPaused)
-            return result + qsTr(" | charging paused")
+            //% "%1, charging paused"
+            return qsTr("%1, charging paused").arg(level)
         if (batteryTelemetry.chargingKnown && batteryTelemetry.charging)
-            result += qsTr(" charging")
-        if (batteryTelemetry.chargerConnectedKnown) {
-            result += batteryTelemetry.chargerConnected
-                ? qsTr(" | charger connected")
-                : qsTr(" | charger disconnected")
-        } else {
-            result += qsTr(" | charger state unavailable")
-        }
-        return result
+            //% "%1, charging"
+            return qsTr("%1, charging").arg(level)
+        if (batteryTelemetry.chargerConnectedKnown
+                && batteryTelemetry.chargerConnected)
+            //% "%1, plugged in"
+            return qsTr("%1, plugged in").arg(level)
+        return level
     }
 
     function profilesLabel() {
@@ -233,7 +237,7 @@ Item {
             return qsTr("Battery history unavailable: %1").arg(historyFault)
         if (historyState === "empty")
             return qsTr("No recorded battery history")
-        return qsTr("%1 persisted observations").arg(batteryHistory.length)
+        return ""
     }
 
     DBusInterface {
@@ -282,7 +286,7 @@ Item {
                 if (!activeProfileId) {
                     activeProfileState = "empty"
                     activeProfileFault = qsTr(
-                        "bolide-powerd returned no active profile")
+                        "No active profile")
                     return
                 }
 
@@ -682,7 +686,7 @@ Item {
                                     ? Qt.RightToLeft : Qt.LeftToRight
                                 property bool stackIdentity:
                                     width < profileIcon.width + spacing
-                                        + UiScale.textPx(Dims.l(40))
+                                        + UiScale.textPx(Dims.l(22))
 
                                 Icon {
                                     id: profileIcon
@@ -849,21 +853,9 @@ Item {
                     anchors.horizontalCenter: parent.horizontalCenter
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.WordWrap
-                    visible: currentStateLoadState === "ready"
+                    visible: text !== ""
                     text: BatteryUi.workoutSummary(currentState)
-                    color: currentState.workout_active === true
-                        ? Theme.healthGood : Theme.textSecondary
-                    font.pixelSize: UiScale.textPx(Dims.l(4.5))
-                    font.family: UiScale.fontFamily || Theme.fontFamily
-                }
-
-                AdaptiveLabel {
-                    width: parent.width * 0.88
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    horizontalAlignment: Text.AlignHCenter
-                    wrapMode: Text.WordWrap
-                    visible: currentStateLoadState === "ready"
-                    text: BatteryUi.batteryProvenance(currentState)
+                    color: Theme.healthGood
                     font.pixelSize: UiScale.textPx(Dims.l(4.5))
                     font.family: UiScale.fontFamily || Theme.fontFamily
                 }
@@ -933,10 +925,10 @@ Item {
                                 || !batteryTelemetry.designCapacityKnown) {
                             return qsTr("Capacity estimate unavailable")
                         }
-                        return batteryTelemetry.learnedCapacityMah
-                            + " / " + batteryTelemetry.designCapacityMah
-                            + " mAh | " + qsTr("confidence: %1")
-                                .arg(batteryTelemetry.healthConfidence)
+                        //% "Holds %1 mAh, %2 when new"
+                        return qsTr("Holds %1 mAh, %2 when new")
+                            .arg(batteryTelemetry.learnedCapacityMah)
+                            .arg(batteryTelemetry.designCapacityMah)
                     }
                     font.pixelSize: UiScale.textPx(Dims.l(4.2))
                     font.family: UiScale.fontFamily || Theme.fontFamily
@@ -953,24 +945,12 @@ Item {
                         : currentStateLoadState === "error"
                         ? qsTr("Cycle count unavailable")
                         : batteryTelemetry.cycleCountKnown
-                        ? qsTr("%1 charge cycles reported")
+                        ? qsTr("%1 charge cycles")
                             .arg(batteryTelemetry.cycleCount)
                         : qsTr("Cycle count unavailable")
                     font.pixelSize: UiScale.textPx(Dims.l(4.2))
                     font.family: UiScale.fontFamily || Theme.fontFamily
                     opacity: 0.7
-                }
-
-                AdaptiveLabel {
-                    width: parent.width * 0.88
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    horizontalAlignment: Text.AlignHCenter
-                    wrapMode: Text.WordWrap
-                    text: qsTr(
-                        "Values are reported by bolide-powerd; no battery-life qualification is claimed")
-                    font.pixelSize: UiScale.textPx(Dims.l(3.6))
-                    font.family: UiScale.fontFamily || Theme.fontFamily
-                    opacity: 0.55
                 }
 
                 RowSeparator {}
@@ -990,7 +970,7 @@ Item {
                     width: parent.width
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.WordWrap
-                    text: qsTr("Last 7 days from bolide-powerd")
+                    text: qsTr("Last 7 days")
                     font.pixelSize: UiScale.textPx(Dims.l(4))
                     font.family: UiScale.fontFamily || Theme.fontFamily
                     opacity: 0.65
@@ -1034,18 +1014,6 @@ Item {
                             font.family: UiScale.fontFamily || Theme.fontFamily
                         }
                     }
-                }
-
-                AdaptiveLabel {
-                    width: parent.width * 0.88
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    horizontalAlignment: Text.AlignHCenter
-                    wrapMode: Text.WordWrap
-                    visible: historyState === "ready"
-                    text: historyStatusLabel()
-                    font.pixelSize: UiScale.textPx(Dims.l(4))
-                    font.family: UiScale.fontFamily || Theme.fontFamily
-                    opacity: 0.65
                 }
 
                 AdaptiveLabel {
