@@ -303,7 +303,7 @@ into the shell, so a new helper means a shell rebuild; the faces themselves can
 be hand-deployed. Their tests:
 
 ```sh
-QT_QPA_PLATFORM=offscreen qmltestrunner -input tests/tst_faces.qml
+QT_QPA_PLATFORM=offscreen qmltestrunner -import tests/mock-qml-powerui -input tests/tst_faces.qml
 ```
 
 Settings > Theme recolours Settings and its pages: Classic, Deep Blue, Ember,

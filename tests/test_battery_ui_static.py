@@ -1557,6 +1557,9 @@ class BatteryUiStaticTests(unittest.TestCase):
                     self.assertNotIn(banned, source, face)
         for face, source in sources.items():
             self.assertIn("Faces.FaceModel {", source, face)
+            # powerd answers an unknown metric with an empty list, not an error.
+            self.assertIn(re.search(r'history: "(\w*)"', source + 'history: ""')[1],
+                          ("", "steps", "hr"), face)
             self.assertIn("ambient", source, face)
             for size in (112, 128, 144, 160, 182):
                 self.assertTrue((ROOT / "src" / "watchfaces-preview" / str(size)

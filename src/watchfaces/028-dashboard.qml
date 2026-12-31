@@ -33,7 +33,7 @@ Item {
 
     Faces.FaceModel {
         id: info
-        history: "heart_rate"
+        history: "hr"
         onAwakeChanged: if (awake) sky.refresh()
         onDayKeyChanged: sky.refresh()
     }

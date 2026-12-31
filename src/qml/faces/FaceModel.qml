@@ -14,8 +14,8 @@ import "FaceData.js" as FaceData
 Item {
     id: model
 
-    // Which history the face draws: "" (none), "steps" (hours of today) or
-    // "heart_rate" (the last twelve hours).
+    // The powerd metric whose history the face draws: "" (none), "steps"
+    // (hours of today) or "hr" (heart rate of the last twelve hours).
     property string history: ""
 
     readonly property bool previewMode:

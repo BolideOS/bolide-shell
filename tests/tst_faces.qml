@@ -1,11 +1,21 @@
 import QtQuick 2.12
 import QtTest 1.12
+import Nemo.DBus 2.0
+import "../src/qml/faces"
 import "../src/qml/faces/FaceData.js" as FaceData
 
 // Data and geometry of the watchfaces 025 to 028. Run with:
-//   QT_QPA_PLATFORM=offscreen qmltestrunner -input tests/tst_faces.qml
+//   QT_QPA_PLATFORM=offscreen qmltestrunner \
+//       -import tests/mock-qml-powerui -input tests/tst_faces.qml
 TestCase {
     name: "Faces"
+    when: windowShown
+    visible: true
+
+    // What the shell offers a face.
+    property var wallClock: ({ time: new Date(now), enabled: true })
+
+    Component { id: faceModel; FaceModel {} }
 
     readonly property real slot: 1800000
     readonly property real now: Date.UTC(2026, 11, 17, 18, 9, 30)
@@ -47,6 +57,34 @@ TestCase {
             { ts: 4, min: 0, max: 0, avg: 0, count: 0 }
         ])), 2)
         compare(FaceData.activeHours("[]"), 0)
+    }
+
+    // A powerd that only knows the metrics the real one stores.
+    function test_history_is_read_from_the_stored_metric_data() {
+        return [{ tag: "hr", minutes: 30 }, { tag: "steps", minutes: 60 }]
+    }
+    function test_history_is_read_from_the_stored_metric(data) {
+        var day = Qt.formatDate(new Date(now), "yyyy-MM-dd")
+        MockBus.reset()
+        MockBus.handle("GetHealthSummary", function() {
+            return JSON.stringify({ version: 1, day: day, available: true,
+                steps: { available: true, total: 900, sample_count: 3 },
+                heart_rate: { available: true, bpm: 70, ts_ms: now - 60000 } })
+        })
+        MockBus.handle("GetHealthDataAggregated", function(args) {
+            return args[0].value !== data.tag ? "[]" : JSON.stringify([
+                { ts: args[1].value, min: 60, max: 80, avg: 70, count: 5 }])
+        })
+        var model = createTemporaryObject(faceModel, this, { history: data.tag })
+        verify(model.awake)
+        var asked = MockBus.callsTo("GetHealthDataAggregated")
+        compare(asked.length, 1)
+        compare(asked[0].args[2].value, now)
+        compare(asked[0].args[3].value, data.minutes)
+        if (data.tag === "hr")
+            compare(model.heartSlots[0], { lo: 60, hi: 80 })
+        else
+            compare(model.activeHours, 1)
     }
 
     function test_heart_slots_end_with_the_current_half_hour() {
