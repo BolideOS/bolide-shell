@@ -36,8 +36,8 @@ Item {
 
     property string radio: "bluetooth"
 
-    //% "Always on"
-    readonly property string offText: qsTr("Always on")
+    //% "Not set"
+    readonly property string offText: qsTr("Not set")
 
     DBusInterface {
         id: powerd

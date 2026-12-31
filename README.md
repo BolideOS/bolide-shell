@@ -461,7 +461,7 @@ open it; without it every group is shown:
   `powerd.GetDisplayTimeoutChoicesMs()`, default 7 s, persisted via
   `SetDisplayTimeoutMs`), plus shortcuts to the writable Wake-on-tilt and
   Always-on-display switches that live on `DisplayPage.qml` (see below).
-- **Bluetooth radio schedule** / **Wi-Fi radio schedule** — the existing
+- **Bluetooth off time** / **Wi-Fi off time** — the existing
   "on" sync schedule (`GetRadioSyncSchedule`/`SetRadioSyncSchedule`) and the
   new "off" nudge schedule (`GetRadioOffSchedule`/`SetRadioOffSchedule`) for
   each radio, edited via `SyncScheduleEditPage.qml` and the new

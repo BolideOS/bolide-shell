@@ -91,18 +91,18 @@ Item {
     function offRowTitle(radio) {
         var entry = offSchedules[radio]
         var minutes = entry ? entry.interval_minutes : 0
-        //% "Always on"
-        var alwaysOnText = qsTr("Always on")
+        //% "Not set"
+        var notSetText = qsTr("Not set")
         var name = radio === "bluetooth"
             ? qsTr("Bluetooth")
             : qsTr("Wi-Fi")
         if (minutes <= 0)
-            return name + ": " + alwaysOnText
+            return name + ": " + notSetText
         //: %1 is a time like "23:00", %2 an interval like "24 h"
         //% "%1: off at %2, every %3"
         return qsTr("%1: off at %2, every %3").arg(name)
             .arg(SyncSchedule.clockText(entry.start_minute))
-            .arg(SyncSchedule.intervalText(minutes, alwaysOnText))
+            .arg(SyncSchedule.intervalText(minutes, notSetText))
     }
 
     DBusInterface {
@@ -416,7 +416,7 @@ Item {
                     width: parent.width
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.WordWrap
-                    text: qsTr("Bluetooth radio schedule")
+                    text: qsTr("Bluetooth off time")
                     color: Theme.textPrimary
                     font.pixelSize: UiScale.textPx(Dims.l(6))
                     font.family: Theme.fontFamily
@@ -456,7 +456,7 @@ Item {
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.WordWrap
                     visible: DeviceSpecs.hasWlan
-                    text: qsTr("Wi-Fi radio schedule")
+                    text: qsTr("Wi-Fi off time")
                     color: Theme.textPrimary
                     font.pixelSize: UiScale.textPx(Dims.l(6))
                     font.family: Theme.fontFamily

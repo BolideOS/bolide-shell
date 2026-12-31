@@ -1090,9 +1090,9 @@ TestCase {
 
     function test_sync_interval_text_reused_for_radio_off_schedule() {
         // Same function, different "zero" label: the off-schedule page
-        // means "Always on" where the sync page means "Off".
-        compare(SyncSchedule.intervalText(0, "Always on"), "Always on")
-        compare(SyncSchedule.intervalText(60, "Always on"), "1 h")
+        // means "Not set" where the sync page means "Off".
+        compare(SyncSchedule.intervalText(0, "Not set"), "Not set")
+        compare(SyncSchedule.intervalText(60, "Not set"), "1 h")
     }
 
     function test_sync_index_of_interval_falls_back_to_zero() {
