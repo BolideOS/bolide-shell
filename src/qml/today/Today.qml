@@ -167,7 +167,7 @@ ListView {
         defaultValue: 0
     }
 
-    footer: Item { height: Math.max(Dims.h(25), addEventButton.height) }
+    footer: Item { height: Dims.h(25) }
     header: MouseArea {
         objectName: "todayHeader"
         width: parent.width
@@ -208,9 +208,10 @@ ListView {
         }
 
         Label {
+            id: todayLabel
+            objectName: "todayLabel"
             //% "Today"
             text: qsTr("Today")
-            visible: !modelEmpty
             height:
                 Math.max(
                     Dims.h(10),
@@ -222,12 +223,42 @@ ListView {
             font.capitalization: Font.SmallCaps
             anchors.bottom: parent.bottom
             anchors.left: parent.left
-            anchors.right: parent.right
+            width: Math.round(parent.width / 2 + Dims.w(9))
             verticalAlignment: Text.AlignVCenter
-            horizontalAlignment: Text.AlignHCenter
+            horizontalAlignment: Text.AlignRight
             leftPadding: todayView.safeInset
-            rightPadding: todayView.safeInset
             wrapMode: Text.WordWrap
+        }
+
+        // Beside the title and not over the list, where a scroll would hit it.
+        // The touch area is larger than the circle and stays in the header.
+        MouseArea {
+            id: addEventButton
+            objectName: "todayAddEvent"
+            anchors.left: todayLabel.right
+            anchors.bottom: parent.bottom
+            width: UiScale.controlPx(56)
+            height: width
+            onClicked: todayView.addEvent()
+
+            Rectangle {
+                x: Dims.w(3)
+                y: parent.height - todayLabel.height / 2 - height / 2
+                width: Dims.w(14)
+                height: width
+                radius: width / 2
+                color: addEventButton.pressed ? "#5a5a5a" : "#3a3a3a"
+                border.width: 2
+                border.color: "#f0f0f0"
+
+                Icon {
+                    anchors.centerIn: parent
+                    width: Dims.w(12)
+                    height: width
+                    name: "ios-add"
+                    color: "#ffffff"
+                }
+            }
         }
     }
 
@@ -289,44 +320,11 @@ ListView {
 
     property bool modelEmpty: agendaModel.count === 0
 
-    // Stays in its corner while the list scrolls. The touch area is larger
-    // than the circle.
-    MouseArea {
-        id: addEventButton
-        objectName: "todayAddEvent"
-        parent: todayView
-        z: 2
-        anchors.right: parent.right
-        anchors.bottom: parent.bottom
-        width: UiScale.controlPx(68)
-        height: width
-        onClicked: todayView.addEvent()
-
-        Rectangle {
-            anchors.right: parent.right
-            anchors.bottom: parent.bottom
-            anchors.margins: DeviceSpecs.hasRoundScreen
-                ? UiScale.controlPx(16) : UiScale.controlPx(6)
-            width: UiScale.controlPx(48)
-            height: width
-            radius: width / 2
-            color: addEventButton.pressed ? "#5a5a5a" : "#3a3a3a"
-            border.width: 2
-            border.color: "#f0f0f0"
-
-            Icon {
-                anchors.centerIn: parent
-                width: UiScale.controlPx(30)
-                height: width
-                name: "ios-add"
-                color: "#ffffff"
-            }
-        }
-    }
-
+    // Below the content, so that the header keeps its own buttons.
     MouseArea {
         objectName: "todayEmptyArea"
         anchors.fill: parent
+        z: -1
         enabled: modelEmpty
         onClicked: todayView.openCalendar("")
     }
@@ -337,8 +335,9 @@ ListView {
         width: Dims.w(27)
         height: width
         name: "ios-calendar-outline"
-        anchors.centerIn: parent
-        anchors.verticalCenterOffset: weatherAvailable ? Dims.h(1) : -Dims.h(9)
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.top: parent.top
+        anchors.topMargin: headerItem.height + Dims.h(1)
     }
 
     Label {

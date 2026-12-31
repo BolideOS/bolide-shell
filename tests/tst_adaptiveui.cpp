@@ -4790,8 +4790,8 @@ void TestAdaptiveUi::todayTapsOpenTheCalendar()
     QCOMPARE(request.value().toString(), QString());
     QCOMPARE(s_launchedApps.last(), calendarFile);
 
-    // The + in the corner opens the Calendar's new-event form, with nothing on
-    // and above a list long enough to run under it.
+    // The + beside "Today" opens the Calendar's new-event form, with nothing on
+    // and above a long list. It is no part of the list: a scroll takes it away.
     QList<QVariantMap> busy;
     for (int i = 0; i < 12; ++i) {
         busy << QVariantMap{{"displayLabel", QStringLiteral("Event %1").arg(i)},
@@ -4809,7 +4809,14 @@ void TestAdaptiveUi::todayTapsOpenTheCalendar()
         QTest::qWait(50);
         const QRectF where = add->mapRectToScene(add->boundingRect());
         QVERIFY(QRectF(0, 0, 320, 360).contains(where));
-        QVERIFY(where.width() >= 96);
+        QVERIFY(where.width() >= 72);
+        auto *title = named(today.get(), "todayLabel").value(0);
+        QVERIFY(title);
+        const QRectF line = title->mapRectToScene(title->boundingRect());
+        QVERIFY(where.top() < line.center().y());
+        QVERIFY(where.bottom() > line.center().y());
+        QVERIFY(where.left() >= line.right() - 1);
+        QVERIFY(where.left() < line.right() + 10);
         saveShot(window, events.isEmpty() ? "today-empty" : "today-busy");
         click(add, add->boundingRect().center());
         QTRY_COMPARE(s_launchedApps, QStringList{calendarFile});
@@ -4819,6 +4826,12 @@ void TestAdaptiveUi::todayTapsOpenTheCalendar()
         QCOMPARE(asked.value("date").toString(),
                  QDate::currentDate().toString(Qt::ISODate));
         QVERIFY(!asked.contains("uid"));
+        if (!events.isEmpty()) {
+            today->setProperty(
+                "contentY",
+                today->property("contentY").toReal() + where.bottom());
+            QVERIFY(add->mapRectToScene(add->boundingRect()).bottom() <= 0);
+        }
     }
 }
 
