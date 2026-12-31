@@ -2,8 +2,6 @@
 
 #include <fitnessruntime.h>
 
-#include <QCoreApplication>
-#include <QGuiApplication>
 #include <QQuickWindow>
 
 FitnessRuntimeAdapter::FitnessRuntimeAdapter(QObject *parent)
@@ -53,22 +51,9 @@ void FitnessRuntimeAdapter::attachWindow(QQuickWindow *window)
     if (!m_runtime || !m_window)
         return;
 
+    // The runtime is visible while the shell says so and its window is shown.
+    // It has to follow the window itself: on a wake the shell says so first.
     m_runtime->attachWindow(m_window);
-
-    // The shell owns display and view activity. Keep FitnessRuntime's frame
-    // handshake, but prevent its window-level visibility callbacks from
-    // overriding the shell's view gating.
-    disconnect(m_window, nullptr, m_runtime, nullptr);
-    if (QGuiApplication *application =
-            qobject_cast<QGuiApplication*>(
-                QCoreApplication::instance())) {
-        disconnect(application, nullptr, m_runtime, nullptr);
-    }
-    connect(
-        m_window, &QQuickWindow::frameSwapped,
-        m_runtime,
-        &BolideFitness::FitnessRuntime::firstFramePresented,
-        Qt::UniqueConnection);
 }
 
 QUrl FitnessRuntimeAdapter::qmlEntryUrl() const

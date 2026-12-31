@@ -232,7 +232,8 @@ Item {
     // seconds, which is quickly reached while reading or thinking. A glance
     // was only looked at, so the next wake shows the time.
     function displayTurnedOff(keep) {
-        if (!keep || !active || glanceDetailOpen || hideAnim.running) {
+        if (!keep || !active || hideAnim.running
+                || (glanceDetailOpen && !liveWorkoutOpen)) {
             suspend()
             return
         }
@@ -241,7 +242,8 @@ Item {
         visible = false
     }
 
-    // A running workout stays in front for as long as it takes.
+    // A running workout stays in front for as long as it takes, also when it
+    // was started or opened from a glance.
     readonly property bool liveWorkoutOpen:
         active && directWorkoutsActive && !!fitnessHost
         && fitnessHost.workoutActive

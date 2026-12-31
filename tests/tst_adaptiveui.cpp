@@ -7006,11 +7006,11 @@ void TestAdaptiveUi::openPageSurvivesAShortScreenOff()
     QVERIFY(displayOff(true));
     QVERIFY(!open());
 
-    // A running workout is never stale.
+    // A running workout is never stale, whichever way it was opened.
     QVERIFY(displayOn());
     m_fitnessHost.workoutActive = true;
     emit m_fitnessHost.workoutActiveChanged();
-    QVERIFY(call("showWorkouts"));
+    emit m_glanceRegistry.glanceActivationRequested({{"id", "start-workout"}, {"pageId", "workouts"}});
     QVERIFY(displayOff(true));
     QVERIFY(call("dropStalePage"));
     QVERIFY(displayOn());
