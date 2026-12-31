@@ -511,6 +511,49 @@ private slots:
         QCOMPARE(m_fake->count(QStringLiteral("StartDiscovery")), 1);
     }
 
+    void tappingAHeartRateStrapOnlyReportsIt()
+    {
+        const QString heartRate =
+            QStringLiteral("0000180D-0000-1000-8000-00805F9B34FB");
+        m_fake->addAdapter(true);
+        m_fake->addDevice(QStringLiteral("A"), QStringLiteral("Strap"), false,
+                          false);
+        m_fake->addDevice(QStringLiteral("B"), QStringLiteral("Workout buds"),
+                          false, false);
+        const auto offer = [this](const char *id, const QStringList &uuids) {
+            m_fake->objects[devicePath(QLatin1String(id))][kDeviceIface]
+                           [QStringLiteral("UUIDs")] = uuids;
+        };
+        offer("A", {heartRate});
+        offer("B", {heartRate, kA2dpSink});
+        publish();
+        BluetoothModel model(clientBus());
+        QSignalSpy chosen(&model, &BluetoothModel::heartRateStrapChosen);
+        QTRY_COMPARE(model.rowCount(), 2);
+        const auto role = [&model](int row, int role) {
+            return model.data(model.index(row), role);
+        };
+        QVERIFY(role(0, BluetoothModel::HeartRateStrapRole).toBool());
+        // Earphones that measure heart rate are for listening.
+        QVERIFY(!role(1, BluetoothModel::HeartRateStrapRole).toBool());
+        model.setScanning(true);
+        QTRY_VERIFY(model.discovering());
+
+        model.activate(0);
+        QCOMPARE(chosen.size(), 1);
+        QCOMPARE(chosen.first().at(0),
+                 role(0, BluetoothModel::AddressRole));
+        QCOMPARE(chosen.first().at(1).toString(), QStringLiteral("Strap"));
+        // powerd looks for it itself, so this scan makes way.
+        QTRY_COMPARE(m_fake->count(QStringLiteral("StopDiscovery")), 1);
+        QCOMPARE(m_fake->count(QStringLiteral("Pair:dev_A")), 0);
+        QCOMPARE(m_fake->count(QStringLiteral("Connect:dev_A")), 0);
+
+        model.activate(1);
+        QTRY_VERIFY(m_fake->calls.contains(QStringLiteral("Pair:dev_B")));
+        QCOMPARE(chosen.size(), 1);
+    }
+
     void tappingANewDevicePairsTrustsAndConnects()
     {
         m_fake->addAdapter(true);

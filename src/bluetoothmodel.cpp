@@ -21,6 +21,8 @@ const QString kAdapter = QStringLiteral("org.bluez.Adapter1");
 const QString kDevice = QStringLiteral("org.bluez.Device1");
 const QString kA2dpSink =
     QStringLiteral("0000110b-0000-1000-8000-00805f9b34fb");
+const QString kHeartRateService =
+    QStringLiteral("0000180d-0000-1000-8000-00805f9b34fb");
 
 const int kQueryTimeoutMs = 5000;
 const int kDisconnectTimeoutMs = 10000;
@@ -103,6 +105,8 @@ QVariant BluetoothModel::data(const QModelIndex &index, int role) const
         return device.connected;
     case StatusRole:
         return statusOf(device);
+    case HeartRateStrapRole:
+        return isHeartRateStrap(device);
     }
     return QVariant();
 }
@@ -115,6 +119,7 @@ QHash<int, QByteArray> BluetoothModel::roleNames() const
         {PairedRole, "paired"},
         {ConnectedRole, "connected"},
         {StatusRole, "status"},
+        {HeartRateStrapRole, "heartRateStrap"},
     };
 }
 
@@ -157,13 +162,20 @@ QString BluetoothModel::statusOf(const Device &device)
     return QStringLiteral("available");
 }
 
+bool BluetoothModel::offers(const Device &device, const QString &service)
+{
+    return device.uuids.contains(service, Qt::CaseInsensitive);
+}
+
 bool BluetoothModel::isAudioSink(const Device &device)
 {
-    for (const QString &uuid : device.uuids) {
-        if (uuid.compare(kA2dpSink, Qt::CaseInsensitive) == 0)
-            return true;
-    }
-    return false;
+    return offers(device, kA2dpSink);
+}
+
+bool BluetoothModel::isHeartRateStrap(const Device &device)
+{
+    // Earphones that measure heart rate are still for listening.
+    return offers(device, kHeartRateService) && !isAudioSink(device);
 }
 
 BluetoothAudioHold *BluetoothModel::audioHold()
@@ -530,7 +542,9 @@ void BluetoothModel::activate(int row)
         return;
     setLastError(QString());
     pauseScan();
-    if (device.connected) {
+    if (isHeartRateStrap(device)) {
+        emit heartRateStrapChosen(device.address, displayName(device));
+    } else if (device.connected) {
         std::function<void()> afterDisconnect;
         if (isAudioSink(device)) {
             // Nothing is using the speaker now; let the audio stack go.

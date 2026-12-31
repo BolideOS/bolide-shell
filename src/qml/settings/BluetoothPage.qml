@@ -44,7 +44,10 @@ Item {
     BluetoothModel {
         id: bt
         scanning: root.visible && radio.requested
+        onHeartRateStrapChosen: strap.choose(address, name)
     }
+
+    HeartRateStrap { id: strap }
 
     readonly property string errorText: {
         switch (bt.lastError) {
@@ -72,6 +75,10 @@ Item {
         }
         if (root.errorText !== "") {
             return root.errorText
+        }
+        if (strap.refused) {
+            //% "Could not save the strap"
+            return qsTr("Could not save the strap")
         }
         if (bt.discovering) {
             //% "Scanning…"
@@ -117,16 +124,33 @@ Item {
                 text: root.statusText
             }
 
+            CompactListItem {
+                objectName: "heartRateStrapRow"
+                visible: strap.address !== ""
+                height: Math.max(implicitHeight, UiScale.controlPx(64))
+                iconName: strap.bpm > 0 ? "ios-heart" : "ios-heart-outline"
+                //% "Heart rate strap"
+                title: strap.name || qsTr("Heart rate strap")
+                subtitle: strap.statusText
+                onClicked: strap.check()
+            }
+
             Item { width: 1; height: Dims.h(2) }
         }
 
         delegate: Item {
             id: row
             width: list.width
-            height: root.rowHeight
+            // The strap in use has its own row above.
+            visible: model.address !== strap.address
+            height: visible ? root.rowHeight : 0
 
             readonly property string deviceState: model.status
             readonly property string subtitle: {
+                if (model.heartRateStrap) {
+                    //% "Heart rate strap. Tap to use."
+                    return qsTr("Heart rate strap. Tap to use.")
+                }
                 switch (row.deviceState) {
                 case "connected":
                     //% "Connected"
@@ -162,7 +186,9 @@ Item {
                 }
                 width: UiScale.controlPx(30)
                 height: width
-                name: model.connected ? "ios-bluetooth-connected" : "ios-bluetooth"
+                name: model.heartRateStrap ? "ios-heart-outline"
+                    : model.connected ? "ios-bluetooth-connected"
+                    : "ios-bluetooth"
                 color: model.connected ? Theme.iconActive : Theme.iconInactive
             }
 
@@ -222,6 +248,17 @@ Item {
                 text: qsTr("Scan again")
                 icon: "ios-refresh"
                 onClicked: bt.rescan()
+            }
+
+            AdaptiveActionButton {
+                objectName: "forgetHeartRateStrap"
+                visible: strap.address !== ""
+                width: parent.width
+                height: Math.max(implicitHeight, UiScale.controlPx(56))
+                //% "Forget heart rate strap"
+                text: qsTr("Forget heart rate strap")
+                icon: "ios-trash-outline"
+                onClicked: strap.forget()
             }
 
             RowSeparator {}

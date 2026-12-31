@@ -105,6 +105,7 @@ public:
 
 // Canned powerd replies for the power menu tests; other methods never answer.
 static QHash<QString, QJSValue> s_powerdReplies;
+static QList<QPair<QString, QVariantList>> s_powerdCalls;
 
 static void servePowerd()
 {
@@ -202,10 +203,11 @@ public:
     }
 
     Q_INVOKABLE void typedCall(
-        const QString &method, const QVariantList & = {},
+        const QString &method, const QVariantList &arguments = {},
         const QJSValue &success = {}, const QJSValue &failure = {})
     {
         m_methods.append(method);
+        s_powerdCalls.append({method, arguments});
         if (s_powerdReplies.contains(method) && success.isCallable()) {
             QJSValue(success).call({s_powerdReplies.value(method)});
             return;
@@ -356,32 +358,46 @@ class MockBluetoothModel : public QAbstractListModel
     Q_PROPERTY(QString lastError READ lastError CONSTANT)
 
 public:
+    static QList<QVariantList> s_rows;
+
     int rowCount(const QModelIndex &parent = QModelIndex()) const override
     {
-        Q_UNUSED(parent)
-        return 0;
+        return parent.isValid() ? 0 : s_rows.size();
     }
-    QVariant data(const QModelIndex &, int) const override { return {}; }
+    QVariant data(const QModelIndex &index, int role) const override
+    {
+        return s_rows.value(index.row()).value(role - Qt::UserRole - 1);
+    }
     QHash<int, QByteArray> roleNames() const override
     {
         return {{Qt::UserRole + 1, "name"}, {Qt::UserRole + 2, "address"},
                 {Qt::UserRole + 3, "paired"}, {Qt::UserRole + 4, "connected"},
-                {Qt::UserRole + 5, "status"}};
+                {Qt::UserRole + 5, "status"},
+                {Qt::UserRole + 6, "heartRateStrap"}};
     }
     bool available() const { return true; }
     bool powered() const { return false; }
     bool connected() const { return false; }
     bool discovering() const { return false; }
     QString lastError() const { return {}; }
-    Q_INVOKABLE void activate(int) {}
+    Q_INVOKABLE void activate(int row)
+    {
+        if (s_rows.value(row).value(5).toBool()) {
+            emit heartRateStrapChosen(s_rows.at(row).at(1).toString(),
+                                      s_rows.at(row).at(0).toString());
+        }
+    }
     Q_INVOKABLE void rescan() {}
 
 signals:
     void scanningChanged();
+    void heartRateStrapChosen(const QString &address, const QString &name);
 
 private:
     bool m_scanning = false;
 };
+
+QList<QVariantList> MockBluetoothModel::s_rows;
 
 // Stand-ins for the libconnman-qt types the Wi-Fi page and quick panel use.
 class MockConnmanTechnologyModel : public QAbstractListModel
@@ -1138,6 +1154,7 @@ private slots:
     void settingsMenuOpensByPointer();
     void batteryHistoryScrollsBelowTheProfile();
     void batteryHubRowsOpenTheirPages();
+    void bluetoothPageUsesAHeartRateStrap();
     void settingsTextStaysInsideTheViewportAtShellScale();
     void nestedEditorsLoadAtMaximumScale();
     void actualWatchfaceHoldOnlyCommitsAfterStationaryPress_data();
@@ -5223,6 +5240,110 @@ void TestAdaptiveUi::batteryHubRowsOpenTheirPages()
         QVERIFY(QMetaObject::invokeMethod(m_settingsRoot, "backToMainMenu"));
         QTRY_VERIFY(!m_settingsRoot->findChild<QQuickItem *>(QStringLiteral("batteryManagerScroll")));
     }
+}
+
+void TestAdaptiveUi::bluetoothPageUsesAHeartRateStrap()
+{
+    applyScale(QStringLiteral("standard"), QStringLiteral("standard"));
+    const auto strap = [](const char *json) {
+        s_powerdReplies.insert(QStringLiteral("GetHeartRateStrap"),
+                               QJSValue(QString::fromUtf8(json)));
+    };
+    const auto reset = qScopeGuard([] {
+        s_powerdReplies.clear();
+        MockBluetoothModel::s_rows.clear();
+    });
+    const QString address = QStringLiteral("AA:BB:CC:DD:EE:01");
+    MockBluetoothModel::s_rows = {
+        {"Speaker", "AA:BB:CC:DD:EE:02", true, false, "paired", false},
+        {"HRM 600", address, false, false, "available", true},
+    };
+    strap("{}");
+    QVERIFY(QMetaObject::invokeMethod(
+        m_settingsRoot, "openPageWithProperties",
+        Q_ARG(QVariant, QStringLiteral("bluetooth")),
+        Q_ARG(QVariant, QVariant(QVariantMap()))));
+    QQuickItem *saved = nullptr;
+    QTRY_VERIFY((saved = m_settingsRoot->findChild<QQuickItem *>(
+                     QStringLiteral("heartRateStrapRow"))));
+    QTest::qWait(400);
+    QVERIFY(!saved->isVisible());
+    auto *list = saved->parentItem()->parentItem()->parentItem();
+    QCOMPARE(list->property("count").toInt(), 2);
+    const auto device = [list](int row) {
+        QQuickItem *item = nullptr;
+        QMetaObject::invokeMethod(list, "itemAtIndex",
+                                  Q_RETURN_ARG(QQuickItem *, item),
+                                  Q_ARG(int, row));
+        return item;
+    };
+    QVERIFY(device(0) && device(1));
+    QCOMPARE(device(1)->property("subtitle").toString(),
+             QStringLiteral("Heart rate strap. Tap to use."));
+    QVERIFY(device(1)->height() > 40);
+
+    // Tapping the strap in the list hands it to powerd, and powerd's answer
+    // moves it to its own row.
+    s_powerdReplies.insert(QStringLiteral("SetHeartRateStrap"), QJSValue(true));
+    s_powerdCalls.clear();
+    list->setProperty("contentY", device(1)->y() - 40);
+    QTest::mouseClick(m_settingsWindow, Qt::LeftButton, Qt::NoModifier,
+                      device(1)->mapToScene(
+                          device(1)->boundingRect().center()).toPoint());
+    const auto argument = [](const char *method, int index) {
+        for (const auto &call : qAsConst(s_powerdCalls)) {
+            if (call.first == QLatin1String(method))
+                return call.second.value(index).toMap().value("value").toString();
+        }
+        return QStringLiteral("not called");
+    };
+    QTRY_COMPARE(argument("SetHeartRateStrap", 0), address);
+    QCOMPARE(argument("SetHeartRateStrap", 1), QStringLiteral("HRM 600"));
+
+    const auto announce = [&](const char *json) {
+        strap(json);
+        for (auto *bus : m_settingsRoot->findChildren<MockDBusInterface *>()) {
+            if (bus->methods().contains(QStringLiteral("GetHeartRateStrap")))
+                QMetaObject::invokeMethod(bus, "heartRateStrapChanged");
+        }
+    };
+    const auto text = [saved] { return saved->property("subtitle").toString(); };
+    announce(R"({"address":"AA:BB:CC:DD:EE:01","name":"HRM 600",)"
+             R"("state":"searching","bpm":0,"last_check":""})");
+    QVERIFY(saved->isVisible());
+    QCOMPARE(saved->property("title").toString(), QStringLiteral("HRM 600"));
+    QCOMPARE(text(), QStringLiteral("Looking for the strap. Put it on."));
+    QVERIFY(!device(1)->isVisible());
+    QCOMPARE(device(1)->height(), 0.0);
+    QVERIFY(device(0)->isVisible());
+
+    announce(R"({"address":"AA:BB:CC:DD:EE:01","name":"HRM 600",)"
+             R"("state":"connected","bpm":72,"last_check":"ok"})");
+    QCOMPARE(text(), QStringLiteral("72 bpm"));
+    announce(R"({"address":"AA:BB:CC:DD:EE:01","name":"HRM 600",)"
+             R"("state":"idle","bpm":0,"last_check":"failed"})");
+    QCOMPARE(text(),
+             QStringLiteral("Not found. Put it on and tap to try again."));
+    // Not checked since the watch started.
+    announce(R"({"address":"AA:BB:CC:DD:EE:01","name":"HRM 600",)"
+             R"("state":"idle","bpm":0,"last_check":""})");
+    QCOMPARE(text(), QStringLiteral("Used in workouts. Tap to check."));
+
+    s_powerdCalls.clear();
+    QVERIFY(QMetaObject::invokeMethod(saved, "clicked"));
+    QCOMPARE(argument("CheckHeartRateStrap", 0), QString());
+    auto *forget = m_settingsRoot->findChild<QQuickItem *>(
+        QStringLiteral("forgetHeartRateStrap"));
+    QVERIFY(forget && forget->isVisible());
+    QVERIFY(QMetaObject::invokeMethod(forget, "clicked"));
+    QCOMPARE(argument("SetHeartRateStrap", 0), QString());
+    announce("{}");
+    QVERIFY(!saved->isVisible());
+    QVERIFY(!forget->isVisible());
+    QVERIFY(device(1)->isVisible());
+    QVERIFY(QMetaObject::invokeMethod(m_settingsRoot, "backToMainMenu"));
+    QTRY_VERIFY(!m_settingsRoot->findChild<QQuickItem *>(
+        QStringLiteral("heartRateStrapRow")));
 }
 
 void TestAdaptiveUi::nestedEditorsLoadAtMaximumScale()

@@ -71,7 +71,8 @@ public:
         ConnectedRole,
         // "pairing", "connecting", "disconnecting", "connected", "paired" or
         // "available".
-        StatusRole
+        StatusRole,
+        HeartRateStrapRole
     };
 
     static constexpr int ScanTimeoutMs = 45000;
@@ -96,7 +97,8 @@ public:
     void setScanning(bool on);
 
     // Taps a row: disconnects a connected device, connects a paired one and
-    // pairs (then trusts and connects) a new one.
+    // pairs (then trusts and connects) a new one. A heart rate strap is only
+    // reported: it needs no pairing, and powerd connects it for workouts.
     Q_INVOKABLE void activate(int row);
     // Restarts the scan after it timed out or was stopped for a connection.
     Q_INVOKABLE void rescan();
@@ -114,6 +116,7 @@ signals:
     void scanningChanged();
     void discoveringChanged();
     void lastErrorChanged();
+    void heartRateStrapChosen(const QString &address, const QString &name);
 
 private slots:
     void onPropertiesChanged(const QDBusMessage &message);
@@ -136,7 +139,9 @@ private:
     static bool before(const Device &a, const Device &b);
     static QString displayName(const Device &device);
     static QString statusOf(const Device &device);
+    static bool offers(const Device &device, const QString &service);
     static bool isAudioSink(const Device &device);
+    static bool isHeartRateStrap(const Device &device);
 
     void refresh();
     void reset();

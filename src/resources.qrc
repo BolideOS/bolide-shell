@@ -160,6 +160,7 @@
         <file alias="settings/ProfileEditPage.qml">qml/settings/ProfileEditPage.qml</file>
         <file alias="settings/AutomationEditPage.qml">qml/settings/AutomationEditPage.qml</file>
         <file alias="settings/FillBarRow.qml">qml/settings/FillBarRow.qml</file>
+        <file alias="settings/HeartRateStrap.qml">qml/settings/HeartRateStrap.qml</file>
         <file alias="settings/CompactListItem.qml">qml/settings/CompactListItem.qml</file>
         <file alias="settings/AdaptiveLabel.qml">qml/settings/AdaptiveLabel.qml</file>
         <file alias="settings/AdaptiveLabeledSwitch.qml">qml/settings/AdaptiveLabeledSwitch.qml</file>
