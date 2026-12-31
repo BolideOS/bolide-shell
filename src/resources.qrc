@@ -67,6 +67,11 @@
         <file alias="details/EnduranceDetail.qml">qml/details/EnduranceDetail.qml</file>
         <file alias="details/DetailsLastActivity.js">qml/details/DetailsLastActivity.js</file>
         <file alias="details/LastActivityDetail.qml">qml/details/LastActivityDetail.qml</file>
+        <file alias="details/DetailsActivity.js">qml/details/DetailsActivity.js</file>
+        <file alias="details/ActivityDetail.qml">qml/details/ActivityDetail.qml</file>
+        <file alias="details/DetailButton.qml">qml/details/DetailButton.qml</file>
+        <file alias="details/DetailTrack.qml">qml/details/DetailTrack.qml</file>
+        <file alias="details/DetailTrack.js">qml/details/DetailTrack.js</file>
         <file alias="details/DetailsDaily.js">qml/details/DetailsDaily.js</file>
         <file alias="details/DetailsSteps.js">qml/details/DetailsSteps.js</file>
         <file alias="details/DetailsHeartRate.js">qml/details/DetailsHeartRate.js</file>

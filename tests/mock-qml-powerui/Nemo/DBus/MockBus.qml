@@ -17,6 +17,7 @@ QtObject {
     function reset() {
         calls = []
         handlers = ({})
+        held = []
     }
 
     function handle(method, fn) {
@@ -49,9 +50,21 @@ QtObject {
                 failure(entry.error)
             return
         }
+        if (entry.hold) {
+            held.push({method: method, args: args, success: success,
+                       failure: failure})
+            return
+        }
         var result = entry.fn(args)
         if (success)
             success(result)
+    }
+
+    // hold(method) keeps the replies back, for late-reply tests: each held
+    // call's success() or failure() is then run by the test.
+    property var held: []
+    function hold(method) {
+        handlers[method] = {hold: true}
     }
 
     function register(item) {

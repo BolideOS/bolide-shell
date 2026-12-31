@@ -3,11 +3,13 @@
  * All rights reserved.
  *
  * DetailRows.qml: body kind "rows"
- *   { items: [{icon, label, sub, value, color, bar}] }
+ *   { items: [{icon, label, sub, value, color, bar, action}] }
  * One row per item, the height shared out evenly: optional icon, label with
  * a small second line, the value on the right and an optional GlanceBar
  * gauge underneath (the air-quality page, the 4-day forecast, the weekly
- * lists). Builders keep to the few rows that fit one screen.
+ * lists). Builders keep to the few rows that fit one screen. A row with an
+ * `action` is a tap target over its whole width and height, with a chevron
+ * and a pressed state; a swipe still scrolls the pager.
  *
  * BSD License — see project root for full text.
  */
@@ -21,7 +23,10 @@ Item {
     id: root
     property var spec: ({})
     property color accent: GlanceStyle.textPrimary
+    signal actionTriggered(string action)
 
+    readonly property real chevronRoom:
+        GlanceStyle.iconSize + GlanceStyle.iconMargin
     readonly property var allItems: spec.items || []
     readonly property real lineHeight: measure.implicitHeight
     // The least a row needs is its one line. With room for it, the gauge or
@@ -35,6 +40,7 @@ Item {
     function labelLines(item) {
         var room = width - (item.icon ? GlanceStyle.iconSize
                                         + GlanceStyle.iconMargin : 0)
+                   - (item.action ? chevronRoom : 0)
                    - bold.advanceWidth(item.value || "--")
                    - GlanceStyle.itemSpacing
         return plain.advanceWidth(item.label || "") + 2 <= room ? 1 : 2
@@ -101,6 +107,34 @@ Item {
                 // What sits under the label line, so a long label wraps to
                 // a second line only when the row still has the room.
                 readonly property real underHeight: root.underNeed(modelData)
+                readonly property bool tappable: !!modelData.action
+
+                Rectangle {
+                    visible: tapArea.pressed
+                    anchors.fill: tapArea
+                    color: GlanceStyle.pressed
+                }
+
+                MouseArea {
+                    id: tapArea
+                    objectName: "detailRowAction"
+                    anchors.fill: parent
+                    // Out to the screen edges, past the page's side insets.
+                    anchors.leftMargin: -GlanceStyle.detailSideInset
+                    anchors.rightMargin: -GlanceStyle.detailSideInset
+                    enabled: row.tappable
+                    onClicked: root.actionTriggered(String(modelData.action))
+                }
+
+                Icon {
+                    visible: row.tappable
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: GlanceStyle.iconSize
+                    height: GlanceStyle.iconSize
+                    name: "ios-arrow-forward"
+                    color: GlanceStyle.textSecondary
+                }
 
                 Icon {
                     id: rowIcon
@@ -119,6 +153,7 @@ Item {
                     anchors.leftMargin: rowIcon.visible
                                         ? GlanceStyle.iconMargin : 0
                     anchors.right: parent.right
+                    anchors.rightMargin: row.tappable ? root.chevronRoom : 0
                     y: modelData.bar && root.roomForSecondLine
                        ? (parent.height - height - GlanceStyle.barBlock) / 2
                        : (parent.height - height) / 2

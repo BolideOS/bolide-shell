@@ -23,6 +23,8 @@ TestCase {
             Model.strip(bar, []),
             { "kind": "hypnogram",
               "segments": [{ "from": 0, "to": 1, "stage": "deep" }] },
+            Model.track([[0, 0], [0.01, 0.01]], false),
+            Model.button("Start workout", "ios-run", "start"),
             Model.textBody("No data", "")
         ]
         for (var i = 0; i < bodies.length; i++) {
@@ -39,7 +41,9 @@ TestCase {
             Model.page("a", "x", "", null, { "kind": "columns", "items": [] }, ""),
             Model.page("a", "x", "", null, { "kind": "trend", "points": [1] }, ""),
             Model.page("a", "x", "", null, Model.textBody(""), ""),
-            Model.page("a", "x", "", null, Model.dial({}), "")
+            Model.page("a", "x", "", null, Model.dial({}), ""),
+            Model.page("a", "x", "", null, Model.track([[0, 0]]), ""),
+            Model.page("a", "x", "", null, Model.button("Go", "", ""), "")
         ]
         for (var i = 0; i < bad.length; i++)
             verify(Model.validate(bad[i]).length > 0, "case " + i)

@@ -20,12 +20,13 @@ Item {
     id: root
 
     // The pager contract (see GlanceDetailPage.qml).
-    readonly property var pages: LastActivity.build({
+    readonly property var context: ({
         "nowMs": nowMs,
         "use12h": !!use12h.value,
         "miles": !!useFahrenheit.value,
         "detail": source.detail
     })
+    readonly property var pages: LastActivity.build(context)
     readonly property int revision: 0
     readonly property bool horizontal: false
     readonly property bool showArrows: false
@@ -38,6 +39,15 @@ Item {
     function refresh() {
         nowMs = Date.now()
         source.refresh()
+    }
+
+    // Where a tap goes (see GlanceDetailPage.qml).
+    function perform(action) {
+        if (action === "start")
+            return { "page": "workouts" }
+        var record = action.indexOf("open:") === 0
+            ? LastActivity.recordFor(context, action.slice(5)) : null
+        return record ? { "detailKey": "activity", "record": record } : null
     }
 
     DetailRecordSource {

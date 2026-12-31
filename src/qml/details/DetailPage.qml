@@ -104,6 +104,8 @@ Item {
         "dial": "DetailDial.qml",
         "strip": "DetailStrip.qml",
         "hypnogram": "DetailHypnogram.qml",
+        "track": "DetailTrack.qml",
+        "button": "DetailButton.qml",
         "text": "DetailText.qml"
     })
 
@@ -240,6 +242,9 @@ Item {
         onLoaded: {
             item.spec = Qt.binding(function() { return page.body })
             item.accent = Qt.binding(function() { return page.accentColor })
+            // Tappable rows and buttons report through the page.
+            if (item.actionTriggered)
+                item.actionTriggered.connect(page.actionTriggered)
         }
     }
 }

@@ -7,20 +7,25 @@
  *
  *   1  Activity   the day, the distance big, then time, pace and this
  *                 week's distance for the same kind of activity
- *   2+ History    recent workouts, newest first, three to a page
+ *   2  Start      a large Start workout button (the same Workouts page the
+ *                 Start Workout glance opens)
+ *   3+ History    recent workouts, newest first, three to a page
  *   n  Details    average and maximum heart rate, calories and ascent
  *                 (left out when none of them was recorded)
  *
- * Starting a workout is the Start Workout glance's job.
+ * A tap on the Activity page or a history row opens that activity
+ * (DetailsActivity.js) when the record names its workout session.
  *
  * Fitness computes everything (GlanceDaily::lastActivityDetail) and publishes
  * it as `record.detail` of the "recent-activity" glance ("last activity
  * detail v1"); this file only lays it out:
  *   { v: 1, available, reason?,
- *     workout: { startMs, type, name, durationSec, distanceM, paceSecPerKm,
- *                avgHr, maxHr, calories, ascentM },       0 = unknown
+ *     workout: { sessionId, startMs, type, name, durationSec, distanceM,
+ *                paceSecPerKm, avgHr, maxHr, calories, ascentM },
+ *                                                          0/"" = unknown
  *     weekly:  { distanceM, count },
- *     history: [ { startMs, type, name, durationSec, distanceM, avgHr } ] }
+ *     history: [ { sessionId, startMs, type, name, durationSec, distanceM,
+ *                  avgHr } ] }
  * Additive: unknown fields are ignored.
  *
  * Pure data in, pages out; no QML, no clock (nowMs is passed in).
@@ -53,6 +58,24 @@ function detailOf(ctx) {
 
 function positive(value) {
     return isNumber(value) && value > 0
+}
+
+// "open:<session>", or "" for a record that cannot be looked up.
+function openAction(workout) {
+    return workout && workout.sessionId ? "open:" + workout.sessionId : ""
+}
+
+// The record of one listed workout, for its own detail.
+function recordFor(ctx, sessionId) {
+    var d = detailOf(ctx)
+    if (!d || !sessionId)
+        return null
+    var list = [d.workout].concat(Array.isArray(d.history) ? d.history : [])
+    for (var i = 0; i < list.length; i++) {
+        if (list[i] && list[i].sessionId === sessionId)
+            return list[i]
+    }
+    return null
 }
 
 // Two decimals below 100 ("15.01"), one above, like the glance row.
@@ -120,7 +143,18 @@ function summaryPage(d, ctx) {
                     "value": paceText(w.paceSecPerKm, miles),
                     "icon": "ios-speedometer-outline", "color": "orange" })
     rows.push(weeklyRow(d, ctx))
-    return M.page("activity", accent, "LAST ACTIVITY", head, M.rows(rows), "")
+    var page = M.page("activity", accent, "LAST ACTIVITY", head,
+                      M.rows(rows), "")
+    if (openAction(w)) {
+        M.withAction(page, openAction(w))
+        page.footer = "Tap for details"
+    }
+    return page
+}
+
+function startPage() {
+    return M.page("start", accent, "NEW WORKOUT", null,
+                  M.button("Start workout", "ios-run", "start"), "")
 }
 
 // "Today 07:05", "Mon 07:05", and a date once weekday names would repeat.
@@ -134,15 +168,20 @@ function historyWhen(workout, ctx) {
 
 function historyRow(w, ctx) {
     var sub = historyWhen(w, ctx)
-    if (positive(w.avgHr))
+    var action = openAction(w)
+    // A row that opens keeps to the day and time; the rest is one tap away.
+    if (!action && positive(w.avgHr))
         sub += " \u00b7 " + Math.round(w.avgHr) + " bpm"
-    else if (positive(w.distanceM))
+    else if (!action && positive(w.distanceM))
         sub += " \u00b7 " + distanceValue(w.distanceM, !!ctx.miles) + " "
                + distanceUnit(!!ctx.miles)
-    return { "label": nameOf(w), "sub": sub,
-             "value": positive(w.durationSec) ? M.clockText(w.durationSec)
-                                              : "--",
-             "color": accent }
+    var row = { "label": nameOf(w), "sub": sub,
+                "value": positive(w.durationSec) ? M.clockText(w.durationSec)
+                                                 : "--",
+                "color": accent }
+    if (action)
+        row.action = action
+    return row
 }
 
 function historyPages(d, ctx) {
@@ -192,15 +231,16 @@ function detailsPage(d, ctx) {
                   M.rows(rows), "")
 }
 
-// All pages of the detail. Without an activity there is one page that says
-// so.
+// All pages of the detail. Without an activity a page says so, before the
+// Start workout button.
 function build(ctx) {
     var d = detailOf(ctx)
     if (!d)
         return [M.emptyPage("activity", accent, "LAST ACTIVITY",
                             "No activity yet",
-                            "Record a workout to see it here")]
-    var pages = [summaryPage(d, ctx)].concat(historyPages(d, ctx))
+                            "Record a workout to see it here"), startPage()]
+    var pages = [summaryPage(d, ctx), startPage()]
+                    .concat(historyPages(d, ctx))
     var more = detailsPage(d, ctx)
     if (more)
         pages.push(more)

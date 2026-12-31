@@ -165,6 +165,8 @@ QtObject {
     readonly property real backOvershoot: Dims.w(12)
     readonly property real detailIconSize: Dims.l(8)
     readonly property real detailRowMax: Dims.h(22)
+    // The one large button of a detail page (Start workout).
+    readonly property real buttonHeight: Dims.h(34)
     // The height a row's gauge takes: the bar plus the gap above it.
     readonly property real barBlock:
         Math.max(notchHeight, lineThick) + lineSpacing
@@ -192,6 +194,8 @@ QtObject {
     readonly property color textPrimary: "#FFFFFF"
     readonly property color textSecondary: "#D2D2D2"
     readonly property color textNoData: "#A8A8A8"
+    // Text on an accent-filled button.
+    readonly property color textOnAccent: "#000000"
     readonly property color track: "#5A5A5A"
     readonly property color noData: "#6E6E6E"
     readonly property color notch: "#FFFFFF"

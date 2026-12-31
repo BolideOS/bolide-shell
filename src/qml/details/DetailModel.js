@@ -13,8 +13,10 @@
  *   action = "<name>"   optional; a tap on the page asks the controller
  *                       to perform(name)
  *   body   = { kind: "columns" | "rows" | "bars" | "trend" | "dial"
- *                    | "strip" | "hypnogram" | "text", ... }
- *            (see DetailPage.qml)
+ *                    | "strip" | "hypnogram" | "track" | "button"
+ *                    | "text", ... }
+ *            (see DetailPage.qml; a rows item may carry its own `action`,
+ *            which makes the whole row a tap target)
  *
  * A page that has no data is never a chart with nothing in it: builders
  * return emptyPage(), a plain message that says what is missing.
@@ -26,7 +28,7 @@
 .import "../GlanceData.js" as GlanceData
 
 var kinds = ["columns", "rows", "bars", "trend", "dial", "strip",
-             "hypnogram", "text"]
+             "hypnogram", "track", "button", "text"]
 // What fits one 320 x 360 screen under the header at the glance text size.
 var maxRows = 5
 var maxColumns = 5
@@ -130,6 +132,16 @@ function strip(bar, legend, opts) {
     return out
 }
 
+// A breadcrumb map of [lat, lon] points (DetailTrack.qml).
+function track(points, miles) {
+    return { "kind": "track", "points": points, "miles": !!miles }
+}
+
+// One large button; a tap asks the controller to perform(action).
+function button(label, icon, action) {
+    return { "kind": "button", "text": label, "icon": icon, "action": action }
+}
+
 // A gauge for a row: `bands` ([{lo, hi, w, color}], GlanceData bands) with the
 // reading marked, or a plain track when the reading is unknown.
 function bandBar(bands, reading) {
@@ -184,6 +196,14 @@ function validate(pg) {
     case "hypnogram":
         if (!body.segments || body.segments.length === 0)
             errors.push("hypnogram has no segments")
+        break
+    case "track":
+        if (!body.points || body.points.length < 2)
+            errors.push("track needs two points")
+        break
+    case "button":
+        if (!body.text || !body.action)
+            errors.push("button needs a text and an action")
         break
     case "text":
         if (!body.text)

@@ -1,0 +1,2 @@
+module org.bolide.glances
+singleton GlanceStyle 1.0 ../../../../../src/qml/GlanceStyle.qml
