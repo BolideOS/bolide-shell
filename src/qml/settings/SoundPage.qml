@@ -21,65 +21,19 @@ import org.asteroid.controls 1.0
 import org.bolide.settings 1.0
 import org.bolide.theme 1.0
 import org.bolide.shellui 1.0
-import Nemo.Configuration 1.0
+import "../sound"
 
 
 Item {
     id: soundPage
 
-    // Audio is demand-gated off to save battery, so PulseAudio often has no
-    // volume to report. Until it does, show the last level that was set.
-    property bool volumeKnown: false
-    readonly property int shownVolume: volumeKnown ? volumeControl.volume
-                                                   : (Number(lastVolume.value) || 0)
-    readonly property bool muted: preMuteLevel.value > 0
-
     VolumeControl { id: volumeControl }
 
-    ConfigurationValue {
-        id: preMuteLevel
-
-        key: "/desktop/bolide/pre-mute-level"
-        defaultValue: 80
-    }
-
-    ConfigurationValue {
-        id: lastVolume
-
-        key: "/desktop/bolide/last-volume"
-        defaultValue: 0
-    }
-
-    Connections {
-        target: volumeControl
-
-        function onVolumeChanged() {
-            soundPage.adoptVolume()
-        }
-
-        function onAvailableChanged() {
-            if (volumeControl.available)
-                soundPage.adoptVolume()
-        }
-    }
-
-    Component.onCompleted: {
-        if (volumeControl.available)
-            adoptVolume()
-    }
-
-    function adoptVolume() {
-        volumeKnown = true
-        if (Number(lastVolume.value) !== volumeControl.volume)
-            lastVolume.value = volumeControl.volume
-    }
-
-    // Only a user action asks for audio; merely opening the page never does.
-    function applyLevels(newVolume, newPreMute) {
-        volumeControl.volume = newVolume
-        preMuteLevel.value = newPreMute
-        adoptVolume()
-        volumeControl.requestAudio()
+    // Audio is demand-gated off to save battery, so PulseAudio often has no
+    // volume to report. Until it does, this holds the last level that was set.
+    SoundLevels {
+        id: soundLevels
+        control: volumeControl
     }
 
     // Never dimmed to look unavailable, whether or not PulseAudio is up:
@@ -89,9 +43,9 @@ Item {
         objectName: "soundMuteButton"
         anchors.centerIn: parent
         anchors.verticalCenterOffset: -Dims.h(24)
-        color: soundPage.muted ? (muteButton.pressed ? "#3a3a3a" : "#222222")
+        color: soundLevels.muted ? (muteButton.pressed ? "#3a3a3a" : "#222222")
                                : (muteButton.pressed ? "#c8c8c8" : "#f0f0f0")
-        border.width: soundPage.muted ? Math.max(2, width * 0.025) : 0
+        border.width: soundLevels.muted ? Math.max(2, width * 0.025) : 0
         border.color: "#8c8c8c"
         radius: width/2
         opacity: 1
@@ -103,7 +57,7 @@ Item {
             objectName: "soundMuteArea"
 
             anchors.fill: parent
-            onClicked: soundPage.applyLevels(preMuteLevel.value, soundPage.shownVolume)
+            onClicked: soundLevels.toggleMute()
         }
     }
 
@@ -111,11 +65,8 @@ Item {
         objectName: "soundMuteIcon"
         anchors.fill: soundBackground
         anchors.margins: Dims.l(3)
-        color: soundPage.muted ? "white" : "#161616"
-        name: soundPage.muted ? "ios-sound-indicator-mute" :
-              soundPage.shownVolume > 70 ? "ios-sound-indicator-high" :
-              soundPage.shownVolume > 30 ? "ios-sound-indicator-mid" :
-              soundPage.shownVolume > 0 ? "ios-sound-indicator-low" : "ios-sound-indicator-off"
+        color: soundLevels.muted ? "white" : "#161616"
+        name: soundLevels.icon
     }
 
     Column {
@@ -142,9 +93,9 @@ Item {
             width: parent.width
             height: Math.max(Dims.h(25), UiScale.controlPx(44))
             stepSize: 10
-            valueLabelVisible: !soundPage.muted
-            value: Math.max(soundPage.shownVolume, preMuteLevel.value)
-            onValueEdited: soundPage.applyLevels(value, 0)
+            valueLabelVisible: !soundLevels.muted
+            value: soundLevels.level
+            onValueEdited: soundLevels.setVolume(value)
         }
     }
 }

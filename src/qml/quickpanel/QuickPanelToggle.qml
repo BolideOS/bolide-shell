@@ -41,57 +41,7 @@ MouseArea {
     property bool checkable: false
     property bool checked: false
 
-    property bool rangeBased: false
-    property int rangeMin: 0
-    property int rangeMax: 100
-    property int rangeStepSize: 10
-    property int rangeValue: 0
-
     pressAndHoldInterval: 300
-
-    property bool isIncreasing: true
-
-    onPressAndHold: {
-        if (!rangeBased) return;
-        holdTimer.start()
-    }
-
-    onReleased: {
-        holdTimer.stop()
-        directionChangeTimer.stop()
-    }
-
-    onCanceled: {
-        holdTimer.stop()
-        directionChangeTimer.stop()
-    }
-
-    Timer {
-        id: holdTimer
-        interval: 300
-        repeat: true
-        triggeredOnStart: true
-        onTriggered: {
-            const newValue = rangeValue + (isIncreasing ? 1 : -1) * rangeStepSize
-            rangeValue = Math.max(rangeMin, Math.min(rangeMax, newValue))
-            if (rangeValue >= rangeMax || rangeValue <= rangeMin) {
-                holdTimer.stop()
-                isIncreasing = !isIncreasing
-                directionChangeTimer.start()
-            }
-        }
-    }
-
-    Timer {
-        id: directionChangeTimer
-        //delay after direction is changed
-        interval: 1000
-        repeat: false
-        onTriggered: {
-            if (ma.pressed)
-                holdTimer.start()
-        }
-    }
 
     // Nothing here is ever dimmed to look unavailable: an off toggle is a
     // solid dark button with a visible ring, an on toggle is filled light,

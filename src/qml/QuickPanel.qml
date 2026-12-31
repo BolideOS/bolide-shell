@@ -31,7 +31,6 @@
 
 import QtQuick 2.9
 import QtGraphicalEffects 1.0
-import QtMultimedia 5.8
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
 import org.bolide.launcher 1.0
@@ -43,6 +42,8 @@ import Nemo.Ngf 1.0
 import Connman 0.2
 import org.bolide.settings 1.0
 import "desktop.js" as Desktop
+import "quickpanel/QuickPanelLayout.js" as Layout
+import "sound"
 
 Item {
     id: rootitem
@@ -87,73 +88,35 @@ Item {
 
     QtObject { id: batteryChargePercentage; property bool known: powerdDisplay.batteryKnown; property int percent: powerdDisplay.batteryLevel; property string displayText: known && powerdDisplay.batteryLevel >= 0 ? powerdDisplay.batteryLevel + "%" : "--" }
 
-    readonly property int volume: volumeControl ? (volumeControl.maximumVolume ? Math.round((volumeControl.volume / volumeControl.maximumVolume) * 100) : 0) :0
-
-    function setVolume(volume) {
-        volumeControl.volume = Math.round((volume / 100) * volumeControl.maximumVolume);
-    }
-
     readonly property bool isCharging:
         powerdDisplay.chargingVisualActive
 
     AppLauncher { id: appLauncher }
 
     ConfigurationValue {
-        id: preMuteLevel
-        key: "/desktop/bolide/pre-mute-level"
-        defaultValue: 80
-    }
-
-    ConfigurationValue {
-        id: fixedToggles
-        key: "/desktop/bolide/quickpanel/fixed"
-        defaultValue: ["lockButton", "settingsButton"]
-    }
-
-    ConfigurationValue {
         id: sliderToggles
         key: "/desktop/bolide/quickpanel/slider"
-        defaultValue: ["lockButton", "settingsButton", "brightnessToggle", "bluetoothToggle", "hapticsToggle", "wifiToggle", "soundToggle", "airplaneModeToggle", "powerOffToggle", "rebootToggle", "musicButton", "flashlightButton"]
+        defaultValue: Layout.defaultOrder
     }
 
     ConfigurationValue {
         id: toggleEnabled
         key: "/desktop/bolide/quickpanel/enabled"
-        defaultValue: {
-            "lockButton": true,
-            "settingsButton": true,
-            "brightnessToggle": true,
-            "bluetoothToggle": true,
-            "hapticsToggle": true,
-            "wifiToggle": true,
-            "soundToggle": true,
-            "powerOffToggle": true,
-            "rebootToggle": true,
-            "musicButton": false,
-            "flashlightButton": false,
-            "airplaneModeToggle": true
-        }
+        defaultValue: Layout.defaultEnabled
     }
 
-    readonly property var defaultToggleEnabled: {
-        "lockButton": true,
-        "settingsButton": true,
-        "brightnessToggle": true,
-        "bluetoothToggle": true,
-        "hapticsToggle": true,
-        "wifiToggle": true,
-        "soundToggle": true,
-        "airplaneModeToggle": true,
-        "powerOffToggle": true,
-        "rebootToggle": true,
-        "musicButton": false,
-        "flashlightButton": false
+    ConfigurationValue {
+        id: layoutVersion
+        key: "/desktop/bolide/quickpanel/layout-version"
+        defaultValue: 0
     }
 
-    function isToggleEnabled(toggleId) {
-        if (toggleEnabled.value && toggleEnabled.value[toggleId] !== undefined)
-            return toggleEnabled.value[toggleId] === true
-        return defaultToggleEnabled[toggleId] === true
+    Component.onCompleted: {
+        if (Number(layoutVersion.value) >= Layout.version)
+            return
+        sliderToggles.value =
+            Layout.migratedOrder(sliderToggles.value, layoutVersion.value)
+        layoutVersion.value = Layout.version
     }
 
     ConfigurationValue {
@@ -177,12 +140,9 @@ Item {
 
     NonGraphicalFeedback { id: feedback; event: "press" }
     ProfileControl { id: profileControl }
-    DisplaySettings { id: displaySettings }
-
-    SoundEffect {
-        id: unmuteSound
-        source: "file:///usr/share/sounds/notification.wav"
-        volume: 0.8
+    SoundLevels {
+        id: soundLevels
+        control: volumeControl
     }
 
     NetworkTechnology {
@@ -195,35 +155,9 @@ Item {
 
     // All actions share one adaptive, horizontally paged grid.
 
-    // All toggles in a single ordered list
-    readonly property var allToggleIds: {
-        var ids = []
-        var seen = {}
-        function append(toggleId) {
-            if (!toggleId || seen[toggleId])
-                return
-            seen[toggleId] = true
-            ids.push(toggleId)
-        }
-
-        append("lockButton")
-        append("settingsButton")
-        var fixed = fixedToggles.value || []
-        for (var i = 0; i < fixed.length; i++)
-            append(fixed[i])
-
-        // Music that plays with the app closed gets its control up front on
-        // the first page, whether or not the Music tile is enabled.
-        if (musicControl.hasTrack)
-            append("musicButton")
-
-        var slider = sliderToggles.value || []
-        for (var j = 0; j < slider.length; j++) {
-            if (isToggleEnabled(slider[j]))
-                append(slider[j])
-        }
-        return ids
-    }
+    readonly property var allToggleIds:
+        Layout.visibleToggles(sliderToggles.value, toggleEnabled.value,
+                              musicControl.hasTrack)
 
     readonly property var toggleRegistry: {
         const map = {
@@ -291,8 +225,7 @@ Item {
 
             ValueMeter {
                 id: valueMeter
-                visible: valueMeter.state !== ""
-                    || batteryChargePercentage.known
+                visible: batteryChargePercentage.known
                 width: toggleSize * 1.8
                 height: Dims.l(8)
                 valueLowerBound: 0
@@ -302,20 +235,7 @@ Item {
                     top: parent.top
                     topMargin: Dims.l(6)
                 }
-                property Timer fadeOutTimer: fadeOutTimer
-
-                Timer {
-                    id: fadeOutTimer
-                    interval: 2000
-                    onTriggered: {
-                        valueMeter.state = ""
-                        valueMeter.resetDirection()
-                    }
-                }
-
                 value: batteryChargePercentage.percent
-
-                signal resetDirection
 
                 Behavior on value {
                     NumberAnimation {
@@ -324,18 +244,16 @@ Item {
                     }
                 }
 
-                isIncreasing: valueMeter.state == "" ? isCharging : false
+                isIncreasing: isCharging
                 enableAnimations: batteryChargePercentage.known
                     && options.value.batteryAnimation
                     && rootitem.displayActive
-                    && valueMeter.state == ""
                 particleDesign: options.value.particleDesign
 
                 fillColor: {
                     if (!batteryChargePercentage.known)
                         return Qt.rgba(1, 1, 1, 0.15)
                     if (!options.value.batteryColored) return Qt.rgba(1, 1, 1, 0.3)
-                    if (!valueMeter.state == "") return "#4CA6005F"
 
                     const percent = batteryChargePercentage.percent
                     if (percent <= 20) {
@@ -351,41 +269,6 @@ Item {
 
                 Behavior on fillColor {
                     ColorAnimation { duration: 300 }
-                }
-
-                states: [
-                    State {
-                        name: "brightness"
-                        PropertyChanges { target: valueMeter; value: displaySettings.brightness }
-                        PropertyChanges { target: flashIcon; visible: false }
-                        //% "Brightness"
-                        PropertyChanges { target: valueMeterCaption; text: qsTrId("id-brightness") }
-                    },
-                    State {
-                        name: "volume"
-                        PropertyChanges { target: valueMeter; value: volume }
-                        //% "Volume"
-                        PropertyChanges { target: valueMeterCaption; text: qsTrId("id-volume") }
-                    }
-                ]
-                transitions: Transition {
-                    SequentialAnimation {
-                        ParallelAnimation {
-                            NumberAnimation { target: valueMeter; property: "opacity"; duration: 125; to: 0 }
-                            NumberAnimation { target: valueMeterCaption; property: "opacity"; duration: 125; to: 0 }
-                            NumberAnimation { target: flashIcon; property: "opacity"; duration: 125; to: 0 }
-                        }
-                        ParallelAnimation {
-                            PropertyAnimation { target: valueMeter; property: "value"; duration: 0 }
-                            PropertyAnimation { target: valueMeterCaption; property: "text"; duration: 0 }
-                            PropertyAnimation { target: flashIcon; property: "visible"; duration: 0 }
-                        }
-                        ParallelAnimation {
-                            NumberAnimation { target: valueMeter; property: "opacity"; duration: 125; to: 1 }
-                            NumberAnimation { target: valueMeterCaption; property: "opacity"; duration: 125; to: 1 }
-                            NumberAnimation { target: flashIcon; property: "opacity"; duration: 125; to: 1 }
-                        }
-                    }
                 }
             }
 
@@ -512,39 +395,8 @@ Item {
     Component {
         id: brightnessToggleComponent
         QuickPanelToggle {
-            id: brightnessToggle
             icon: "ios-sunny"
-            checkable: true
-            rangeBased: true
-            rangeMin: 0
-            rangeMax: 100
-            rangeStepSize: 10
-
-            checked: displaySettings.brightness > 10
-
-            onClicked: {
-                if(checked) {
-                    displaySettings.brightness = rangeMin
-                    isIncreasing = true
-                } else {
-                    displaySettings.brightness = rangeMax
-                    isIncreasing = false
-                }
-            }
-
-            rangeValue: displaySettings.brightness
-
-            onPressed: valueMeter.state = "brightness"
-            onReleased: valueMeter.fadeOutTimer.restart()
-
-            onRangeValueChanged: displaySettings.brightness = rangeValue
-
-            Connections {
-                target: valueMeter
-                function onResetDirection() {
-                    isIncreasing = true
-                }
-            }
+            onClicked: if (Desktop.showBrightness) Desktop.showBrightness()
         }
     }
 
@@ -644,82 +496,14 @@ Item {
     Component {
         id: soundToggleComponent
         QuickPanelToggle {
-            id: soundToggle
+            icon: soundLevels.icon
             checkable: true
+            checked: !soundLevels.silent
 
-            rangeBased: true
-            rangeMin: 0
-            rangeMax: 100
-            rangeStepSize: 10
-
+            onClicked: soundLevels.toggleMute()
             onPressAndHold: {
-                rangeValue = volume
-
-                if (preMuteLevel.value > 0) {
-                    const tempVolume = volume;
-                    setVolume(preMuteLevel.value);
-                    preMuteLevel.value = tempVolume;
-
-                    toggled = true;
-                }
-            }
-
-            onPressed: valueMeter.state = "volume"
-            onReleased: {
-                valueMeter.fadeOutTimer.restart()
-
-                if (volume > 0 && preMuteLevel.value === 0) {
-                    soundDelayTimer.start();
-                }
-            }
-
-
-            onRangeValueChanged: setVolume(rangeValue)
-
-            icon: preMuteLevel.value > 0 || volume === 0 ? "ios-sound-indicator-mute" :
-                  volume > 70 ? "ios-sound-indicator-high" :
-                  volume > 30 ? "ios-sound-indicator-mid" :
-                  volume > 0 ? "ios-sound-indicator-low" : "ios-sound-indicator-off"
-
-            onClicked: {
-                const tempVolume = volume;
-                let targetVolume = preMuteLevel.value;
-
-                if (tempVolume === 0 &&  targetVolume === 0) {
-                    targetVolume = 100;
-                }
-
-                setVolume(targetVolume);
-                preMuteLevel.value = tempVolume;
-
-                if (targetVolume > 0) {
-                    soundDelayTimer.start();
-                }
-            }
-
-            checked: !(preMuteLevel.value > 0 || volume === 0)
-
-            Timer {
-                id: soundDelayTimer
-                interval: 150
-                repeat: false
-                onTriggered: unmuteSound.play()
-            }
-
-            Connections {
-                target: volumeControl
-                function onVolumeChanged() {
-                    if(!pressed) {
-                        rangeValue = volume
-                    }
-                }
-            }
-
-            Connections {
-                target: valueMeter
-                function onResetDirection() {
-                    isIncreasing = true
-                }
+                if (Desktop.showSettingsPage)
+                    Desktop.showSettingsPage("sound")
             }
         }
     }
@@ -727,10 +511,13 @@ Item {
     Component {
         id: lockButtonComponent
         QuickPanelToggle {
-            id: lockedToggle
-            icon: "ios-unlock"
+            icon: "ios-lock"
             enabled: powerdDisplay.serviceAvailable
-            onClicked: powerdDisplay.requestDisplayOff()
+            onClicked: {
+                if (Desktop.coverScreen)
+                    Desktop.coverScreen()
+                powerdDisplay.requestDisplayOff()
+            }
         }
     }
 

@@ -63,13 +63,23 @@ ListView {
     // dconf key, see bolide-calendar/docs/CALENDAR.md) to show that event on
     // the day this page lists it; without one it opens in the saved mode.
     function openCalendar(uid) {
-        if (uid) {
-            openRequest.value = JSON.stringify({
-                "date": year + "-" + pad(month + 1) + "-" + pad(day),
-                "uid": String(uid),
-                "ts": Date.now()
-            })
-        }
+        if (uid)
+            requestInCalendar({ "uid": String(uid) })
+        return launchCalendar()
+    }
+
+    function addEvent() {
+        requestInCalendar({ "action": "add" })
+        return launchCalendar()
+    }
+
+    function requestInCalendar(request) {
+        request.date = year + "-" + pad(month + 1) + "-" + pad(day)
+        request.ts = Date.now()
+        openRequest.value = JSON.stringify(request)
+    }
+
+    function launchCalendar() {
         var item = GlanceCatalog.launcherItem(launcher, GlanceCatalog.calendarAppId)
         return item ? Desktop.launchApplication(item) : false
     }
@@ -157,7 +167,7 @@ ListView {
         defaultValue: 0
     }
 
-    footer: Item { height: Dims.h(25) }
+    footer: Item { height: Math.max(Dims.h(25), addEventButton.height) }
     header: MouseArea {
         objectName: "todayHeader"
         width: parent.width
@@ -278,6 +288,41 @@ ListView {
     }
 
     property bool modelEmpty: agendaModel.count === 0
+
+    // Stays in its corner while the list scrolls. The touch area is larger
+    // than the circle.
+    MouseArea {
+        id: addEventButton
+        objectName: "todayAddEvent"
+        parent: todayView
+        z: 2
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        width: UiScale.controlPx(68)
+        height: width
+        onClicked: todayView.addEvent()
+
+        Rectangle {
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            anchors.margins: DeviceSpecs.hasRoundScreen
+                ? UiScale.controlPx(16) : UiScale.controlPx(6)
+            width: UiScale.controlPx(48)
+            height: width
+            radius: width / 2
+            color: addEventButton.pressed ? "#5a5a5a" : "#3a3a3a"
+            border.width: 2
+            border.color: "#f0f0f0"
+
+            Icon {
+                anchors.centerIn: parent
+                width: UiScale.controlPx(30)
+                height: width
+                name: "ios-add"
+                color: "#ffffff"
+            }
+        }
+    }
 
     MouseArea {
         objectName: "todayEmptyArea"

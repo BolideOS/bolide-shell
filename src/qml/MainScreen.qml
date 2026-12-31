@@ -42,6 +42,8 @@ import org.bolide.ui 1.0
 import "desktop.js" as Desktop
 import "settings/BatteryUi.js" as BatteryUi
 import "Wallpaper.js" as Wallpaper
+import "quickpanel/Brightness.js" as Brightness
+import "swipepages"
 
 Item {
     id: desktop
@@ -73,6 +75,9 @@ Item {
     property bool watchfaceChooserRequested: false
     readonly property bool watchfaceChooserActive:
         watchfaceChooserRequested
+
+    property bool brightnessRequested: false
+    property var brightnessWakes: []
 
     property bool aboutToOpen: false
     property bool aboutToClose: false
@@ -126,24 +131,56 @@ Item {
         return true
     }
 
+    // Undoes a darker level that was never swiped away.
+    function abandonBrightness() {
+        if (brightnessLoader.item)
+            brightnessLoader.item.abandon()
+        brightnessRequested = false
+    }
+
+    // A screen too dim to read cannot be fixed by reading a menu, so waking it
+    // three times in a row makes it bright. A nightstand is dim on purpose.
+    function noteWake() {
+        if (displayAmbient || nightstandMode.active)
+            return
+        brightnessWakes = Brightness.recentWakes(brightnessWakes, Date.now())
+        if (!Brightness.needsRescue(
+                    brightnessWakes, displaySettings.brightness))
+            return
+        console.warn("[SHELL] Woken repeatedly while dim: full brightness")
+        brightnessWakes = []
+        displaySettings.brightness = Brightness.maximum
+    }
+
     onAboutToCloseChanged: {
         if (watchfaceChooserRequested)
             cancelWatchfaceChooser()
+        abandonBrightness()
         grid.moveTo(0, 0)
     }
     onAboutToMinimizeChanged: {
         if (watchfaceChooserRequested)
             cancelWatchfaceChooser()
+        abandonBrightness()
         grid.moveTo(0, 0)
     }
     onDisplayAmbientChanged: {
-        if (displayAmbient && watchfaceChooserRequested)
+        if (!displayAmbient)
+            return
+        if (watchfaceChooserRequested)
             cancelWatchfaceChooser()
+        abandonBrightness()
+        screenCover.visible = false
     }
 
     Component.onCompleted: {
         Desktop.desktop = desktop
         Desktop.panelsGrid = grid
+        Desktop.showBrightness = function() { brightnessRequested = true }
+        Desktop.coverScreen = function() { screenCover.visible = true }
+        Desktop.showNotifications = function() {
+            grid.moveTo(sidePages.notificationsColumn, 0)
+        }
         Desktop.requestInteractionBoost = function(durationMs) {
             powerProfileDbus.typedCall(
                 "RequestInteractionBoost",
@@ -270,14 +307,19 @@ Item {
         target: Lipstick.compositor
         function onDisplayAboutToBeOn() {
             wallClockAmbientTimeout.stop()
+            screenCover.visible = false
             wallClock.enabled = true
             nightstandAodController.sync()
         }
-        function onDisplayAboutToBeOff() { wallClock.enabled = false }
+        function onDisplayAboutToBeOff() {
+            wallClock.enabled = false
+            abandonBrightness()
+        }
         function onDisplayOn() {
             grid.animateIndicators()
             wallpaperDarkener.opacity = 0
             if (Lipstick.compositor.ambientEnabled) grid.moveTo(0, 0)
+            noteWake()
         }
         function onDisplayAmbientChanged() { wallpaperAnimation.duration = 300 }
         function onDisplayAmbientEntered() {
@@ -285,7 +327,10 @@ Item {
             grid.hideOffscreen();
         }
         function onDisplayAmbientLeft() {
-            if (burnInProtectionManager.enabled) leftIndicator.anchors.verticalCenterOffset = 0
+            if (burnInProtectionManager.enabled) {
+                leftIndicator.anchors.verticalCenterOffset = 0
+                rightIndicator.anchors.verticalCenterOffset = 0
+            }
         }
         function onDisplayAmbientUpdate() {
             // Perform burn in protection
@@ -295,8 +340,10 @@ Item {
                 grid.contentX = Math.random() * xRange - burnInProtectionManager.leftOffset * burnInProtectionManager.bipMultiplier
                 grid.contentY = Math.random() * yRange - burnInProtectionManager.topOffset * burnInProtectionManager.bipMultiplier
 
-                leftIndicator.anchors.horizontalCenterOffset = (Math.random() * 2) * leftIndicator.finWidth
-                leftIndicator.anchors.verticalCenterOffset = (Math.random() - 0.5) * 4 * leftIndicator.finWidth
+                var onLeft = sidePages.notificationsColumn < 0
+                var hint = onLeft ? leftIndicator : rightIndicator
+                hint.anchors.horizontalCenterOffset = (onLeft ? 1 : -1) * (Math.random() * 2) * hint.finWidth
+                hint.anchors.verticalCenterOffset = (Math.random() - 0.5) * 4 * hint.finWidth
             }
             // Give watchface some time to update, then go back to deep sleep.
             wallClockAmbientTimeout.start();
@@ -962,8 +1009,13 @@ Item {
         id: topPanel
         QuickPanel { displayActive: Lipstick.compositor.displayOn }
     }
-    Component { id: leftPanel;   NotificationsPanel { panelsGrid: grid } }
-    Component { id: rightPanel;  Today              { launcher: launcherModel } }
+    SidePages {
+        id: sidePages
+        panelsGrid: grid
+        events: Component { Today { launcher: launcherModel } }
+        notifications: Component { NotificationsPanel { panelsGrid: grid } }
+        workout: Component { WorkoutPanel { } }
+    }
     Component {
         id: centerPanel;
         Item {
@@ -1304,22 +1356,23 @@ Item {
         id: grid 
         anchors.fill: parent
         enabled: !desktop.watchfaceChooserRequested
+            && !desktop.brightnessRequested
         pressAndHoldEnabled: desktop.canOpenWatchfaceChooser()
         onPressAndHold: desktop.openWatchfaceChooser()
         onTouchPressed: if (!displayAmbient) Desktop.touchBoost()
         Component.onCompleted: {
             addPanel(0, 0, centerPanel)
             var al = addPanel(0, 1, bottomPanel)
-            addPanel(1, 0, rightPanel)
-            var np = addPanel(-1, 0, leftPanel)
             addPanel(0, -1, topPanel)
+            sidePages.arrange()
 
-            rightIndicator.visible  = Qt.binding(function() { return ((grid.toLeftAllowed   || (grid.currentVerticalPos == 1 && al.toLeftAllowed ))   && !displayAmbient)})
-            leftIndicator.visible   = Qt.binding(function() { return ((grid.toRightAllowed  || (grid.currentVerticalPos == 1 && al.toRightAllowed))   && (!displayAmbient || !np.modelEmpty))})
+            rightIndicator.visible  = Qt.binding(function() { return ((grid.toLeftAllowed   || (grid.currentVerticalPos == 1 && al.toLeftAllowed ))   && (!displayAmbient || sidePages.waitingRight))})
+            leftIndicator.visible   = Qt.binding(function() { return ((grid.toRightAllowed  || (grid.currentVerticalPos == 1 && al.toRightAllowed))   && (!displayAmbient || sidePages.waitingLeft))})
             topIndicator.visible    = Qt.binding(function() { return ((grid.toBottomAllowed || (grid.currentVerticalPos == 1 && al.toBottomAllowed )) && !displayAmbient)})
             bottomIndicator.visible = Qt.binding(function() { return ((grid.toTopAllowed    || (grid.currentVerticalPos == 1 && al.toTopAllowed ))    && !displayAmbient)})
 
-            leftIndicator.keepExpanded = Qt.binding(function() { return !np.modelEmpty && grid.currentHorizontalPos == 0 && grid.currentVerticalPos == 0 })
+            leftIndicator.keepExpanded = Qt.binding(function() { return sidePages.waitingLeft && grid.currentHorizontalPos == 0 && grid.currentVerticalPos == 0 })
+            rightIndicator.keepExpanded = Qt.binding(function() { return sidePages.waitingRight && grid.currentHorizontalPos == 0 && grid.currentVerticalPos == 0 })
         }
 
         onNormalizedHorOffsetChanged: {
@@ -1398,8 +1451,52 @@ Item {
         }
     }
 
+    Loader {
+        id: brightnessLoader
+        objectName: "brightnessLoader"
+        anchors.fill: parent
+        z: 45
+        active: desktop.brightnessRequested
+        asynchronous: true
+        source: active ? "qrc:/qml/quickpanel/BrightnessPanel.qml" : ""
+        onLoaded: item.display = displaySettings
+        onStatusChanged: {
+            if (status === Loader.Error) {
+                console.warn(
+                    "[SHELL] Failed to load brightness panel: " + source)
+                desktop.brightnessRequested = false
+            }
+        }
+
+        Connections {
+            target: brightnessLoader.item
+            ignoreUnknownSignals: true
+            function onClosed() { desktop.brightnessRequested = false }
+        }
+    }
+
+    // Answers the screen-off button at once; the panel itself follows a moment
+    // later. Comes off by itself if the screen stays on after all.
+    Rectangle {
+        id: screenCover
+        objectName: "screenCover"
+        anchors.fill: parent
+        z: 60
+        color: "black"
+        visible: false
+
+        MouseArea { anchors.fill: parent; preventStealing: true }
+
+        Timer {
+            interval: 3000
+            running: screenCover.visible
+            onTriggered: screenCover.visible = false
+        }
+    }
+
     NotificationIndicator {
         id: notifIndic
+        firstColumn: sidePages.notificationsColumn
         anchors.top: parent.top
         anchors.topMargin: Dims.h(5)
         height: Math.max(Dims.h(8), UiScale.controlPx(28))
@@ -1417,7 +1514,10 @@ Item {
         id: lockscreenDelay
         interval: 150
         repeat: false
-        onTriggered: grid.moveTo(0, 0)
+        onTriggered: {
+            grid.moveTo(0, 0)
+            screenCover.visible = false
+        }
     }
 
     Connections {

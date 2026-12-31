@@ -159,6 +159,7 @@ Application {
     }
 
     Component { id: quickPanelLayer; QuickPanelPage {} }
+    Component { id: swipePagesLayer; SwipePagesPage {} }
     Component { id: glancesLayer; GlancesPage {} }
     Component { id: timeLayer; TimePage {} }
     Component { id: dateLayer; DatePage {} }
@@ -418,6 +419,7 @@ Application {
         }
         var pages = {
             "quickpanel": quickPanelLayer,
+            "swipepages": swipePagesLayer,
             "glances": glancesLayer,
             "time": timeLayer,
             "date": dateLayer,
@@ -587,7 +589,8 @@ Application {
                 menuModel.append({title: qsTr("Nightstand"), iconName: "ios-moon-outline", pageKey: "nightstand"})
                 //% "Quick Panel"
                 menuModel.append({title: qsTr("Quick Panel"), iconName: "ios-quickpanel-batterybottom", pageKey: "quickpanel"})
-                menuModel.append({title: qsTr("Workouts"), iconName: "ios-fitness-outline", pageKey: "workouts"})
+                //% "Swipe pages"
+                menuModel.append({title: qsTr("Swipe pages"), iconName: "ios-swap", pageKey: "swipepages"})
                 //% "Glances"
                 menuModel.append({title: qsTr("Glances"), iconName: "ios-star-outline", pageKey: "glances"})
                 if (DeviceSpecs.hasSpeaker) {

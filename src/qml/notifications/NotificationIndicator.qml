@@ -28,27 +28,35 @@
  */
 
 import QtQuick 2.9
+import QtMultimedia 5.4
 import org.nemomobile.lipstick 0.1
 import org.asteroid.controls 1.0
-import org.bolide.ui 1.0
+import org.bolide.shellui 1.0
 
+// The row of icons over the notifications, with the one being read in the
+// middle and a clock towards the watchface.
 Item {
     id: notifIndic
     property QtObject panelsGrid
+    // The grid column of the newest notification, see NotificationsPanel.
+    property int firstColumn: -1
+    readonly property int side: firstColumn < 0 ? -1 : 1
+    readonly property int currentIndex:
+        panelsGrid ? (panelsGrid.currentHorizontalPos - firstColumn) * side : 0
     property real iconSize:
         Math.min(height, UiScale.controlPx(Dims.l(5)))
-    property int currentIndex
-    property var icons: []
-    visible: false
+
+    visible: panelsGrid && currentIndex >= 0
+        && panelsGrid.currentVerticalPos === 0
+        && !Lipstick.compositor.displayAmbient
 
     Item {
-        id: content
-        x: notifIndic.width/2
-        
+        x: notifIndic.width / 2 - iconSize / 2
+            - side * notifIndic.currentIndex * iconSize
+
         Rectangle {
-            id: separator
             visible: notifModel.itemCount !== 0
-            x: iconSize*1.1
+            x: side < 0 ? iconSize * 1.1 : -iconSize * 0.1 - width
             width: 1
             height: iconSize
             color: "#8e8e8e"
@@ -56,111 +64,57 @@ Item {
 
         Icon {
             visible: notifModel.itemCount !== 0
+            x: side < 0 ? iconSize * 1.2 : -iconSize * 1.2
             name: "ios-time"
             color: "#8e8e8e"
             width: iconSize
             height: iconSize
-            anchors.leftMargin: iconSize/10
-            anchors.left: separator.right
         }
-    }
 
-    Component {
-        id: iconComponent;
-        Icon {
-            property QtObject notification
-            property int index: 0
-            
-            name: {
-                if(notification==null)
-                    return "";
+        Repeater {
+            model: notifModel
 
-                function noicon(str) {
-                    return str === "" || str === null || str === undefined;
-                }
-                if(noicon(notification.icon) && noicon(notification.appIcon))
-                    return "ios-mail-outline";
-                if(noicon(notification.icon) && !noicon(notification.appIcon))
-                    return notification.appIcon;
-                if(!noicon(notification.icon) && noicon(notification.appIcon))
-                    return notification.icon;
+            delegate: Icon {
+                readonly property QtObject notification: model.object
 
-                return notification.icon;
+                x: side * index * iconSize
+                width: iconSize
+                height: iconSize
+                name: notification
+                    ? notification.icon || notification.appIcon
+                        || "ios-mail-outline"
+                    : ""
+                color: index === notifIndic.currentIndex
+                    ? "#FFFFFF" : "#8e8e8e"
             }
-            color: index == notifIndic.currentIndex ? "#FFFFFF" : "#8e8e8e"
         }
-    }
-
-    function addIcon(pos, item) {
-        if (iconComponent.status === Component.Ready) {
-            var icon = iconComponent.createObject(content)
-            icon.x = iconSize*pos
-            icon.y = 0
-            icon.width = iconSize
-            icon.height = iconSize
-            icon.notification = item
-            icon.index = pos
-            icons[pos] = icon
-        }
-    }
-
-    function moveIcon(originPos, destPos) {
-        var icon = icons[originPos]
-        if(icon !== undefined) {
-            icons[destPos] = icon
-            icon.x = iconSize*destPos
-            icon.index = destPos
-            icons[originPos] = undefined
-        }
-    }
-
-    function removeIcon(pos) {
-        var icon = icons[pos]
-        if(icon !== undefined)
-            icon.destroy()
-        icons[pos] = undefined
-    }
-
-    function moveTo(pos) {
-        content.x = notifIndic.width/2 - iconSize/2 -iconSize*pos
-        currentIndex = pos
-    }
-
-    Connections {
-        target: panelsGrid
-
-        function makeVisible() {
-            if((panelsGrid.currentVerticalPos == 0 && panelsGrid.currentHorizontalPos < 0) && !Lipstick.compositor.displayAmbient) {
-                notifIndic.visible = true
-                moveTo(panelsGrid.currentHorizontalPos+1)
-            } else
-                notifIndic.visible = false
-        }
-
-        function onCurrentHorizontalPosChanged() { makeVisible() }
-        function onCurrentVerticalPosChanged() { makeVisible() }
     }
 
     NotificationListModel {
         id: notifModel
-        onItemAdded: {
-            var index = notifModel.indexOf(item)
+        onItemAdded: if (populated) notifIndic.playSound()
+    }
 
-            var leftIconIndex = notifModel.itemCount
-            while(leftIconIndex > index) {
-                moveIcon(-leftIconIndex+1, (-leftIconIndex))
-                leftIconIndex--
-            }
+    // Built for one sound at a time: a SoundEffect keeps its audio stream, and
+    // with it the speaker, for as long as it exists.
+    function playSound() {
+        notifSound.active = false
+        notifSound.active = true
+    }
 
-            addIcon(-index, item)
+    Loader {
+        id: notifSound
+        active: false
+        sourceComponent: SoundEffect {
+            source: "file:///usr/share/sounds/notification.wav"
+            Component.onCompleted: play()
+            onPlayingChanged:
+                if (!playing) Qt.callLater(notifIndic.soundEnded)
         }
+    }
 
-        onRowsRemoved: {
-            for (var i = first ; i <= last; i++)
-                removeIcon(-i)
-
-            for (var i = last+1 ; i <= notifModel.itemCount+1; i++)
-                moveIcon(-i, -i+(last-first+1))
-        }
+    function soundEnded() {
+        if (notifSound.item && !notifSound.item.playing)
+            notifSound.active = false
     }
 }

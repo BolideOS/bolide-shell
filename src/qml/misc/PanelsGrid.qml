@@ -61,9 +61,9 @@ GestureFilterArea {
     property alias panelWidth:  panelsGrid.width
     property alias panelHeight: panelsGrid.height
 
-    function addPanel(horizontalPos, verticalPos, component) {
+    function addPanel(horizontalPos, verticalPos, component, properties) {
         if (component.status === Component.Ready) {
-            var panel = component.createObject(content)
+            var panel = component.createObject(content, properties || {})
 
             panel.x = panelWidth*(horizontalPos+1)
             panel.y = panelHeight*(verticalPos+1)
@@ -83,14 +83,29 @@ GestureFilterArea {
         panels[horizontalPos + "x" + verticalPos] = undefined
     }
 
-    function movePanel(originHorizontalPos, originVerticalPos, destHorizontalPos, destVerticalPos) {
-        var panel = panels[originHorizontalPos + "x" + originVerticalPos]
-        if(panel !== undefined) {
-            panels[destHorizontalPos + "x" + destVerticalPos] = panel
-            panel.x = panelWidth*(destHorizontalPos+1)
-            panel.y = panelHeight*(destVerticalPos+1)
-            panels[originHorizontalPos + "x" + originVerticalPos] = undefined
-        }
+    // Puts an existing panel at a position, or empties it. The caller owns
+    // the panel and what was there before.
+    function placePanel(horizontalPos, verticalPos, panel) {
+        panels[horizontalPos + "x" + verticalPos] = panel
+        if (!panel)
+            return
+        panel.parent = content
+        panel.x = panelWidth*(horizontalPos+1)
+        panel.y = panelHeight*(verticalPos+1)
+        panel.width = panelWidth
+        panel.height = panelHeight
+        panel.visible = horizontalPos === currentHorizontalPos
+            && verticalPos === currentVerticalPos
+    }
+
+    // Shows a panel inside another one, which carries it along.
+    function placeInside(host, panel) {
+        panel.parent = host
+        panel.x = 0
+        panel.y = 0
+        panel.width = Qt.binding(function() { return host.width })
+        panel.height = Qt.binding(function() { return host.height })
+        panel.visible = true
     }
 
     function moveTo(posX, posY) {

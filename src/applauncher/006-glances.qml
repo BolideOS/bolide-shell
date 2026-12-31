@@ -227,7 +227,8 @@ ListView {
             openEditor()
             break
         case "notifications":
-            grid.moveTo(-1, 0)
+            if (Desktop.showNotifications)
+                Desktop.showNotifications()
             break
         case "workouts":
             if (Desktop.showWorkouts)

@@ -43,3 +43,8 @@ var showSettings = null
 var showSettingsPage = null
 var showWorkouts = null
 var showFitnessGlance = null
+
+// Set by MainScreen.qml
+var showBrightness = null
+var coverScreen = null
+var showNotifications = null

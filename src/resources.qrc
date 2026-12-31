@@ -15,6 +15,13 @@
         <file alias="NotificationView.qml">qml/notifications/NotificationView.qml</file>
         <file alias="NotificationsPanel.qml">qml/notifications/NotificationsPanel.qml</file>
         <file alias="QuickPanelToggle.qml">qml/quickpanel/QuickPanelToggle.qml</file>
+        <file alias="quickpanel/QuickPanelLayout.js">qml/quickpanel/QuickPanelLayout.js</file>
+        <file alias="quickpanel/Brightness.js">qml/quickpanel/Brightness.js</file>
+        <file alias="quickpanel/BrightnessPanel.qml">qml/quickpanel/BrightnessPanel.qml</file>
+        <file alias="swipepages/SwipePages.js">qml/swipepages/SwipePages.js</file>
+        <file alias="swipepages/SidePages.qml">qml/swipepages/SidePages.qml</file>
+        <file alias="swipepages/WorkoutPanel.qml">qml/swipepages/WorkoutPanel.qml</file>
+        <file alias="sound/SoundLevels.qml">qml/sound/SoundLevels.qml</file>
         <file alias="FakeAlarmclock.qml">qml/firstrun/FakeAlarmclock.qml</file>
         <file alias="FirstRunConfig.qml">qml/firstrun/FirstRunConfig.qml</file>
         <file alias="Tutorial.qml">qml/firstrun/Tutorial.qml</file>
@@ -129,6 +136,7 @@
         <file alias="settings/CalendarPage.qml">qml/settings/CalendarPage.qml</file>
         <file alias="settings/UnitsPage.qml">qml/settings/UnitsPage.qml</file>
         <file alias="settings/QuickPanelPage.qml">qml/settings/QuickPanelPage.qml</file>
+        <file alias="settings/SwipePagesPage.qml">qml/settings/SwipePagesPage.qml</file>
         <file alias="settings/WorkoutsPage.qml">qml/settings/WorkoutsPage.qml</file>
         <file alias="settings/WallpaperPage.qml">qml/settings/WallpaperPage.qml</file>
         <file alias="Wallpaper.js">qml/Wallpaper.js</file>

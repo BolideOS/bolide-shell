@@ -1,4 +1,5 @@
 import pathlib
+import posixpath
 import re
 import unittest
 
@@ -264,7 +265,8 @@ class BatteryUiStaticTests(unittest.TestCase):
         self.assertNotIn("GlanceSummaryRow.qml", resources)
         self.assertNotIn('"workouts":', settings)
         self.assertIn('"workouts"', settings)
-        self.assertIn('pageKey: "workouts"', settings)
+        # Workouts live in the glances; Settings has no row for them.
+        self.assertNotIn('pageKey: "workouts"', settings)
         self.assertNotIn("fitnessHost.glanceCardUrl", workouts)
         self.assertIn("fitnessView.item.openGlance(pageId, true)", workouts)
         self.assertIn("fitnessHost.activeGlance", workouts)
@@ -701,10 +703,14 @@ class BatteryUiStaticTests(unittest.TestCase):
         self.assertIn("Math.max(Dims.w(27), UiScale.controlPx(56))", sound)
         self.assertIn('"#222222"', sound)
         self.assertIn('"#f0f0f0"', sound)
-        self.assertIn('key: "/desktop/bolide/last-volume"', sound)
-        # Opening the page never asks for audio; only a touch does.
-        self.assertEqual(sound.count("volumeControl.requestAudio()"), 1)
-        completed = sound.split("Component.onCompleted", 1)[1].split("\n    }", 1)[0]
+        self.assertNotIn("requestAudio", sound)
+        levels = self.read(QML / "sound" / "SoundLevels.qml")
+        self.assertIn('key: "/desktop/bolide/last-volume"', levels)
+        for forbidden in ("Timer", "callLater"):
+            self.assertNotIn(forbidden, levels)
+        # Showing the level never asks for audio; only a touch does.
+        self.assertEqual(levels.count("control.requestAudio()"), 1)
+        completed = levels.split("Component.onCompleted", 1)[1].split("\n    }", 1)[0]
         self.assertNotIn("requestAudio", completed)
 
         control = self.read(ROOT / "src" / "volumecontrolcore.cpp")
@@ -920,16 +926,11 @@ class BatteryUiStaticTests(unittest.TestCase):
 
     def test_quick_panel_migrates_fixed_and_supported_toggle_ids(self):
         quick = self.read(QML / "QuickPanel.qml")
-        duplicate = self.read(QML / "quickpanel" / "QuickPanel.qml")
         settings = self.read(SETTINGS / "QuickPanelPage.qml")
 
-        self.assertIn('id: fixedToggles', quick)
-        self.assertIn('append("lockButton")', quick)
-        self.assertIn('append("settingsButton")', quick)
-        self.assertIn('var fixed = fixedToggles.value || []', quick)
-        self.assertIn("append(fixed[i])", quick)
+        self.assertIn("Layout.visibleToggles(sliderToggles.value", quick)
+        self.assertIn("Layout.migratedOrder(sliderToggles.value", quick)
         self.assertNotIn("pressDelay: 200", quick)
-        self.assertIn("if (isToggleEnabled(slider[j]))", quick)
         self.assertIn(
             '"airplaneModeToggle": airplaneModeToggleComponent',
             quick,
@@ -940,14 +941,6 @@ class BatteryUiStaticTests(unittest.TestCase):
         self.assertIn("onClicked: airplaneControl.toggle()", quick)
         self.assertNotIn("networkManager.offlineMode", quick)
 
-        self.assertIn(
-            'id: airplaneModeToggleComponent',
-            duplicate,
-        )
-        self.assertIn(
-            '.filter(id => toggleEnabled.value[id] !== false)',
-            duplicate,
-        )
         self.assertIn("function isFixedToggle(toggleId)", settings)
         self.assertIn("if (isFixedToggle(toggleId))", settings)
         self.assertIn("return true", settings)
@@ -1153,7 +1146,6 @@ class BatteryUiStaticTests(unittest.TestCase):
             self.read(SETTINGS / "DisplayPage.qml"),
             self.read(SETTINGS / "NightstandPage.qml"),
             self.read(QML / "QuickPanel.qml"),
-            self.read(QML / "quickpanel" / "QuickPanel.qml"),
             self.read(QML / "MainScreen.qml"),
         ]
         combined = "\n".join(sources)
@@ -1162,7 +1154,6 @@ class BatteryUiStaticTests(unittest.TestCase):
         self.assertIn("profile managed", self.read(SETTINGS / "DisplayPage.qml").lower())
         quick_sources = [
             self.read(QML / "QuickPanel.qml"),
-            self.read(QML / "quickpanel" / "QuickPanel.qml"),
             self.read(SETTINGS / "QuickPanelPage.qml"),
         ]
         for source in quick_sources:
@@ -1334,14 +1325,12 @@ class BatteryUiStaticTests(unittest.TestCase):
     def test_mce_policy_is_only_consumed_through_powerd_adapter(self):
         display = self.read(SETTINGS / "DisplayPage.qml")
         quick = self.read(QML / "QuickPanel.qml")
-        duplicate = self.read(QML / "quickpanel" / "QuickPanel.qml")
         first_run = self.read(ROOT / "src" / "firstrun.cpp")
-        for source in (display, quick, duplicate, first_run):
+        for source in (display, quick, first_run):
             self.assertIn("powerd", source.lower())
             self.assertNotIn("com.nokia.mce", source)
         self.assertIn("powerdDisplay.setTapEnabled", display)
         self.assertIn("powerdDisplay.requestDisplayOff()", quick)
-        self.assertIn("powerdDisplay.requestDisplayOff()", duplicate)
         self.assertIn("acquireInputLease", first_run)
         main = self.read(QML / "MainScreen.qml")
         self.assertIn("powerdDisplay.serviceAvailable", main)
@@ -1376,14 +1365,13 @@ class BatteryUiStaticTests(unittest.TestCase):
     def test_all_battery_consumers_gate_unknown_battery_value(self):
         consumers = [
             self.read(QML / "QuickPanel.qml"),
-            self.read(QML / "quickpanel" / "QuickPanel.qml"),
             self.read(SETTINGS / "QuickPanelPage.qml"),
         ]
         for path in (ROOT / "src" / "watchfaces").glob("*.qml"):
             source = path.read_text(encoding="utf-8")
             if "batteryChargePercentage" in source:
                 consumers.append(source)
-        self.assertEqual(len(consumers), 22)
+        self.assertEqual(len(consumers), 21)
 
         for source in consumers:
             self.assertIn("powerdDisplay.batteryKnown", source)
@@ -1397,12 +1385,12 @@ class BatteryUiStaticTests(unittest.TestCase):
             self.assertIn(
                 "property int percent: powerdDisplay.batteryLevel", source
             )
-        for quick in consumers[:3]:
+        for quick in consumers[:2]:
             self.assertIn(
                 "enableAnimations: batteryChargePercentage.known", quick
             )
             self.assertIn("powerdDisplay.charging", quick)
-        for watchface in consumers[3:]:
+        for watchface in consumers[2:]:
             self.assertGreaterEqual(
                 watchface.count("batteryChargePercentage.known"), 1
             )
@@ -1596,7 +1584,6 @@ class BatteryUiStaticTests(unittest.TestCase):
             self.read(QML / "SettingsPanel.qml"),
             self.read(QML / "MainScreen.qml"),
             self.read(QML / "QuickPanel.qml"),
-            self.read(QML / "quickpanel" / "QuickPanel.qml"),
             self.read(QML / "GlanceCard.qml"),
             self.read(QML / "GlanceStyle.qml"),
             self.read(QML / "today" / "Today.qml"),
@@ -1871,7 +1858,6 @@ class BatteryUiStaticTests(unittest.TestCase):
         # The qrc aliases files away from the source layout, so a relative
         # import that works in the source tree (and in host tests) can be
         # missing on the device, where the whole detail renders blank.
-        import posixpath
         import xml.etree.ElementTree as ET
 
         resources = ET.parse(ROOT / "src" / "resources.qrc").getroot()
@@ -1899,6 +1885,42 @@ class BatteryUiStaticTests(unittest.TestCase):
                 if target not in shipped:
                     missing.append("%s -> %s" % (alias, ref))
         self.assertEqual(missing, [])
+
+    def test_every_shell_type_used_is_imported(self):
+        # A missing import only shows up when that page is opened.
+        qrc = self.read(ROOT / "src" / "resources.qrc")
+        shipped = dict(re.findall(r'<file alias="([^"]+)">([^<]+)</file>', qrc))
+        folders = {}
+        for alias in shipped:
+            folder, name = posixpath.split(alias)
+            if name.endswith(".qml"):
+                folders.setdefault(folder, set()).add(name[:-4])
+        own = set().union(*folders.values())
+        # Also registered from C++, and imported by module name.
+        own.discard("VolumeControl")
+        unknown = []
+        for alias, source in shipped.items():
+            if not source.endswith(".qml"):
+                continue
+            text = re.sub(r"//.*|/\*[\s\S]*?\*/", "",
+                          re.sub(r'^import "qrc:/qml/', 'import "@', self.read(
+                              ROOT / "src" / source), flags=re.M))
+            folder = posixpath.dirname(alias)
+            known = set(folders.get(folder, ()))
+            for ref in re.findall(r'^import "([^"]*)"', text, re.M):
+                path = ref[1:] if ref.startswith("@") else posixpath.join(folder, ref)
+                path = posixpath.normpath(path or ".")
+                known |= folders.get("" if path == "." else path, set())
+            used = set(re.findall(r"(?:^|[\s:])([A-Z]\w+)\s*\{", text))
+            unknown += ["%s: %s" % (alias, name)
+                        for name in sorted((used & own) - known)]
+        self.assertEqual(unknown, [])
+
+    def test_no_inline_components(self):
+        # "component X: Y {}" crashes the Qt 5.15 engine when the page loads.
+        found = [str(path.relative_to(ROOT)) for path in (ROOT / "src").rglob("*.qml")
+                 if re.search(r"^\s*component\s+[A-Z]\w*\s*:", self.read(path), re.M)]
+        self.assertEqual(found, [])
 
 
 if __name__ == "__main__":

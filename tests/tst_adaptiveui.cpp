@@ -525,6 +525,32 @@ private:
     bool m_available;
 };
 
+// Stands in for the small native helpers behind the pull-down's tiles.
+class MockTileControl : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(bool active MEMBER active NOTIFY changed)
+    Q_PROPERTY(bool playing MEMBER playing NOTIFY changed)
+    Q_PROPERTY(bool hasTrack MEMBER hasTrack NOTIFY changed)
+    Q_PROPERTY(QString profile MEMBER profile NOTIFY changed)
+    Q_PROPERTY(QString event MEMBER event NOTIFY changed)
+
+public:
+    bool active = false, playing = false, hasTrack = false;
+    QString profile = QStringLiteral("general"), event;
+
+    Q_INVOKABLE void toggle()
+    {
+        active = !active;
+        emit changed();
+    }
+    Q_INVOKABLE void play() {}
+    Q_INVOKABLE void launchApp(const QString &app) { s_launched << app; }
+    inline static QStringList s_launched;
+
+signals:
+    void changed();
+};
 
 class MockWallClock : public QObject
 {
@@ -799,6 +825,8 @@ class MockRecord : public QObject
     Q_PROPERTY(bool allDay MEMBER allDay CONSTANT)
     Q_PROPERTY(QDateTime startTime MEMBER startTime CONSTANT)
     Q_PROPERTY(QDateTime endTime MEMBER endTime CONSTANT)
+    Q_PROPERTY(QString body MEMBER body CONSTANT)
+    Q_PROPERTY(QDateTime timestamp MEMBER timestamp CONSTANT)
 
 public:
     explicit MockRecord(const QVariantMap &values, QObject *parent = nullptr)
@@ -815,6 +843,8 @@ public:
         , allDay(values.value("allDay").toBool())
         , startTime(values.value("startTime").toDateTime())
         , endTime(values.value("endTime").toDateTime())
+        , body(values.value("body").toString())
+        , timestamp(values.value("timestamp").toDateTime())
     {
     }
 
@@ -828,6 +858,8 @@ public:
     QString displayLabel, uniqueId;
     bool allDay = false;
     QDateTime startTime, endTime;
+    QString body;
+    QDateTime timestamp;
 };
 
 // The lipstick list models keep an item count and hand out their items.
@@ -868,6 +900,25 @@ public:
         emit itemCountChanged();
     }
 
+    // One at a time, in lipstick's signal order.
+    void insertRecord(int index, const QVariantMap &record)
+    {
+        beginInsertRows({}, index, index);
+        m_items.insert(index, new MockRecord(record, this));
+        endInsertRows();
+        emit itemAdded(m_items.at(index));
+        emit itemCountChanged();
+    }
+    void removeRecord(int index)
+    {
+        beginRemoveRows({}, index, index);
+        MockRecord *item = m_items.takeAt(index);
+        endRemoveRows();
+        emit itemRemoved(item);
+        emit itemCountChanged();
+        item->deleteLater();
+    }
+
 signals:
     void itemAdded(QObject *item);
     void itemRemoved(QObject *item);
@@ -904,8 +955,11 @@ public:
         : MockObjectModel(parent)
     {
         ++s_sourceLoads;
+        s_latest = this;
         setRecords(s_notificationRecords);
     }
+
+    inline static MockNotificationListModel *s_latest = nullptr;
 };
 
 class MockAgendaModel : public QAbstractListModel
@@ -1022,6 +1076,14 @@ public:
     Q_INVOKABLE bool pop(QObject *) { return true; }
 };
 
+// Pictures for a person to look at, only when asked for.
+void saveShot(QQuickWindow &window, const QString &name)
+{
+    const QString dir = qEnvironmentVariable("BOLIDE_SHOT_DIR");
+    if (!dir.isEmpty())
+        window.grabWindow().save(dir + QLatin1Char('/') + name + QStringLiteral(".png"));
+}
+
 class TestAdaptiveUi : public QObject
 {
     Q_OBJECT
@@ -1029,6 +1091,8 @@ class TestAdaptiveUi : public QObject
 private slots:
     void initTestCase();
     void cleanupTestCase();
+    void swipePagesFollowTheSettingAndNotificationsNeverMoveTheReader();
+    void pullDownTilesActAndNeverDimTheScreenByAccident();
     void settingsRootSurvivesDisplayOffWithoutFitnessPreload();
     void menuRowsGrowAndWrapAtExtraLarge();
     void glanceCardUsesReadableRolesAtStandardSize();
@@ -1215,6 +1279,310 @@ void TestAdaptiveUi::applyScale(
         Q_ARG(QVariant, control),
         Q_ARG(QVariant, family)));
     QTest::qWait(50);
+}
+
+void TestAdaptiveUi::swipePagesFollowTheSettingAndNotificationsNeverMoveTheReader()
+{
+    MockConfigurationValue setting;
+    setting.setKey(QStringLiteral("/desktop/bolide/swipe-pages"));
+    setting.setValue(QStringLiteral("events,notifications"));
+    m_engine->rootContext()->setContextProperty(
+        QStringLiteral("displayAmbient"), false);
+
+    QQmlComponent locale(m_engine);
+    locale.setData("import QtQml 2.2; QtObject { property string changesObserver: \"\" }",
+                   QUrl());
+    const std::unique_ptr<QObject> localeManager(locale.create());
+    m_engine->rootContext()->setContextProperty(
+        QStringLiteral("localeManager"), localeManager.get());
+    const auto restoreLocale = qScopeGuard([this] {
+        m_engine->rootContext()->setContextProperty(
+            QStringLiteral("localeManager"), static_cast<QObject *>(nullptr));
+    });
+
+    QQmlComponent component(m_engine);
+    component.setData(R"qml(
+        import QtQuick 2.9
+        import "qrc:/qml" as Shell
+        import "qrc:/qml/swipepages"
+
+        Shell.PanelsGrid {
+            id: grid
+            width: 320
+            height: 360
+            property alias side: side
+            property QtObject indicator: QtObject {
+                function animate() {}
+                function animateFar() {}
+            }
+            readonly property QtObject leftIndicator: indicator
+            readonly property QtObject rightIndicator: indicator
+            readonly property QtObject topIndicator: indicator
+            readonly property QtObject bottomIndicator: indicator
+
+            Component { id: face; Item { objectName: "face" } }
+            Component { id: today; Item { objectName: "events" } }
+            Component { id: workout; Item { objectName: "workout" } }
+            Component { id: notifications; Shell.NotificationsPanel { objectName: "notifications" } }
+            SidePages {
+                id: side
+                panelsGrid: grid
+                events: today
+                notifications: notifications
+                workout: workout
+            }
+            function at(column, row) {
+                var panel = panels[column + "x" + row]
+                return panel ? (panel.objectName || "other") : ""
+            }
+            Component.onCompleted: {
+                addPanel(0, 0, face)
+                side.arrange()
+            }
+        }
+    )qml", QUrl::fromLocalFile(QStringLiteral(ADAPTIVE_QML_TEST)));
+    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+    const std::unique_ptr<QQuickItem> grid(
+        qobject_cast<QQuickItem *>(component.create()));
+    QVERIFY2(grid, qPrintable(component.errorString()));
+    grid->setParentItem(m_window->contentItem());
+
+    const auto at = [&](int column, int row = 0) {
+        QVariant name;
+        QMetaObject::invokeMethod(grid.get(), "at", Q_RETURN_ARG(QVariant, name),
+                                  Q_ARG(QVariant, column), Q_ARG(QVariant, row));
+        return name.toString();
+    };
+    const auto go = [&](int column, int row = 0) {
+        QMetaObject::invokeMethod(grid.get(), "moveTo", Q_ARG(QVariant, column),
+                                  Q_ARG(QVariant, row));
+    };
+    const auto column = [&] {
+        return grid->property("currentHorizontalPos").toInt();
+    };
+    const auto row = [&] {
+        return grid->property("currentVerticalPos").toInt();
+    };
+    const auto summaryShown = [&]() -> QString {
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        const auto texts = grid->findChildren<QQuickItem *>();
+        for (QQuickItem *item : texts) {
+            const QString text = item->property("text").toString();
+            const QRectF where = item->mapRectToItem(
+                grid.get(), QRectF(0, 0, item->width(), item->height()));
+            if (text.startsWith(QLatin1String("Message ")) && item->isVisible()
+                && QRectF(0, 0, 320, 360).contains(where.center()))
+                return text;
+        }
+        return {};
+    };
+    const auto message = [](const QString &name) {
+        return QVariantMap{{"appName", "Mail"},
+                           {"summary", QStringLiteral("Message ") + name},
+                           {"body", "Text"},
+                           {"timestamp", QDateTime::currentDateTime()}};
+    };
+
+    QCOMPARE(at(1), QStringLiteral("events"));
+    QCOMPARE(at(-1), QStringLiteral("notifications"));
+    QVERIFY(grid->property("toLeftAllowed").toBool());
+    QVERIFY(grid->property("toRightAllowed").toBool());
+
+    auto *side = grid->property("side").value<QObject *>();
+    auto *model = MockNotificationListModel::s_latest;
+    QVERIFY(side && model);
+    model->insertRecord(0, message("a"));
+    model->insertRecord(0, message("b"));
+    QVERIFY(side->property("waitingLeft").toBool());
+    QVERIFY(!side->property("waitingRight").toBool());
+    QCOMPARE(column(), 0);
+    QCOMPARE(at(-2), QStringLiteral("other"));
+    QCOMPARE(at(-1, -1), QStringLiteral("other"));
+
+    // Reading the older one while a newer one arrives: still the same text.
+    go(-2);
+    QCOMPARE(summaryShown(), QStringLiteral("Message a"));
+    model->insertRecord(0, message("c"));
+    QCOMPARE(column(), -3);
+    QCOMPARE(summaryShown(), QStringLiteral("Message a"));
+
+    // Dismissing it shows the next one; dismissing them all, the watchface.
+    model->removeRecord(2);
+    QCOMPARE(column(), -2);
+    QCOMPARE(summaryShown(), QStringLiteral("Message b"));
+    go(-2, -1);
+    model->removeRecord(1);
+    QCOMPARE(row(), 0);
+    QCOMPARE(summaryShown(), QStringLiteral("Message c"));
+    model->removeRecord(0);
+    QCOMPARE(column(), 0);
+    QCOMPARE(at(-1), QStringLiteral("notifications"));
+    QCOMPARE(at(-2), QString());
+    QCOMPARE(at(-1, -1), QString());
+    QVERIFY(!side->property("waitingLeft").toBool());
+
+    // One that disappears by itself leaves everybody else where they are.
+    model->insertRecord(0, message("d"));
+    go(0, 1);
+    model->removeRecord(0);
+    QCOMPARE(row(), 1);
+    go(1);
+    model->insertRecord(0, message("e"));
+    model->removeRecord(0);
+    QCOMPARE(column(), 1);
+    go(0);
+
+    // Start workout takes the right swipe; notifications move one further out.
+    model->insertRecord(0, message("f"));
+    model->insertRecord(0, message("g"));
+    setting.setValue(QStringLiteral("events,workout"));
+    QCOMPARE(at(1), QStringLiteral("events"));
+    QCOMPARE(at(-1), QStringLiteral("workout"));
+    QCOMPARE(at(-2), QStringLiteral("notifications"));
+    model = MockNotificationListModel::s_latest;
+    model->insertRecord(0, message("h"));
+    model->insertRecord(0, message("i"));
+    QVERIFY(side->property("waitingLeft").toBool());
+    QCOMPARE(at(-1), QStringLiteral("workout"));
+    QCOMPARE(at(-3), QStringLiteral("other"));
+    go(-3);
+    QCOMPARE(summaryShown(), QStringLiteral("Message h"));
+
+    // Notifications to the right of the watchface work the same way round.
+    setting.setValue(QStringLiteral("notifications,workout"));
+    QCOMPARE(column(), 0);
+    QCOMPARE(at(-1), QStringLiteral("workout"));
+    QCOMPARE(at(-2), QStringLiteral("events"));
+    QCOMPARE(at(-3), QString());
+    model = MockNotificationListModel::s_latest;
+    model->insertRecord(0, message("j"));
+    model->insertRecord(0, message("k"));
+    QVERIFY(side->property("waitingRight").toBool());
+    QCOMPARE(at(2), QStringLiteral("other"));
+    go(2);
+    QCOMPARE(summaryShown(), QStringLiteral("Message j"));
+    setting.setValue(QStringLiteral("events,notifications"));
+    QTest::qWait(20);
+}
+
+void TestAdaptiveUi::pullDownTilesActAndNeverDimTheScreenByAccident()
+{
+    applyScale(QStringLiteral("standard"), QStringLiteral("standard"));
+    const auto value = [](const char *key) {
+        auto setting = std::make_unique<MockConfigurationValue>();
+        setting->setKey(QString::fromLatin1(key));
+        return setting;
+    };
+    const auto order = value("/desktop/bolide/quickpanel/slider");
+    const auto version = value("/desktop/bolide/quickpanel/layout-version");
+    const auto preMute = value("/desktop/bolide/pre-mute-level");
+    order->setValue(QStringList{"lockButton", "brightnessToggle", "soundToggle"});
+    version->setValue(0);
+    preMute->setValue(0);
+
+    QQmlComponent component(m_engine);
+    component.setData(R"qml(
+        import QtQuick 2.9
+        import org.bolide.settings 1.0
+        import "qrc:/qml" as Shell
+        import "qrc:/qml/desktop.js" as Desktop
+
+        Item {
+            id: host
+            width: 320
+            height: 360
+            property var calls: []
+            function called(what) { calls = calls.concat([what]) }
+            property alias volume: volumeControl.volume
+            VolumeControl { id: volumeControl }
+            QtObject {
+                id: powerdDisplay
+                property bool batteryKnown: true
+                property int batteryLevel: 77
+                property bool chargingVisualActive: false
+                property bool serviceAvailable: true
+                function requestDisplayOff() { host.called("off") }
+            }
+            QtObject { id: grid; property int currentVerticalPos: 0 }
+            Shell.QuickPanel { }
+            Component.onCompleted: {
+                Desktop.showBrightness = function() { host.called("brightness") }
+                Desktop.coverScreen = function() { host.called("cover") }
+            }
+            Component.onDestruction: {
+                Desktop.showBrightness = null
+                Desktop.coverScreen = null
+            }
+        }
+    )qml", QUrl::fromLocalFile(QStringLiteral(ADAPTIVE_QML_TEST)));
+    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+    QQuickWindow window;
+    window.resize(320, 360);
+    window.setColor(Qt::black);
+    const std::unique_ptr<QQuickItem> panel(
+        qobject_cast<QQuickItem *>(component.create()));
+    QVERIFY2(panel, qPrintable(component.errorString()));
+    panel->setParentItem(window.contentItem());
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+
+    const auto tile = [&](const QString &icon) -> QQuickItem * {
+        QList<QQuickItem *> items{panel.get()};
+        for (int i = 0; i < items.size(); ++i) {
+            QQuickItem *item = items.at(i);
+            items << item->childItems();
+            if (item->property("checkable").isValid()
+                && item->property("icon").toString() == icon) {
+                const QRectF where = item->mapRectToScene(item->boundingRect());
+                if (QRectF(0, 0, 320, 360).contains(where))
+                    return item;
+            }
+        }
+        return nullptr;
+    };
+    const auto tap = [&](QQuickItem *item) {
+        QTest::mouseClick(
+            &window, Qt::LeftButton, Qt::NoModifier,
+            item->mapToScene(item->boundingRect().center()).toPoint());
+    };
+
+    // First page: mute works and airplane mode is next to it.
+    QTRY_VERIFY(tile("ios-sound-indicator-mid"));
+    QVERIFY(tile("ios-plane-outline"));
+    QVERIFY(tile("ios-settings"));
+    QVERIFY(!tile("ios-sunny"));
+    QVERIFY(!tile("ios-lock"));
+    saveShot(window, "quickpanel-1");
+    tap(tile("ios-sound-indicator-mid"));
+    QTRY_VERIFY(tile("ios-sound-indicator-mute"));
+    QCOMPARE(panel->property("volume").toInt(), 0);
+    tap(tile("ios-sound-indicator-mute"));
+    QTRY_COMPARE(panel->property("volume").toInt(), 50);
+    auto *airplane = tile("ios-plane-outline");
+    tap(airplane);
+    QTRY_COMPARE(airplane->property("checked").toBool(), true);
+
+    // Second page, by swiping: brightness opens its own page, lock goes dark.
+    QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, {280, 165});
+    for (int x = 270; x >= 40; x -= 20)
+        QTest::mouseMove(&window, {x, 165}, 10);
+    QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, {40, 165});
+    QTRY_VERIFY(tile("ios-sunny"));
+    QTRY_VERIFY(!tile("ios-plane-outline"));
+    QTest::qWait(400);
+    QVERIFY(tile("ios-lock"));
+    saveShot(window, "quickpanel-2");
+    tap(tile("ios-sunny"));
+    QTRY_COMPARE(panel->property("calls").toStringList(), QStringList{"brightness"});
+    tap(tile("ios-lock"));
+    QTRY_COMPARE(panel->property("calls").toStringList(),
+                 (QStringList{"brightness", "cover", "off"}));
+
+    // The old order was replaced once; a later choice is kept.
+    QCOMPARE(order->value().toStringList().value(0), QStringLiteral("soundToggle"));
+    QCOMPARE(version->value().toInt(), 2);
+    order->setValue(QVariant());
+    version->setValue(QVariant());
 }
 
 void TestAdaptiveUi::settingsRootSurvivesDisplayOffWithoutFitnessPreload()
@@ -3480,7 +3848,9 @@ void TestAdaptiveUi::trainingDetailsWithoutARecordSaySo()
         auto *layer = stack->property("currentLayer").value<QQuickItem *>();
         QQuickItem *pager = nullptr;
         QTRY_VERIFY((pager = namedItem(layer, QStringLiteral("detailPager"))));
-        QTRY_COMPARE(pager->property("count").toInt(), 1);
+        // Last activity also offers Start workout.
+        QTRY_COMPARE(pager->property("count").toInt(),
+                     route.first == QLatin1String("last-activity-detail") ? 2 : 1);
         bool found = false;
         for (QQuickItem *text : textItems(pager)) {
             if (text->isVisible()
@@ -3541,7 +3911,7 @@ void TestAdaptiveUi::everySettingsRouteLoadsAndReopens()
         QStringLiteral("settingsLayerStack"));
     QVERIFY(stack);
     const QStringList routes = {
-        "quickpanel", "time", "date", "timezone", "language",
+        "quickpanel", "swipepages", "time", "date", "timezone", "language",
         "bluetooth", "display", "sound", "nightstand",
         "nightstandwatchface", "units", "calendar", "glances",
         "wallpaper", "watchface", "launcher", "usb", "power",
@@ -4348,6 +4718,7 @@ void TestAdaptiveUi::todayTapsOpenTheCalendar()
 
     QQuickWindow window;
     window.resize(320, 360);
+    window.setColor(Qt::black);
     const auto open = [&](const QList<QVariantMap> &events)
         -> std::unique_ptr<QQuickItem> {
         s_agendaRecords = events;
@@ -4418,6 +4789,37 @@ void TestAdaptiveUi::todayTapsOpenTheCalendar()
     QTRY_COMPARE(s_launchedApps.size(), 3);
     QCOMPARE(request.value().toString(), QString());
     QCOMPARE(s_launchedApps.last(), calendarFile);
+
+    // The + in the corner opens the Calendar's new-event form, with nothing on
+    // and above a list long enough to run under it.
+    QList<QVariantMap> busy;
+    for (int i = 0; i < 12; ++i) {
+        busy << QVariantMap{{"displayLabel", QStringLiteral("Event %1").arg(i)},
+                            {"uniqueId", QStringLiteral("evt-%1").arg(i)},
+                            {"startTime", now}, {"endTime", now.addSecs(1800)}};
+    }
+    for (const auto &events : {QList<QVariantMap>{}, busy}) {
+        today.reset();
+        request.setValue(QString());
+        s_launchedApps.clear();
+        today = open(events);
+        QVERIFY(today);
+        auto *add = named(today.get(), "todayAddEvent").value(0);
+        QVERIFY(add);
+        QTest::qWait(50);
+        const QRectF where = add->mapRectToScene(add->boundingRect());
+        QVERIFY(QRectF(0, 0, 320, 360).contains(where));
+        QVERIFY(where.width() >= 96);
+        saveShot(window, events.isEmpty() ? "today-empty" : "today-busy");
+        click(add, add->boundingRect().center());
+        QTRY_COMPARE(s_launchedApps, QStringList{calendarFile});
+        const QJsonObject asked = QJsonDocument::fromJson(
+            request.value().toString().toUtf8()).object();
+        QCOMPARE(asked.value("action").toString(), QStringLiteral("add"));
+        QCOMPARE(asked.value("date").toString(),
+                 QDate::currentDate().toString(Qt::ISODate));
+        QVERIFY(!asked.contains("uid"));
+    }
 }
 
 void TestAdaptiveUi::todayWeatherShowsWholeDegreesOnlyWhenSynced()
@@ -4610,7 +5012,8 @@ void TestAdaptiveUi::settingsTextStaysInsideTheViewportAtShellScale()
         "", "quickpanel", "time", "date", "timezone", "language",
         "bluetooth", "display", "sound", "nightstand", "units",
         "calendar", "glances", "wallpaper", "watchface", "launcher", "usb",
-        "power", "powermanager", "health", "about", "theme"
+        "power", "powermanager", "health", "about", "theme",
+        "swipepages", "workoutpower"
     };
     QStringList failures;
     servePowerd();
@@ -6736,12 +7139,12 @@ void TestAdaptiveUi::soundPageNeverLooksDisabledAndAsksForAudioOnlyOnInteraction
     // one while it is down; here both agree.
     QCOMPARE(selector->property("value").toInt(), qMax(50, preMute));
 
-    // Tapping mute swaps the level with the level kept for unmuting.
+    // Tapping mutes and keeps the level, or brings the kept level back.
     const QPoint tap = circle->mapToScene(
         QPointF(circle->width() / 2, circle->height() / 2)).toPoint();
     QTest::mouseClick(m_window, Qt::LeftButton, Qt::NoModifier, tap);
     QCOMPARE(MockVolumeControl::s_requestAudioCalls, 1);
-    QCOMPARE(fixture.preMute.value().toInt(), 50);
+    QCOMPARE(fixture.preMute.value().toInt(), preMute > 0 ? 0 : 50);
     QCOMPARE(MockVolumeControl::s_last->volume(), preMute);
     QCOMPARE(circle->opacity(), 1.0);
 
@@ -6835,6 +7238,13 @@ void registerAdaptiveTypes()
         "Nemo.Time", 1, 0, "WallClock");
     qmlRegisterType<MockLauncherModel>(
         "org.nemomobile.lipstick", 0, 1, "LauncherModel");
+    qmlRegisterType<QObject>("org.bolide.launcher", 1, 0, "NotificationSnoozer");
+    qmlRegisterType<MockTileControl>("org.bolide.launcher", 1, 0, "AppLauncher");
+    qmlRegisterType<MockTileControl>("org.bolide.settings", 1, 0, "MusicControl");
+    qmlRegisterType<MockTileControl>("org.bolide.settings", 1, 0, "AirplaneControl");
+    qmlRegisterType<MockTileControl>("Nemo.Ngf", 1, 0, "NonGraphicalFeedback");
+    qmlRegisterType<MockTileControl>(
+        "org.nemomobile.systemsettings", 1, 0, "ProfileControl");
     qmlRegisterType<MockNotificationListModel>(
         "org.nemomobile.lipstick", 0, 1, "NotificationListModel");
     qmlRegisterType<MockAgendaModel>(

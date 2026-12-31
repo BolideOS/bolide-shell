@@ -22,6 +22,7 @@ import org.asteroid.utils 1.0
 import org.bolide.theme 1.0
 import org.bolide.shellui 1.0
 import Nemo.Configuration 1.0
+import "../quickpanel/QuickPanelLayout.js" as Layout
 
 Item {
     id: quickPanelPage
@@ -29,71 +30,24 @@ Item {
     // Battery status components for the ValueMeter
     QtObject { id: batteryChargePercentage; property bool known: powerdDisplay.batteryKnown; property int percent: powerdDisplay.batteryLevel; property string displayText: known && powerdDisplay.batteryLevel >= 0 ? powerdDisplay.batteryLevel + "%" : "--" }
 
-    // ConfigurationValue for toggle arrays
     ConfigurationValue {
         id: sliderToggles
         key: "/desktop/bolide/quickpanel/slider"
-        defaultValue: [
-            "lockButton",
-            "settingsButton",
-            "brightnessToggle",
-            "bluetoothToggle",
-            "hapticsToggle",
-            "wifiToggle",
-            "soundToggle",
-            "airplaneModeToggle",
-            "powerOffToggle",
-            "rebootToggle",
-            "musicButton",
-            "flashlightButton"
-        ]
+        defaultValue: Layout.defaultOrder
     }
 
     ConfigurationValue {
         id: toggleEnabled
         key: "/desktop/bolide/quickpanel/enabled"
-        defaultValue: {
-            "lockButton": true,
-            "settingsButton": true,
-            "brightnessToggle": true,
-            "bluetoothToggle": true,
-            "hapticsToggle": true,
-            "wifiToggle": true,
-            "soundToggle": true,
-            "powerOffToggle": true,
-            "rebootToggle": true,
-            "musicButton": false,
-            "flashlightButton": false,
-            "airplaneModeToggle": true
-        }
-    }
-
-    readonly property var fixedToggleIds: ["lockButton", "settingsButton"]
-    readonly property var defaultToggleEnabled: {
-        "lockButton": true,
-        "settingsButton": true,
-        "brightnessToggle": true,
-        "bluetoothToggle": true,
-        "hapticsToggle": true,
-        "wifiToggle": true,
-        "soundToggle": true,
-        "airplaneModeToggle": true,
-        "powerOffToggle": true,
-        "rebootToggle": true,
-        "musicButton": false,
-        "flashlightButton": false
+        defaultValue: Layout.defaultEnabled
     }
 
     function isFixedToggle(toggleId) {
-        return fixedToggleIds.indexOf(toggleId) !== -1
+        return Layout.isFixed(toggleId)
     }
 
     function isToggleEnabled(toggleId) {
-        if (isFixedToggle(toggleId))
-            return true
-        if (toggleEnabled.value && toggleEnabled.value[toggleId] !== undefined)
-            return toggleEnabled.value[toggleId] === true
-        return defaultToggleEnabled[toggleId] === true
+        return Layout.isEnabled(toggleEnabled.value, toggleId)
     }
 
     ConfigurationValue {
@@ -124,34 +78,34 @@ Item {
 
     function populateToggleOptions() {
 
-        //% "Lock Button"
-        toggleOptions["lockButton"] = ({ name: qsTr("Toggle Lock"), icon: "ios-unlock"});
+        //% "Screen off"
+        toggleOptions["lockButton"] = ({ name: qsTr("Screen off"), icon: "ios-lock"});
         //% "Settings"
-        toggleOptions["settingsButton"] = ({ name: qsTr("Toggle Settings"), icon: "ios-settings"});
+        toggleOptions["settingsButton"] = ({ name: qsTr("Settings"), icon: "ios-settings"});
         //% "Brightness"
-        toggleOptions["brightnessToggle"] = ({name: qsTr("Toggle Brightness"), icon: "ios-sunny"});
+        toggleOptions["brightnessToggle"] = ({name: qsTr("Brightness"), icon: "ios-sunny"});
         //% "Bluetooth"
-        toggleOptions["bluetoothToggle"] = ({ name: qsTr("Toggle Bluetooth"), icon: "ios-bluetooth"});
+        toggleOptions["bluetoothToggle"] = ({ name: qsTr("Bluetooth"), icon: "ios-bluetooth"});
         //% "Vibration"
-        toggleOptions["hapticsToggle"] = ({ name: qsTr("Toggle Haptics"), icon: "ios-watch-vibrating"});
+        toggleOptions["hapticsToggle"] = ({ name: qsTr("Vibration"), icon: "ios-watch-vibrating"});
         if (DeviceSpecs.hasWlan) {
             //% "Wifi Toggle"
-            toggleOptions["wifiToggle"] = ({ name: qsTr("Toggle Wifi"), icon: "ios-wifi-outline"});
+            toggleOptions["wifiToggle"] = ({ name: qsTr("Wi-Fi"), icon: "ios-wifi-outline"});
         }
         if (DeviceSpecs.hasSpeaker) {
             //% "Mute Sound"
-            toggleOptions["soundToggle"] = ({ name: qsTr("Toggle Sound"), icon: "ios-sound-indicator-high"});
+            toggleOptions["soundToggle"] = ({ name: qsTr("Sound"), icon: "ios-sound-indicator-high"});
         }
         //% "Airplane Mode"
-        toggleOptions["airplaneModeToggle"] = ({ name: qsTr("Toggle Airplane Mode"), icon: "ios-plane-outline"});
+        toggleOptions["airplaneModeToggle"] = ({ name: qsTr("Airplane mode"), icon: "ios-plane-outline"});
         //% "Poweroff"
-        toggleOptions["powerOffToggle"] = ({ name: qsTr("Toggle Power Off"), icon: "ios-power-outline"});
+        toggleOptions["powerOffToggle"] = ({ name: qsTr("Power off"), icon: "ios-power-outline"});
         //% "Reboot"
-        toggleOptions["rebootToggle"] = ({ name: qsTr("Toggle Reboot"), icon: "ios-sync"});
+        toggleOptions["rebootToggle"] = ({ name: qsTr("Restart"), icon: "ios-sync"});
         //% "Music"
-        toggleOptions["musicButton"] = ({ name: qsTr("Toggle Music"), icon: "ios-musical-notes-outline"});
+        toggleOptions["musicButton"] = ({ name: qsTr("Music"), icon: "ios-musical-notes-outline"});
         //% "Flashlight"
-        toggleOptions["flashlightButton"] = ({ name: qsTr("Toggle Flashlight"), icon: "ios-bulb-outline"});
+        toggleOptions["flashlightButton"] = ({ name: qsTr("Flashlight"), icon: "ios-bulb-outline"});
     }
 
     ListModel {
