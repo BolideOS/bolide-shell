@@ -44,8 +44,8 @@ ListView {
     anchors.fill: parent
     clip: true
 
-    preferredHighlightBegin: width / 2 - currentItem.width / 2
-    preferredHighlightEnd: width / 2 + currentItem.width / 2
+    preferredHighlightBegin: width / 2 - (currentItem ? currentItem.width : 0) / 2
+    preferredHighlightEnd: width / 2 + (currentItem ? currentItem.width : 0) / 2
     highlightRangeMode: ListView.StrictlyEnforceRange
     contentY: -(width / 2 - (width / 4))
 

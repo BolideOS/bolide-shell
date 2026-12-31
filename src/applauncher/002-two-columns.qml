@@ -51,8 +51,8 @@ GridView {
             ? appsView.cellWidth * 1.18 : 0)
     cellWidth: Math.max(appsView.width / 2, UiScale.controlPx(44))
 
-    preferredHighlightBegin: width / 2 - currentItem.width / 2
-    preferredHighlightEnd: width / 2 + currentItem.width / 2
+    preferredHighlightBegin: width / 2 - (currentItem ? currentItem.width : 0) / 2
+    preferredHighlightEnd: width / 2 + (currentItem ? currentItem.width : 0) / 2
     highlightRangeMode: ListView.StrictlyEnforceRange
     contentY: -(width / 2 - (width / 4))
 
