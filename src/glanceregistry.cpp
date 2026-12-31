@@ -229,6 +229,13 @@ bool GlanceRegistry::hasGlance(const QString &desktopPath) const
     return m_desktopToAppId.contains(base);
 }
 
+QVariant GlanceRegistry::glanceValue(const QString &appId,
+                                     const QString &glanceId,
+                                     const QString &key) const
+{
+    return m_glances.value(appId + QLatin1Char('/') + glanceId).value(key);
+}
+
 // ── Persistence ────────────────────────────────────────────────────
 
 static QString glanceFilePath()

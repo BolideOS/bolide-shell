@@ -24,7 +24,8 @@ QtObject {
     property string currentTheme: "classic"
 
     // Available theme keys
-    readonly property var themeNames: ["classic", "deepBlue", "ember", "arctic"]
+    readonly property var themeNames: ["classic", "deepBlue", "ember", "arctic",
+                                      "neon", "graphite"]
 
     // ================================================================
     // STATIC: FONTS (same across all themes)
@@ -372,6 +373,116 @@ QtObject {
             "healthOk": "#FFD600",
             "healthWarn": "#FF6E40",
             "healthBad": "#FF1744"
+        },
+        "neon": {
+            "appCenterColor": "#34104F",
+            "appOuterColor": "#07010F",
+            "menuHighlightStyle": "rounded",
+            "menuRoundedRadius": 18,
+            "menuRoundedBorderWidth": 2,
+            "menuRoundedBorderColor": "#3DF0FF",
+            "textPrimary": "#FBEFFF",
+            "textSecondary": "#B8FBEFFF",
+            "textDisabled": "#5CFBEFFF",
+            "textAccent": "#FF5FD2",
+            "menuHighlightColor": "#CCB3128A",
+            "menuHighlightHold": 0.4,
+            "menuSelectedText": "#FFFFFF",
+            "menuUnselectedText": "#F3E4FF",
+            "menuBorderColor": "#883DF0FF",
+            "menuBorderHold": 0.3,
+            "separatorActive": "#FF5FD2",
+            "separatorInactive": "#449B5CFF",
+            "iconActive": "#3DF0FF",
+            "iconInactive": "#AAC58BFF",
+            "iconDisabled": "#559B5CFF",
+            "buttonActiveBackground": "#D9C2188F",
+            "buttonActiveForeground": "#FFFFFF",
+            "buttonInactiveBackground": "#33FBEFFF",
+            "buttonInactiveForeground": "#B3FBEFFF",
+            "sliderFillColor": "#FF4FC8",
+            "surfaceColor": "#2A1240",
+            "surfaceDimColor": "#1A0A2B",
+            "cardGradientOpacity": 0.90,
+            "graphBorderColor": "#889B5CFF",
+            "graphLineColor": "#FF5FD2",
+            "graphFillTop": "rgba(255,95,210,0.85)",
+            "graphFillHold": 0.30,
+            "graphFillMid": "rgba(255,95,210,0.40)",
+            "graphFillBottom": "rgba(255,95,210,0.05)",
+            "graphGrid": "rgba(155,92,255,0.45)",
+            "graphGlow": "rgba(255,95,210,0.55)",
+            "graphTitleFill": "rgba(255,95,210,1.0)",
+            "graphXAxisLabel": "rgba(255,95,210,0.90)",
+            "graphYAxisLabel": "rgba(255,95,210,0.90)",
+            "graphChargingTop": "rgba(61,240,255,0.75)",
+            "graphChargingMid": "rgba(61,240,255,0.35)",
+            "graphChargingBottom": "rgba(61,240,255,0.05)",
+            "graphNowLine": "rgba(255,255,255,0.70)",
+            "graphNowText": "rgba(255,255,255,0.90)",
+            "graphDayLabel": "rgba(251,239,255,0.75)",
+            "gradeLow": "#3DF0FF",
+            "gradeMid": "#FFD23D",
+            "gradeHigh": "#FF3D6E",
+            "healthGood": "#3DF5B0",
+            "healthOk": "#FFD23D",
+            "healthWarn": "#FF8A3D",
+            "healthBad": "#FF3D6E"
+        },
+        "graphite": {
+            "appCenterColor": "#26282C",
+            "appOuterColor": "#000000",
+            "menuHighlightStyle": "rounded",
+            "menuRoundedRadius": 14,
+            "menuRoundedBorderWidth": 2,
+            "menuRoundedBorderColor": "#FF8A1F",
+            "textPrimary": "#F5F5F7",
+            "textSecondary": "#B3F5F5F7",
+            "textDisabled": "#59F5F5F7",
+            "textAccent": "#FF9A3D",
+            "menuHighlightColor": "#E6393C42",
+            "menuHighlightHold": 0.4,
+            "menuSelectedText": "#FFFFFF",
+            "menuUnselectedText": "#E6E6EA",
+            "menuBorderColor": "#88FF8A1F",
+            "menuBorderHold": 0.3,
+            "separatorActive": "#FF8A1F",
+            "separatorInactive": "#448E8E96",
+            "iconActive": "#FF9A3D",
+            "iconInactive": "#AA9A9AA2",
+            "iconDisabled": "#558E8E96",
+            "buttonActiveBackground": "#E6C95200",
+            "buttonActiveForeground": "#FFFFFF",
+            "buttonInactiveBackground": "#33F5F5F7",
+            "buttonInactiveForeground": "#B3F5F5F7",
+            "sliderFillColor": "#FF8A1F",
+            "surfaceColor": "#232529",
+            "surfaceDimColor": "#15161A",
+            "cardGradientOpacity": 0.90,
+            "graphBorderColor": "#888E8E96",
+            "graphLineColor": "#FF9A3D",
+            "graphFillTop": "rgba(255,154,61,0.85)",
+            "graphFillHold": 0.30,
+            "graphFillMid": "rgba(255,154,61,0.40)",
+            "graphFillBottom": "rgba(255,154,61,0.05)",
+            "graphGrid": "rgba(142,142,150,0.45)",
+            "graphGlow": "rgba(255,154,61,0.55)",
+            "graphTitleFill": "rgba(255,154,61,1.0)",
+            "graphXAxisLabel": "rgba(255,154,61,0.90)",
+            "graphYAxisLabel": "rgba(255,154,61,0.90)",
+            "graphChargingTop": "rgba(76,217,123,0.75)",
+            "graphChargingMid": "rgba(76,217,123,0.35)",
+            "graphChargingBottom": "rgba(76,217,123,0.05)",
+            "graphNowLine": "rgba(255,255,255,0.70)",
+            "graphNowText": "rgba(255,255,255,0.90)",
+            "graphDayLabel": "rgba(245,245,247,0.75)",
+            "gradeLow": "#4CD97B",
+            "gradeMid": "#FFC23D",
+            "gradeHigh": "#FF453A",
+            "healthGood": "#4CD97B",
+            "healthOk": "#FFC23D",
+            "healthWarn": "#FF8A1F",
+            "healthBad": "#FF453A"
         }
     })
 
@@ -387,7 +498,8 @@ QtObject {
     }
 
     function themeLabel(key) {
-        var labels = { "classic": "Classic", "deepBlue": "Deep Blue", "ember": "Ember", "arctic": "Arctic" }
+        var labels = { "classic": "Classic", "deepBlue": "Deep Blue", "ember": "Ember", "arctic": "Arctic",
+                       "neon": "Neon Dusk", "graphite": "Graphite" }
         return labels[key] || key
     }
 }

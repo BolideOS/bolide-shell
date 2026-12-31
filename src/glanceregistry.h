@@ -54,6 +54,13 @@ public:
     /** Check if any glance exists for an app. */
     Q_INVOKABLE bool hasGlance(const QString &desktopPath) const;
 
+    /** One field of a published glance, invalid when there is none. For
+     *  callers that need a single value: copying the whole record (with its
+     *  detail history) into QML is far more expensive. */
+    Q_INVOKABLE QVariant glanceValue(const QString &appId,
+                                     const QString &glanceId,
+                                     const QString &key) const;
+
 public slots:
     // ── D-Bus methods (callable by any app) ─────────────────────────
 

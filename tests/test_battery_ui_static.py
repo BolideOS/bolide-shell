@@ -1534,6 +1534,53 @@ class BatteryUiStaticTests(unittest.TestCase):
                        / "022-gshock-lcd.png")
             self.assertTrue(preview.is_file(), preview)
 
+    def test_data_faces_are_idle_free_and_packaged(self):
+        qrc = self.read(ROOT / "src" / "resources.qrc")
+        for name in ("FaceData.js", "FaceModel.qml", "FaceText.qml"):
+            self.assertIn(f'<file alias="faces/{name}">qml/faces/{name}</file>', qrc)
+            self.assertTrue((QML / "faces" / name).is_file())
+        model = self.read(QML / "faces" / "FaceModel.qml")
+        self.assertRegex(model, r"awake: ready && visible && !previewMode && !ambient")
+        # Every request goes through call(), after the awake guard.
+        self.assertEqual(model.count("typedCall("), 1)
+        for function in ("refresh", "refreshHistory"):
+            body = model.split(f"function {function}()", 1)[1]
+            self.assertRegex(body.split("call(", 1)[0], r"if \(!awake")
+
+        faces = ("025-rings", "026-aurora", "027-meridian", "028-dashboard")
+        sources = {face: self.read(ROOT / "src" / "watchfaces" / f"{face}.qml")
+                   for face in faces}
+        for face, source in {**sources, "model": model}.items():
+            for banned in ("Timer", "Animation", "Behavior", "DBusInterface {"):
+                if face != "model" or banned != "DBusInterface {":
+                    self.assertNotIn(banned, source, face)
+        for face, source in sources.items():
+            self.assertIn("Faces.FaceModel {", source, face)
+            self.assertIn("ambient", source, face)
+            for size in (112, 128, 144, 160, 182):
+                self.assertTrue((ROOT / "src" / "watchfaces-preview" / str(size)
+                                 / f"{face}.png").is_file(), (face, size))
+
+    def test_every_theme_defines_every_value(self):
+        source = self.read(SETTINGS / "Theme.qml")
+        names = re.findall(r'"(\w+)"', re.search(
+            r"themeNames: \[(.*?)\]", source, re.S).group(1))
+        labels = source.split("function themeLabel", 1)[1]
+        tables = {
+            name: dict(re.findall(r'^ {12}"(\w+)":\s*(.+?),?$', body, re.M))
+            for name, body in re.findall(
+                r'^ {8}"(\w+)": \{\n(.*?)^ {8}\}', source, re.S | re.M)
+        }
+        self.assertEqual(sorted(names), sorted(tables))
+        for name in names:
+            self.assertIn(f'"{name}": "', labels)
+            self.assertEqual(set(tables[name]), set(tables["classic"]), name)
+            for key, value in tables[name].items():
+                self.assertRegex(
+                    value,
+                    r'^("(#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?|rgba\([\d.,]+\)|\w+)"|[\d.]+)$',
+                    (name, key))
+
     def test_all_shell_text_surfaces_use_shared_scale_contract(self):
         settings_sources = list(SETTINGS.glob("*.qml"))
         watchfaces = list((ROOT / "src" / "watchfaces").glob("*.qml"))
@@ -1549,8 +1596,13 @@ class BatteryUiStaticTests(unittest.TestCase):
                 self.assertIn("import org.bolide.shellui 1.0", source, path)
                 self.assertIn("GlanceStyle", source, path)
                 continue
+            if "Faces.FaceText {" in source:
+                # FaceText scales; other text here is fitted to its box.
+                self.assertNotIn("font.pixelSize: Dims", source, path)
+                continue
             self.assertIn("import org.bolide.ui 1.0", source, path)
             self.assertIn("UiScale", source, path)
+        self.assertIn("UiScale.textPx(", self.read(QML / "faces" / "FaceText.qml"))
         for path in settings_sources:
             if "font.pixelSize:" in self.read(path):
                 self.assertNotRegex(

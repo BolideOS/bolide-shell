@@ -175,15 +175,16 @@ mode or a blank display. Replies from an earlier activation/day are discarded;
 missing, invalid or unavailable data is shown as `--`, never a fabricated zero.
 Today's stored value can remain visible in ambient mode without a refresh.
 
-Seventeen static backgrounds are bundled in the image: Prism Tide (vivid
+Nineteen static backgrounds are bundled in the image: Prism Tide (vivid
 cyan/magenta), Solar Ember (orange/gold), Polar Night (dark teal/indigo) and
 Obsidian (near-black monochrome), plus Astral Vanguard and Celestial Ascension
 (original AI-generated cosmic 3D artwork), Celestial Promise (an original
 AI-generated composition with a small standing figure), and ten original
 AI-generated fantasy scenes: Sword Mist, Star Gate, Lotus Tide, Azure Serpent,
 Summit Dawn, Violet Storm, Crimson Pagoda, Ember Rings, Frost Phoenix and
-Spirit Sea. They appear in the existing wallpaper picker, including Stride's
-Face background settings. Each has a 512 px image and 140/160/180/200/227 px
+Spirit Sea, plus Neon Dusk and Graphite Waves, which match the themes of those
+names. They appear in the wallpaper picker, including Stride's Face background
+settings. Each has a 512 px image and 140/160/180/200/227 px
 picker thumbnails; the original artwork is preserved in `artwork/`
 (`stride-backgrounds.png`, `cosmic-backgrounds.png`, `celestial-promise.png`
 and one `<name>.png` per scene). The scenes keep a dark centre with the detail
@@ -271,6 +272,37 @@ trade-off: turning the feature on means a second face instance refreshes in
 the background (bounded to once a minute) even though it is not visible yet;
 the setting defaults to off and has no effect on anyone who does not enable
 it.
+
+Four faces share one data model (`qml/faces/FaceModel.qml`, with its pure
+functions in `FaceData.js` and its text in `FaceText.qml`):
+
+- Rings (`025-rings.qml`): three rings for steps against the goal of the Steps
+  glance, hours of today with movement, and battery, around the time;
+- Aurora (`026-aurora.qml`): the time as tall as the screen, in the colours of
+  the sky at that hour, with a narrow column for the date and readings;
+- Meridian (`027-meridian.qml`): an analog dial whose marks and numerals follow
+  the edge of the glass;
+- Dashboard (`028-dashboard.qml`): the time over a chart of the lowest and
+  highest heart rate of each half hour in the last 12 hours, with small dials
+  for steps, battery and weather.
+
+They are drawn on pure black, change once a minute, and have no seconds, timer
+or animation. `GetHealthSummary` and, for Rings and Dashboard, one
+`GetHealthDataAggregated` history are read when the face wakes and at minute
+changes, never in ambient mode, off screen or in a picker preview; the history
+only when it can have changed. A reading that is missing or too old shows `--`.
+Ambient mode keeps the dimmed time. The faces need the shared files compiled
+into the shell, so a new helper means a shell rebuild; the faces themselves can
+be hand-deployed. Their tests:
+
+```sh
+QT_QPA_PLATFORM=offscreen qmltestrunner -input tests/tst_faces.qml
+```
+
+Settings > Theme recolours Settings and its pages: Classic, Deep Blue, Ember,
+Arctic, Neon Dusk (violet with pink and cyan) and Graphite (greys with orange).
+A theme never changes the wallpaper. The wallpapers Neon Dusk and Graphite Waves
+match the last two; `artwork/theme_wallpapers.py` draws them in every size.
 
 Profiles are not filtered by a shell-side list. Every profile returned by
 `GetProfiles`, including an installed `week` profile, is available in the

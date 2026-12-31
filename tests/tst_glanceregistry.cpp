@@ -94,6 +94,13 @@ private slots:
                      .value(QStringLiteral("active")).toInt(), 12);
         QCOMPARE(got.value(QStringLiteral("names")).toStringList(),
                  (QStringList{QStringLiteral("a"), QStringLiteral("b")}));
+        QCOMPARE(registry.glanceValue(QStringLiteral("org.bolide.fitness"),
+                                      QStringLiteral("calories"),
+                                      QStringLiteral("value")).toString(),
+                 QStringLiteral("1,208"));
+        QVERIFY(!registry.glanceValue(QStringLiteral("org.bolide.fitness"),
+                                      QStringLiteral("steps"),
+                                      QStringLiteral("goal")).isValid());
         QDBusConnection::disconnectFromBus(
             QStringLiteral("glance-registry-test-client"));
     }
