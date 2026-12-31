@@ -1,12 +1,25 @@
 #include "volumecontrol.h"
 #include "volumecontrolcore.h"
 
+// The pull-down and the Sound page share one core. A level set on the page has
+// to outlive it: PulseAudio needs a few seconds to start before it can take it.
+static QSharedPointer<VolumeControlCore> sharedCore()
+{
+    static QWeakPointer<VolumeControlCore> shared;
+    QSharedPointer<VolumeControlCore> core = shared.toStrongRef();
+    if (!core) {
+        core.reset(new VolumeControlCore);
+        shared = core;
+    }
+    return core;
+}
+
 VolumeControl::VolumeControl(QObject *parent) :
     QObject(parent),
-    m_core(new VolumeControlCore(this))
+    m_core(sharedCore())
 {
-    connect(m_core, &VolumeControlCore::volumeChanged, this, &VolumeControl::volumeChanged);
-    connect(m_core, &VolumeControlCore::availableChanged, this, &VolumeControl::availableChanged);
+    connect(m_core.data(), &VolumeControlCore::volumeChanged, this, &VolumeControl::volumeChanged);
+    connect(m_core.data(), &VolumeControlCore::availableChanged, this, &VolumeControl::availableChanged);
 }
 
 int VolumeControl::volume() const

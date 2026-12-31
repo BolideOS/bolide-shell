@@ -26,6 +26,7 @@ private slots:
     void fitsTheAllocationLipstickMakes();
     void forwardsTheVolumeAndItsSignal();
     void staysUnavailableWithoutPulseAudio();
+    void aLevelOutlivesTheObjectThatSetIt();
     void exposesTheQmlSurface();
 };
 
@@ -69,6 +70,18 @@ void TestVolumeControlFacade::staysUnavailableWithoutPulseAudio()
     control.refresh();
     QVERIFY(!control.available());
     QCOMPARE(available.count(), 0);
+}
+
+void TestVolumeControlFacade::aLevelOutlivesTheObjectThatSetIt()
+{
+    VolumeControl pullDown;
+    QSignalSpy changed(&pullDown, &VolumeControl::volumeChanged);
+    {
+        VolumeControl soundPage;
+        soundPage.setVolume(40);
+    }
+    QCOMPARE(pullDown.volume(), 40);
+    QCOMPARE(changed.count(), 1);
 }
 
 void TestVolumeControlFacade::exposesTheQmlSurface()

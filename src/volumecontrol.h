@@ -31,6 +31,7 @@
 #define VOLUMECONTROL_H
 
 #include <QObject>
+#include <QSharedPointer>
 
 class VolumeControlCore;
 
@@ -41,8 +42,8 @@ class VolumeControlCore;
  * exactly 48 bytes for it before calling VolumeControl::VolumeControl(), which
  * resolves to this executable's constructor. Anything this object holds beyond
  * that allocation corrupts the heap and kills the shell on start-up, so every
- * piece of state lives in a heap-allocated VolumeControlCore and this class
- * stays a thin forwarder. Do not add data members here.
+ * piece of state lives in a heap-allocated VolumeControlCore, which all of
+ * these objects share, and this class stays a thin forwarder. Do not add data members here.
  */
 class VolumeControl : public QObject
 {
@@ -66,7 +67,7 @@ signals:
     void availableChanged();
 
 private:
-    VolumeControlCore *m_core;
+    QSharedPointer<VolumeControlCore> m_core;
 };
 
 static_assert(sizeof(VolumeControl) <= 12 * sizeof(void *),

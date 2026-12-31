@@ -722,9 +722,8 @@ class BatteryUiStaticTests(unittest.TestCase):
         # this class's constructor: the shell's class must stay a thin shell
         # with a single pointer, and the state belongs to the core.
         self.assertIn("static_assert(sizeof(VolumeControl)", facade)
-        self.assertEqual(re.findall(r"^\s*(?:\w+\s*\*\s*|\w+\s+)m_\w+;",
-                                    facade, re.M),
-                         ["    VolumeControlCore *m_core;"])
+        self.assertEqual(re.findall(r"^\s*[\w<>]+\s*\*?\s*m_\w+;", facade, re.M),
+                         ["    QSharedPointer<VolumeControlCore> m_core;"])
         self.assertIn("QDBusServiceWatcher", control)
         self.assertIn("org.pulseaudio.Server", control)
         # No polling: every timer is single shot and none starts in a
