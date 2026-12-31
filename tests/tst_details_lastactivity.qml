@@ -297,6 +297,7 @@ TestCase {
         compare(pages[0].body.items.map(function(r) { return r.value }),
                 ["15.01 km", "12500", "152 bpm"])
         compare(pages[1].body.kind, "trend")
+        compare(pages[1].header.label, "Average \u00b7 max 171")
         compare(pages[2].header.value, "Very hard")
         compare(pages[2].body.items.length, 5)
         compare(pages[2].body.items[3].text, "33")
@@ -305,6 +306,7 @@ TestCase {
         compare(pages[3].body.items[2].value, "13.2 km/h")
         compare(pages[3].body.items[3].value, "17.3 km/h")
         compare(pages[4].header.value, "120")
+        compare(pages[4].header.label, "Up \u00b7 down 118 m")
         compare(pages[5].body.kind, "track")
 
         var miles = activityPages({}, { miles: true })

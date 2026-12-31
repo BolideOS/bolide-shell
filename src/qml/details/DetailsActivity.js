@@ -7,7 +7,7 @@
  *
  *   Overview      name, day and time, duration big; distance, steps,
  *                 heart rate, calories
- *   Heart rate    average, range and a line chart
+ *   Heart rate    average, maximum and a line chart
  *   Effort        effort word and time in the five heart-rate zones
  *   Pace & speed  moving and total time, pace, average and top speed
  *   Climb         ascent, descent and an elevation chart
@@ -177,15 +177,13 @@ function heartPage(f) {
     var chart = hr.known >= 2
     if (!chart && !(f.avgHr && f.maxHr))
         return null
-    var range = []
-    if (f.maxHr)
-        range.push("Max " + Math.round(f.maxHr))
-    if (f.minHr)
-        range.push("Min " + Math.round(f.minHr))
+    // In the label: a second header line does not fit above a chart.
     if (chart)
         return M.page("heart", "heart-rate", "HEART RATE",
                       M.header(f.avgHr ? Math.round(f.avgHr) : "", "bpm",
-                               "Average", range.join(" \u00b7 ")),
+                               "Average" + (f.maxHr ? " \u00b7 max "
+                                                      + Math.round(f.maxHr)
+                                                    : ""), ""),
                       M.trend(hr.points, { "color": "red", "dots": false }),
                       "")
     var rows = [row("Average", bpm(f.avgHr), "ios-heart-outline", "red"),
@@ -265,8 +263,9 @@ function climbPage(f, ctx) {
         return null
     var up = Math.round(f.ascentM * factor)
     var down = Math.round(f.descentM * factor)
-    var head = M.header(String(up), unit, "Climbed",
-                        "Down " + down + " " + unit)
+    var head = M.header(String(up), unit,
+                        down > 0 ? "Up \u00b7 down " + down + " " + unit
+                                 : "Climbed", "")
     var body
     if (chart) {
         var half = Math.max(e.high - e.low, chartRangeM * factor) / 2
