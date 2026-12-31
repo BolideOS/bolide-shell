@@ -635,6 +635,7 @@ class MockDeviceSpecs : public QObject
     Q_PROPERTY(bool needsBurnInProtection READ needsBurnInProtection CONSTANT)
     Q_PROPERTY(bool hasSpeaker READ hasSpeaker CONSTANT)
     Q_PROPERTY(bool hasWlan READ hasWlan CONSTANT)
+    Q_PROPERTY(qreal borderGestureWidth READ borderGestureWidth CONSTANT)
     Q_PROPERTY(QString buildID READ buildID CONSTANT)
     Q_PROPERTY(QString machineName READ machineName CONSTANT)
     Q_PROPERTY(QString hostname READ hostname CONSTANT)
@@ -651,6 +652,7 @@ public:
     bool needsBurnInProtection() const { return false; }
     bool hasSpeaker() const { return true; }
     bool hasWlan() const { return true; }
+    qreal borderGestureWidth() const { return 0.1; }
     QString buildID() const { return QStringLiteral("host-build"); }
     QString machineName() const { return QStringLiteral("host-watch"); }
     QString hostname() const { return QStringLiteral("host"); }
@@ -1160,6 +1162,12 @@ private slots:
     void actualWatchfaceHoldOnlyCommitsAfterStationaryPress_data();
     void actualWatchfaceHoldOnlyCommitsAfterStationaryPress();
     void watchfaceChooserSelectAndCancelAreExplicit();
+    void aSidewaysSwipeGoesBackAndNeverPicks_data();
+    void aSidewaysSwipeGoesBackAndNeverPicks();
+    void wallpaperChangesOnlyAfterSet();
+    void wallpaperPickerOpensAtTheCurrentPicture();
+    void aHeldDragHandleDoesNotGoBack();
+    void listsStillScrollAndTapByTouch();
     void strideFaceReadsOnlyTodaysStepsWhileAwake();
     void strideFaceLayouts_data();
     void strideFaceLayouts();
@@ -2176,8 +2184,8 @@ void TestAdaptiveUi::wallpaperPageCanPersistSolidColors()
         QStringLiteral("wallpaperSource"));
     QVERIFY(source);
     QVERIFY(QMetaObject::invokeMethod(
-        page, "selectSolid",
-        Q_ARG(QVariant, QStringLiteral("#10284A"))));
+        page, "select",
+        Q_ARG(QVariant, QStringLiteral("solid:#10284A"))));
     QCOMPARE(source->property("value").toString(),
              QStringLiteral("solid:#10284A"));
     QVERIFY(page->findChild<QQuickItem *>(
@@ -5603,6 +5611,231 @@ void TestAdaptiveUi::watchfaceChooserSelectAndCancelAreExplicit()
     delete selectChooser;
 }
 
+// A Settings panel as the compositor shows it, open on `page`.
+static std::unique_ptr<QQuickItem> openSettingsPanel(
+    QQmlEngine *engine, QQuickWindow *window, const QString &page)
+{
+    QQmlComponent component(engine, QUrl(QStringLiteral("qrc:/qml/SettingsPanel.qml")));
+    std::unique_ptr<QQuickItem> panel(qobject_cast<QQuickItem *>(component.create()));
+    if (!panel)
+        return panel;
+    panel->setParentItem(window->contentItem());
+    panel->setZ(50);
+    QMetaObject::invokeMethod(panel.get(), "show");
+    if (!page.isEmpty())
+        QMetaObject::invokeMethod(panel.get(), "showPage", Q_ARG(QVariant, page));
+    return panel;
+}
+
+static QObject *currentSettingsPage(QQuickItem *panel)
+{
+    auto *stack = panel->findChild<QQuickItem *>(QStringLiteral("settingsLayerStack"));
+    return stack ? stack->property("currentLayer").value<QObject *>() : nullptr;
+}
+
+static QPoint centreOf(QQuickItem *item)
+{
+    return item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint();
+}
+
+void TestAdaptiveUi::aSidewaysSwipeGoesBackAndNeverPicks_data()
+{
+    QTest::addColumn<QString>("page");
+    QTest::addColumn<QPoint>("from");
+    QTest::addColumn<QPoint>("to");
+    QTest::addColumn<bool>("goesBack");
+    const QPoint left(70, 200);
+    const QPoint right(150, 206);
+    QTest::newRow("menu-right") << QString() << left << right << true;
+    QTest::newRow("menu-left") << QString() << right << left << false;
+    for (const QString &page : {QStringLiteral("wallpaper"), QStringLiteral("watchface"),
+                                QStringLiteral("theme"), QStringLiteral("quickpanel"),
+                                QStringLiteral("powermanager")}) {
+        QTest::newRow(qPrintable(page + QStringLiteral("-right")))
+            << page << left << right << true;
+        QTest::newRow(qPrintable(page + QStringLiteral("-left")))
+            << page << right << left << false;
+        QTest::newRow(qPrintable(page + QStringLiteral("-short")))
+            << page << left << QPoint(105, 202) << false;
+    }
+}
+
+void TestAdaptiveUi::aSidewaysSwipeGoesBackAndNeverPicks()
+{
+    QFETCH(QString, page);
+    QFETCH(QPoint, from);
+    QFETCH(QPoint, to);
+    QFETCH(bool, goesBack);
+    m_window->resize(320, 360);
+    MockConfigurationValue wallpaper;
+    wallpaper.setKey(QStringLiteral("/desktop/bolide/background-filename"));
+    MockConfigurationValue face;
+    face.setKey(QStringLiteral("/desktop/bolide/watchface"));
+    const QVariant previousWallpaper = wallpaper.value();
+    const QVariant previousFace = face.value();
+
+    const auto panel = openSettingsPanel(m_engine, m_window, page);
+    QVERIFY(panel);
+    QTRY_COMPARE(panel->property("x").toReal(), 0.0);
+    if (page.isEmpty())
+        QTRY_VERIFY(panel->findChild<QQuickItem *>(QStringLiteral("settingsRootList")));
+    else
+        QTRY_VERIFY(currentSettingsPage(panel.get()));
+    QPointer<QObject> opened = currentSettingsPage(panel.get());
+    QTest::qWait(300);
+
+    drag(m_window, from, to, QTest::createTouchDevice());
+    QTest::qWait(300);
+    QCOMPARE(wallpaper.value(), previousWallpaper);
+    QCOMPARE(face.value(), previousFace);
+    if (page.isEmpty()) {
+        QVERIFY(!currentSettingsPage(panel.get()));
+        QTRY_COMPARE(panel->property("active").toBool(), !goesBack);
+    } else {
+        QTRY_COMPARE(currentSettingsPage(panel.get()),
+                     goesBack ? nullptr : opened.data());
+        QVERIFY(panel->property("active").toBool());
+    }
+}
+
+void TestAdaptiveUi::wallpaperPickerOpensAtTheCurrentPicture()
+{
+    m_window->resize(320, 360);
+    const QString assets = QUrl::fromLocalFile(
+        QDir(QStringLiteral(SHELL_WALLPAPERS_DIR)).absolutePath() + QLatin1Char('/')).toString();
+    MockConfigurationValue wallpaper;
+    wallpaper.setKey(QStringLiteral("/desktop/bolide/background-filename"));
+    const QVariant previous = wallpaper.value();
+    const auto restore = qScopeGuard([&] { wallpaper.setValue(previous); });
+    wallpaper.setValue(QString(assets + QStringLiteral("full/012-lotus-tide.jpg")));
+
+    QQmlComponent component(
+        m_engine, QUrl(QStringLiteral("qrc:/qml/settings/WallpaperPage.qml")));
+    const std::unique_ptr<QQuickItem> picker(qobject_cast<QQuickItem *>(
+        component.createWithInitialProperties({{"assetPath", assets}})));
+    QVERIFY2(picker, qPrintable(component.errorString()));
+    picker->setParentItem(m_window->contentItem());
+    picker->setSize(QSizeF(320, 360));
+    picker->setZ(40);
+
+    const auto centre = [&] {
+        auto *tile = findVisualItem(
+            picker.get(), QStringLiteral("wallpaperChoice-012-lotus-tide"));
+        return tile ? tile->mapToScene(QPointF(0, tile->height() / 2)).y() : -1.0;
+    };
+    QTRY_VERIFY(qAbs(centre() - 180) < 2);
+}
+
+void TestAdaptiveUi::wallpaperChangesOnlyAfterSet()
+{
+    m_window->resize(320, 360);
+    MockConfigurationValue wallpaper;
+    wallpaper.setKey(QStringLiteral("/desktop/bolide/background-filename"));
+    const QVariant previous = wallpaper.value();
+    const auto restore = qScopeGuard([&] { wallpaper.setValue(previous); });
+    wallpaper.setValue(QStringLiteral("solid:#331933"));
+
+    const auto panel = openSettingsPanel(m_engine, m_window, QStringLiteral("wallpaper"));
+    QVERIFY(panel);
+    QTRY_COMPARE(panel->property("x").toReal(), 0.0);
+    QTRY_VERIFY(currentSettingsPage(panel.get()));
+    QPointer<QObject> picker = currentSettingsPage(panel.get());
+    auto *touch = QTest::createTouchDevice();
+    const auto openPreview = [&] {
+        auto *colours = namedItem(panel.get(), QStringLiteral("solidWallpaperChoices"));
+        if (!colours)
+            return false;
+        const QPoint navy = colours->mapToScene(
+            QPointF(colours->width() * 5 / 6, 20)).toPoint();
+        QTest::touchEvent(m_window, touch).press(0, navy, m_window);
+        QTest::touchEvent(m_window, touch).release(0, navy, m_window);
+        return QTest::qWaitFor([&] {
+            auto *page = currentSettingsPage(panel.get());
+            return page && page->objectName() == QLatin1String("wallpaperPreview");
+        }, 2000);
+    };
+    const auto tap = [&](const char *name) {
+        auto *preview = qobject_cast<QQuickItem *>(currentSettingsPage(panel.get()));
+        const QPoint point = centreOf(preview->findChild<QQuickItem *>(QLatin1String(name)));
+        QTest::touchEvent(m_window, touch).press(0, point, m_window);
+        QTest::touchEvent(m_window, touch).release(0, point, m_window);
+    };
+
+    QVERIFY(openPreview());
+    QCOMPARE(wallpaper.value().toString(), QStringLiteral("solid:#331933"));
+    tap("wallpaperPreviewCancel");
+    QTRY_COMPARE(currentSettingsPage(panel.get()), picker.data());
+
+    QVERIFY(openPreview());
+    drag(m_window, QPoint(70, 150), QPoint(200, 150), touch);
+    QTRY_COMPARE(currentSettingsPage(panel.get()), picker.data());
+    QCOMPARE(wallpaper.value().toString(), QStringLiteral("solid:#331933"));
+
+    QVERIFY(openPreview());
+    tap("wallpaperPreviewSet");
+    QTRY_VERIFY(!currentSettingsPage(panel.get()));
+    QCOMPARE(wallpaper.value().toString(), QStringLiteral("solid:#10284A"));
+    QVERIFY(panel->property("active").toBool());
+}
+
+void TestAdaptiveUi::aHeldDragHandleDoesNotGoBack()
+{
+    // The handle holds its touch from the press, so the swipe never takes it.
+    m_window->resize(320, 360);
+    const auto panel = openSettingsPanel(m_engine, m_window, QStringLiteral("glances"));
+    QVERIFY(panel);
+    QTRY_COMPARE(panel->property("x").toReal(), 0.0);
+    QTRY_VERIFY(currentSettingsPage(panel.get()));
+    QPointer<QObject> page = currentSettingsPage(panel.get());
+    QQuickItem *handle = nullptr;
+    QTRY_VERIFY((handle = namedItem(panel.get(), QStringLiteral("glanceDragHandle"))));
+    const QPoint from = centreOf(handle);
+    drag(m_window, from, from + QPoint(from.x() < 160 ? 120 : 60, 4),
+         QTest::createTouchDevice());
+    QTest::qWait(300);
+    QCOMPARE(currentSettingsPage(panel.get()), page.data());
+}
+
+void TestAdaptiveUi::listsStillScrollAndTapByTouch()
+{
+    m_window->resize(320, 360);
+    const auto panel = openSettingsPanel(m_engine, m_window, QStringLiteral("glances"));
+    QVERIFY(panel);
+    QTRY_COMPARE(panel->property("x").toReal(), 0.0);
+    QTRY_VERIFY(currentSettingsPage(panel.get()));
+    QPointer<QObject> page = currentSettingsPage(panel.get());
+    QQuickItem *handle = nullptr;
+    QTRY_VERIFY((handle = namedItem(panel.get(), QStringLiteral("glanceDragHandle"))));
+    QQuickItem *list = handle;
+    while (list && !list->inherits("QQuickFlickable"))
+        list = list->parentItem();
+    QVERIFY(list);
+    const qreal before = list->property("contentY").toReal();
+    auto *touch = QTest::createTouchDevice();
+
+    // Up and slightly to the right, as a thumb does.
+    drag(m_window, QPoint(120, 280), QPoint(165, 120), touch);
+    QTRY_VERIFY(list->property("contentY").toReal() > before + 60);
+    QTRY_VERIFY(!list->property("moving").toBool());
+    QCOMPARE(currentSettingsPage(panel.get()), page.data());
+
+    MockConfigurationValue stored;
+    stored.setKey(QStringLiteral("/desktop/bolide/glances/list"));
+    const QVariant previous = stored.value();
+    const auto restore = qScopeGuard([&] { stored.setValue(previous); });
+    QQuickItem *remove = nullptr;
+    for (QQuickItem *item : namedItems(panel.get(), QStringLiteral("glanceRemove"))) {
+        const QPoint at = centreOf(item);
+        if (item->isVisible() && at.y() > 100 && at.y() < 300)
+            remove = item;
+    }
+    QVERIFY(remove);
+    const QPoint at = centreOf(remove);
+    QTest::touchEvent(m_window, touch).press(0, at, m_window);
+    QTest::touchEvent(m_window, touch).release(0, at, m_window);
+    QTRY_VERIFY(stored.value() != previous);
+}
+
 void TestAdaptiveUi::strideFaceReadsOnlyTodaysStepsWhileAwake()
 {
     MockWallClock clock;
@@ -5900,8 +6133,8 @@ void TestAdaptiveUi::strideBackgroundSettingsUseAnIndependentPreference()
     auto *backgroundPage = stack->property("currentLayer").value<QObject *>();
     auto *source = backgroundPage->findChild<QObject *>(QStringLiteral("wallpaperSource"));
     QCOMPARE(source->property("key"), faceSource->property("key"));
-    QVERIFY(QMetaObject::invokeMethod(source->parent(), "selectSolid",
-                                     Q_ARG(QVariant, QStringLiteral("#10284A"))));
+    QVERIFY(QMetaObject::invokeMethod(source->parent(), "select",
+                                     Q_ARG(QVariant, QStringLiteral("solid:#10284A"))));
     QTRY_COMPARE(faceSource->property("value").toString(), QStringLiteral("solid:#10284A"));
     QCOMPARE(globalSource->property("value").toString(), QStringLiteral("solid:#331933"));
     const std::unique_ptr<QObject> reopenedFace(faceComponent.create(&context));
@@ -5957,7 +6190,8 @@ void TestAdaptiveUi::strideBackgroundCanShowTheWatchWallpaper()
     page->setProperty("configurationKey", preference.key());
     page->setProperty("offerWatchWallpaper", true);
     pageComponent.completeCreate();
-    QVERIFY(QMetaObject::invokeMethod(page.get(), "selectWatchWallpaper"));
+    QVERIFY(QMetaObject::invokeMethod(page.get(), "select",
+                                     Q_ARG(QVariant, QStringLiteral("wallpaper:shell"))));
     QCOMPARE(preference.value().toString(), QStringLiteral("wallpaper:shell"));
     QVERIFY(page->property("followsWallpaper").toBool());
 
@@ -5976,8 +6210,8 @@ void TestAdaptiveUi::strideBackgroundCanShowTheWatchWallpaper()
     QTRY_VERIFY(!fill->isVisible());
 
     // Choosing a solid colour again covers the wallpaper.
-    QVERIFY(QMetaObject::invokeMethod(page.get(), "selectSolid",
-                                     Q_ARG(QVariant, QStringLiteral("#10284A"))));
+    QVERIFY(QMetaObject::invokeMethod(page.get(), "select",
+                                     Q_ARG(QVariant, QStringLiteral("solid:#10284A"))));
     QTRY_VERIFY(fill->isVisible());
     QCOMPARE(fill->property("color").value<QColor>(), QColor(0x10, 0x28, 0x4A));
     QVERIFY(!page->property("followsWallpaper").toBool());
@@ -6003,7 +6237,9 @@ void TestAdaptiveUi::bundledStrideBackgroundsCanBeSelected_data()
                                 QStringLiteral("016-crimson-pagoda"),
                                 QStringLiteral("017-ember-rings"),
                                 QStringLiteral("018-frost-phoenix"),
-                                QStringLiteral("019-spirit-sea")}) {
+                                QStringLiteral("019-spirit-sea"),
+                                QStringLiteral("020-neon-dusk"),
+                                QStringLiteral("021-graphite-waves")}) {
         QTest::newRow(qPrintable(name + QStringLiteral("-round"))) << name << true;
         QTest::newRow(qPrintable(name + QStringLiteral("-rectangle"))) << name << false;
     }
@@ -6078,8 +6314,15 @@ void TestAdaptiveUi::bundledStrideBackgroundsCanBeSelected()
     const QPoint click = choice->mapToScene(
         QPointF(choice->width() / 2, choice->height() / 2)).toPoint();
     QVERIFY(QRect(QPoint(), size).contains(click));
+    QSignalSpy previewed(picker.get(), SIGNAL(previewRequested(QString)));
+    QVERIFY(previewed.isValid());
     QTest::mouseClick(m_window, Qt::LeftButton, Qt::NoModifier, click);
-    QTRY_COMPARE(QUrl(preference.value().toString()).toLocalFile(), imagePath);
+    QTRY_COMPARE(previewed.count(), 1);
+    QCOMPARE(QUrl(previewed.first().first().toString()).toLocalFile(), imagePath);
+    QCOMPARE(preference.value(), QVariant(QStringLiteral("solid:#000000")));
+    QVERIFY(QMetaObject::invokeMethod(picker.get(), "select",
+                                     Q_ARG(QVariant, previewed.first().first())));
+    QCOMPARE(QUrl(preference.value().toString()).toLocalFile(), imagePath);
     picker->setVisible(false);
 
     MockWallClock clock;

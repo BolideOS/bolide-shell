@@ -74,4 +74,10 @@ Item {
         icon: "ios-close"
         onClicked: root.cancel()
     }
+
+    SwipeBackArea {
+        anchors.fill: parent
+        z: 10
+        onBack: root.cancel()
+    }
 }

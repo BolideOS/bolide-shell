@@ -194,7 +194,14 @@ side margins of wide text rows.
 Brightness varies: Crimson Pagoda,
 Summit Dawn and Ember Rings are darkest and cheapest on an OLED panel; Frost
 Phoenix is the brightest and costs the most display power.
-None adds an animation or timer. Stride still
+None adds an animation or timer.
+
+Settings > Wallpaper opens at the current picture. A tap on a picture shows it
+full screen; only Set stores it, and then the picker closes. Cancel or a swipe
+right leaves the wallpaper as it was. A swipe right from anywhere on a Settings
+page goes back, not only one from the left edge.
+
+Stride still
 defaults to pure black; brighter backgrounds illuminate more OLED pixels and
 use more display power than black. A thin dark outline keeps foreground text
 legible over artwork; solid backgrounds and ambient mode keep plain text.

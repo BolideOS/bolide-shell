@@ -47,12 +47,30 @@ Item {
         {name: qsTr("Charcoal"), color: "#252525"}
     ]
 
-    function selectSolid(color) {
-        wallpaperSource.value = Wallpaper.solidSource(color)
+    // A tap only asks for a preview; the page that shows it calls select().
+    signal previewRequested(string source)
+
+    function select(source) {
+        wallpaperSource.value = source
     }
 
-    function selectWatchWallpaper() {
-        wallpaperSource.value = Wallpaper.followSource
+    function sourceFor(fileName, fileBaseName) {
+        var scene = folderModel.folder + "/" + fileBaseName + ".qml"
+        return qmlWallpapersModel.indexOf(scene) !== -1
+            ? scene : folderModel.folder + "/" + fileName
+    }
+
+    function showSelected() {
+        for (var i = 0; i < folderModel.count; i++) {
+            var file = folderModel.folder + "/" + folderModel.get(i, "fileName")
+            var scene = folderModel.folder + "/"
+                + folderModel.get(i, "fileBaseName") + ".qml"
+            if (wallpaperSource.value === file
+                    || wallpaperSource.value === scene) {
+                grid.positionViewAtIndex(i, GridView.Center)
+                return
+            }
+        }
     }
 
     ConfigurationValue {
@@ -86,19 +104,10 @@ Item {
             folder: assetPath + "full"
             showDirs: false
             nameFilters: ["*.jpg", "*.png", "*.svg"]
-            onCountChanged: {
-                var i = 0
-                while (i < folderModel.count){
-                    var fileName = folderModel.get(i, "fileName")
-                    var fileBaseName = folderModel.get(i, "fileBaseName")
-                    if (wallpaperSource.value === folderModel.folder + "/" + fileName
-                            || wallpaperSource.value === folderModel.folder + "/" + fileBaseName + ".qml") {
-                        grid.positionViewAtIndex(i, GridView.Center)
-                    }
-                    i = i + 1
-                }
-            }
         }
+
+        // The rows exist only after the model has told the view about them.
+        onCountChanged: if (count > 0) Qt.callLater(root.showSelected)
 
         header: Component {
             Item {
@@ -109,7 +118,7 @@ Item {
 
                 MouseArea {
                     anchors.fill: parent
-                    onClicked: root.selectWatchWallpaper()
+                    onClicked: root.previewRequested(Wallpaper.followSource)
                 }
 
                 Rectangle {
@@ -183,7 +192,8 @@ Item {
 
                                 MouseArea {
                                     anchors.fill: parent
-                                    onClicked: root.selectSolid(modelData.color)
+                                    onClicked: root.previewRequested(
+                                        Wallpaper.solidSource(modelData.color))
                                 }
 
                                 Rectangle {
@@ -262,12 +272,8 @@ Item {
 
                 MouseArea {
                     anchors.fill: parent
-                    onClicked: {
-                        if(qmlWallpapersModel.indexOf(folderModel.folder + "/" + fileBaseName + ".qml") !== -1)
-                            wallpaperSource.value = folderModel.folder + "/" + fileBaseName + ".qml"
-                        else
-                            wallpaperSource.value = folderModel.folder + "/" + fileName
-                    }
+                    onClicked: root.previewRequested(
+                        root.sourceFor(fileName, fileBaseName))
                 }
 
                 Rectangle {

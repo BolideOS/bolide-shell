@@ -181,7 +181,24 @@ Application {
     }
     Component { id: unitsLayer; UnitsPage {} }
     Component { id: calendarLayer; CalendarPage {} }
-    Component { id: wallpaperLayer; WallpaperPage {} }
+    Component {
+        id: wallpaperLayer
+        WallpaperPage {
+            id: wallpaperPage
+            onPreviewRequested: app.previewWallpaper(wallpaperPage, source)
+        }
+    }
+    Component {
+        id: wallpaperPreviewLayer
+        WallpaperPreviewPage {
+            onCancelled: app.backRequested()
+            onAccepted: {
+                picker.select(source)
+                layerStack.pop(layerStack.currentLayer)
+                app.backRequested()
+            }
+        }
+    }
     Component {
         id: watchfaceLayer
         WatchfacePage {
@@ -194,11 +211,14 @@ Application {
         Item {
             objectName: "strideBackgroundPage"
             WallpaperPage {
+                id: backgroundPicker
                 anchors.fill: parent
                 anchors.topMargin: title.height
                 configurationKey: "/desktop/bolide/watchfaces/stride/background"
                 defaultBackground: "solid:#000000"
                 offerWatchWallpaper: true
+                onPreviewRequested:
+                    app.previewWallpaper(backgroundPicker, source)
             }
             PageTitle {
                 id: title
@@ -400,6 +420,25 @@ Application {
 
         Component.onCompleted: createFirstPage()
         onFirstPageChanged: createFirstPage()
+
+        SwipeBackArea {
+            objectName: "settingsSwipeBack"
+            anchors.fill: parent
+            z: 10
+            // The menu below the pages handles its own sideways swipes.
+            swipeEnabled: !!layerStack.currentLayer
+                && layerStack.currentLayer.reordering !== true
+            onBack: app.backRequested()
+        }
+    }
+
+    // The panel around Settings answers this: one page back, or close.
+    signal backRequested()
+
+    function previewWallpaper(picker, source) {
+        if (!layerStack.pageCreationPending)
+            layerStack.push(wallpaperPreviewLayer,
+                            {"picker": picker, "source": source})
     }
 
     // openPage(key) keeps its original single-argument signature so existing
@@ -521,25 +560,39 @@ Application {
                 z: 100
                 preventStealing: true
 
+                property real pressX: 0
                 property real pressY: 0
                 property real pressContentY: 0
                 property int pressIndex: 0
                 property bool moved: false
+                property bool sideways: false
 
                 onPressed: {
+                    pressX = mouse.x
                     pressY = mouse.y
                     pressContentY = settingsList.contentY
                     pressIndex = settingsList.currentIndex
                     moved = false
+                    sideways = false
                 }
                 onPositionChanged: {
                     var delta = mouse.y - pressY
+                    var across = Math.abs(mouse.x - pressX)
+                    if (!moved && across > 8 && across > Math.abs(delta))
+                        sideways = true
+                    if (sideways)
+                        return
                     if (Math.abs(delta) > 8)
                         moved = true
                     if (moved)
                         settingsList.contentY = pressContentY - delta
                 }
                 onReleased: {
+                    if (sideways) {
+                        if (mouse.x - pressX >= width * 0.15)
+                            app.backRequested()
+                        return
+                    }
                     if (!moved) {
                         var row = settingsList.indexAt(
                             settingsList.width / 2,

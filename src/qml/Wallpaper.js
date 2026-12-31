@@ -24,6 +24,10 @@ function renamedSource(value) {
     return value
 }
 
+// Drawn by the QML wallpapers, on the home screen and in the preview alike.
+var sceneCenterColor = "#888888"
+var sceneOuterColor = "#000000"
+
 function defaultSource(root) {
     return (root || shellRoot) + "full/000-flatmesh.jpg"
 }

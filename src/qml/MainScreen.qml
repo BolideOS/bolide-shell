@@ -58,8 +58,8 @@ Item {
 
     AppLauncherBackground { id: alb }
 
-    property var defaultCenterColor: alb.centerColor("/usr/share/bolide-launcher/default-colors.desktop")
-    property var defaultOuterColor: alb.outerColor("/usr/share/bolide-launcher/default-colors.desktop")
+    property var defaultCenterColor: Wallpaper.sceneCenterColor
+    property var defaultOuterColor: Wallpaper.sceneOuterColor
 
     property var bgCenterColor: defaultCenterColor
     property var bgOuterColor: defaultOuterColor

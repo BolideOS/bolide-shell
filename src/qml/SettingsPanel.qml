@@ -406,6 +406,11 @@ Item {
             function onMenuReadyChanged() {
                 settingsPanel.reportVisible()
             }
+            function onBackRequested() {
+                if (!settingsPanel.directWorkoutsActive
+                        && !settingsPanel.goBack())
+                    settingsPanel.hide()
+            }
         }
     }
 

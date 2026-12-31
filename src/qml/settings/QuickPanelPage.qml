@@ -67,6 +67,7 @@ Item {
     // Layout properties
     property real rowHeight: UiScale.controlPx(Dims.h(18))
     property int draggedItemIndex: -1
+    readonly property bool reordering: draggedItemIndex !== -1
     property int targetIndex: -1
     property real dragYOffset: 0
     property var draggedToggle: null

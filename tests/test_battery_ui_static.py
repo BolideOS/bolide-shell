@@ -113,7 +113,6 @@ class BatteryUiStaticTests(unittest.TestCase):
             "NightstandWatchfacePage",
             "UnitsPage",
             "GlancesPage",
-            "WallpaperPage",
             "WatchfacePage",
             "LauncherPage",
             "USBPage",
@@ -126,6 +125,8 @@ class BatteryUiStaticTests(unittest.TestCase):
         for page in detail_pages:
             if page != "WorkoutsPage":
                 self.assertIn(page + " {}", main)
+        self.assertRegex(
+            main, r"Component \{\s+id: wallpaperLayer\s+WallpaperPage \{")
         self.assertIn("property Component firstPage: firstPageComponent", main)
         self.assertIn("function push(component, properties)", main)
         self.assertIn("function pop(layer)", main)
