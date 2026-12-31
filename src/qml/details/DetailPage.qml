@@ -111,11 +111,11 @@ Item {
 
     FontMetrics { id: labelMetrics; font: GlanceStyle.detailLabelFont }
 
-    MouseArea {
+    DetailTapArea {
         objectName: "detailAction"
         anchors.fill: parent
         enabled: !!(page.spec && page.spec.action)
-        onClicked: page.actionTriggered(String(page.spec.action))
+        onTapped: page.actionTriggered(String(page.spec.action))
     }
 
     // The header lines are placed by plain bindings, not by a Column: a

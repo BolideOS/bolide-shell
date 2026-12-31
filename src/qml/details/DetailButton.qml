@@ -56,11 +56,11 @@ Item {
             }
         }
 
-        MouseArea {
+        DetailTapArea {
             id: area
             objectName: "detailButtonArea"
             anchors.fill: parent
-            onClicked: root.actionTriggered(String(root.spec.action || ""))
+            onTapped: root.actionTriggered(String(root.spec.action || ""))
         }
     }
 }

@@ -115,7 +115,7 @@ Item {
                     color: GlanceStyle.pressed
                 }
 
-                MouseArea {
+                DetailTapArea {
                     id: tapArea
                     objectName: "detailRowAction"
                     anchors.fill: parent
@@ -123,7 +123,7 @@ Item {
                     anchors.leftMargin: -GlanceStyle.detailSideInset
                     anchors.rightMargin: -GlanceStyle.detailSideInset
                     enabled: row.tappable
-                    onClicked: root.actionTriggered(String(modelData.action))
+                    onTapped: root.actionTriggered(String(modelData.action))
                 }
 
                 Icon {

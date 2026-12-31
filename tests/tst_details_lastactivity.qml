@@ -511,6 +511,27 @@ TestCase {
         compare(stack.layers.length, 1)
     }
 
+    function test_sideways_swipe_is_not_a_tap() {
+        var pager = openDetail()
+        var page = showPage(pager, 0)
+        mouseDrag(page, 260, 170, -200, 0, Qt.LeftButton, Qt.NoModifier, 10)
+        compare(stack.layers.length, 1)
+        page = showPage(pager, 1)
+        mouseDrag(findChild(page, "detailButtonArea"), 220, 40, -180, 0,
+                  Qt.LeftButton, Qt.NoModifier, 10)
+        compare(fitnessHost.workoutsRequests, 0)
+        page = showPage(pager, 2)
+        mouseDrag(findAll(page, "detailRowAction")[0], 260, 30, -200, 0,
+                  Qt.LeftButton, Qt.NoModifier, 10)
+        compare(stack.layers.length, 1)
+        // A finger that wobbles is still a tap.
+        var other = findAll(page, "detailRowAction")[1]
+        mousePress(other, 160, 30)
+        mouseMove(other, 175, 35)
+        mouseRelease(other, 175, 35)
+        compare(stack.layers.length, 2)
+    }
+
     // ---- Map geometry ---------------------------------------------------
 
     function test_track_projection_is_north_up_and_keeps_aspect() {

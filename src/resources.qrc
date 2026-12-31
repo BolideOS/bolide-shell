@@ -53,6 +53,7 @@
         <file alias="details/DetailRows.qml">qml/details/DetailRows.qml</file>
         <file alias="details/DetailStrip.qml">qml/details/DetailStrip.qml</file>
         <file alias="details/DetailText.qml">qml/details/DetailText.qml</file>
+        <file alias="details/DetailTapArea.qml">qml/details/DetailTapArea.qml</file>
         <file alias="details/DetailTrend.qml">qml/details/DetailTrend.qml</file>
         <file alias="details/DetailModel.js">qml/details/DetailModel.js</file>
         <file alias="details/DetailLayout.js">qml/details/DetailLayout.js</file>
