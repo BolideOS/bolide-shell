@@ -1025,11 +1025,10 @@ class BatteryUiStaticTests(unittest.TestCase):
             self.assertIn(method, health)
         self.assertNotRegex(health, r"\bTimer\s*\{")
         self.assertIn("ten_minute_burst", health)
-        self.assertIn("HRV: unsupported on Beluga", health)
-        self.assertIn("SpO2: unsupported on Beluga", health)
+        self.assertIn("HRV and SpO2 are not supported on this watch", health)
         profile_edit = self.read(SETTINGS / "ProfileEditPage.qml")
-        self.assertIn("HRV: unsupported on Beluga", profile_edit)
-        self.assertIn("SpO2: unsupported on Beluga", profile_edit)
+        self.assertIn("HRV: not supported", profile_edit)
+        self.assertIn("SpO2: not supported", profile_edit)
         self.assertNotIn('updateSensor("spo2"', profile_edit)
 
     def test_failed_health_write_is_visible_and_rolled_back(self):
@@ -1227,8 +1226,8 @@ class BatteryUiStaticTests(unittest.TestCase):
         helper = self.read(SETTINGS / "BatteryUi.js")
         self.assertIn("BatteryUi.retentionValues", health)
         self.assertIn("customRetentionDays", health)
-        self.assertIn("Custom retention", health)
-        self.assertIn("saved value:", health)
+        self.assertIn("Other number of days", health)
+        self.assertIn("retentionLabel(customRetentionDays)", health)
         self.assertIn("function retentionValues", helper)
 
     def test_display_off_hides_and_resets_retained_settings(self):

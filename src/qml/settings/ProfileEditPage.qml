@@ -380,7 +380,7 @@ Item {
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
                 wrapMode: Text.WordWrap
-                text: qsTr("HRV: unsupported on Beluga")
+                text: qsTr("HRV: not supported")
                 font.pixelSize: UiScale.textPx(Dims.l(5))
                 font.family: UiScale.fontFamily || Theme.fontFamily
                 opacity: 0.65
@@ -392,7 +392,7 @@ Item {
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
                 wrapMode: Text.WordWrap
-                text: qsTr("SpO2: unsupported on Beluga")
+                text: qsTr("SpO2: not supported")
                 font.pixelSize: UiScale.textPx(Dims.l(5))
                 font.family: UiScale.fontFamily || Theme.fontFamily
                 opacity: 0.65

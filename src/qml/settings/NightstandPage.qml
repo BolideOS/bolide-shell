@@ -140,10 +140,12 @@ Item {
 
     Flickable {
         anchors {
-            fill: parent
+            left: parent.left
+            right: parent.right
+            top: pageTitle.bottom
+            bottom: parent.bottom
             leftMargin: DeviceSpecs.hasRoundScreen ? Dims.w(7) : Dims.w(2)
             rightMargin: DeviceSpecs.hasRoundScreen ? Dims.w(7) : Dims.w(2)
-            topMargin: Dims.l(10)
             bottomMargin: Dims.h(3)
         }
         contentHeight: onOffSettings.implicitHeight
@@ -155,12 +157,11 @@ Item {
         Column {
             id: onOffSettings
             width: parent.width
-            topPadding: Dims.l(15)
             bottomPadding: DeviceSpecs.hasRoundScreen ? Dims.h(14) : Dims.h(8)
 
             AdaptiveLabeledSwitch {
                 //% "Enable"
-                text: qsTr("Nightstand Enable")
+                text: qsTr("Enable")
                 width: parent.width
                 height: Math.max(rowHeight, implicitHeight)
                 checked: nightstandEnabled.value
@@ -184,7 +185,7 @@ Item {
 
                 AdaptiveLabel {
                     //% "Brightness"
-                    text: qsTr("Nightstand Brightness")
+                    text: qsTr("Brightness")
                     width: parent.width
                     height: Math.max(
                         Dims.l(12), implicitHeight + Dims.h(2))
@@ -206,7 +207,7 @@ Item {
 
                 AdaptiveLabel {
                     //% "Delay"
-                    text: qsTr("Nightstand Delay")
+                    text: qsTr("Delay")
                     width: parent.width
                     height: Math.max(
                         Dims.l(12), implicitHeight + Dims.h(2))
@@ -248,6 +249,7 @@ Item {
                     anchors.horizontalCenter: parent.horizontalCenter
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.WordWrap
+                    visible: powerdDisplay.inputPolicySupported
                     text: profileAodStatus()
                     color: profileFault ? Theme.healthBad : Theme.textSecondary
                     font.pixelSize: UiScale.textPx(Dims.l(4))
@@ -313,7 +315,7 @@ Item {
                 width: parent.width
                 height: Math.max(rowHeight, implicitHeight)
                 //% "Custom watchface"
-                text: qsTr("Nightstand Custom Watchface")
+                text: qsTr("Custom watchface")
                 checked: nightstandUseCustomWatchface.value
                 opacity: nightstandEnabled.value ? 1.0 : 0.4
                 onToggled: {
@@ -327,7 +329,7 @@ Item {
                 width: parent.width
                 height: Math.max(rowHeight, implicitHeight)
                 //% "Select watchface"
-                text: qsTr("Nightstand Watchface")
+                text: qsTr("Select watchface")
                 icon: "ios-arrow-dropright"
                 opacity: nightstandEnabled.value && nightstandUseCustomWatchface.value ? 1.0 : 0.4
                 enabled: nightstandEnabled.value && nightstandUseCustomWatchface.value
@@ -339,6 +341,7 @@ Item {
     }
 
     PageTitle {
+        id: pageTitle
         text: qsTr("Nightstand")
     }
 

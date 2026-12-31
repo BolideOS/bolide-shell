@@ -729,6 +729,7 @@ Item {
                     nightstandAodOverrideFault.value = ""
                 } else if (!nightstandAodOverrideActive.value) {
                     nightstandAodOverrideApplied.value = false
+                    nightstandAodOverrideFault.value = ""
                 }
                 return
             }

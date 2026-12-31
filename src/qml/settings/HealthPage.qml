@@ -22,14 +22,15 @@ Item {
     property string saveFault: ""
     property int snapshotTimeMs: 0
     property int customRetentionDays: 30
+    property bool showDetails: false
     readonly property bool controlsEnabled: settingsLoaded && serviceAvailable
         && !saving && !confirmationPending
     readonly property var hrModeLabels: [
         qsTr("Off"),
-        qsTr("10-minute burst"),
-        qsTr("Low (30 minutes)"),
-        qsTr("Medium (5 minutes)"),
-        qsTr("High (1 minute)")
+        qsTr("Every 10 minutes"),
+        qsTr("Every 30 minutes"),
+        qsTr("Every 5 minutes"),
+        qsTr("Every minute")
     ]
     readonly property var hrModeValues: [
         "off", "ten_minute_burst", "low", "medium", "high"
@@ -234,8 +235,10 @@ Item {
     Flickable {
         id: contentFlickable
         anchors {
-            fill: parent
-            topMargin: Dims.h(15)
+            left: parent.left
+            right: parent.right
+            top: pageTitle.bottom
+            bottom: parent.bottom
             leftMargin: DeviceSpecs.hasRoundScreen ? Dims.w(7) : Dims.w(2)
             rightMargin: DeviceSpecs.hasRoundScreen ? Dims.w(7) : Dims.w(2)
             bottomMargin: Dims.h(3)
@@ -298,7 +301,7 @@ Item {
                 height: Math.max(
                     UiScale.controlPx(Dims.h(16)), implicitHeight)
                 enabled: controlsEnabled && draftSettings.enabled
-                text: qsTr("Hardware step counter")
+                text: qsTr("Step counter")
                 checked: draftSettings.steps.enabled
                 onToggled: {
                     if (controlsEnabled
@@ -315,7 +318,7 @@ Item {
                 height: Math.max(
                     UiScale.controlPx(Dims.h(16)), implicitHeight)
                 enabled: controlsEnabled && draftSettings.enabled
-                text: qsTr("Heart-rate mode")
+                text: qsTr("Heart rate")
                 valueArray: hrModeLabels
                 currentValue: {
                     var mode = BatteryUi.heartRateMode(draftSettings)
@@ -337,7 +340,7 @@ Item {
                 height: Math.max(
                     UiScale.controlPx(Dims.h(16)), implicitHeight)
                 enabled: controlsEnabled
-                text: qsTr("Retention")
+                text: qsTr("Keep data for")
                 valueArray: retentionLabelList()
                 currentValue: retentionLabel(draftSettings.retention_days)
                 onValueChanged: {
@@ -357,7 +360,7 @@ Item {
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap
-                text: qsTr("Custom retention")
+                text: qsTr("Other number of days")
                 font.pixelSize: UiScale.textPx(Dims.l(5))
                 font.family: UiScale.fontFamily || Theme.fontFamily
             }
@@ -375,26 +378,13 @@ Item {
                 onValueEdited: customRetentionDays = value
             }
 
-            AdaptiveLabel {
-                width: parent.width * 0.88
-                anchors.horizontalCenter: parent.horizontalCenter
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap
-                text: qsTr("Editor: %1 valid days (saved value: %2)")
-                    .arg(customRetentionDays)
-                    .arg(draftSettings.retention_days)
-                font.pixelSize: UiScale.textPx(Dims.l(4))
-                font.family: UiScale.fontFamily || Theme.fontFamily
-                opacity: 0.75
-            }
-
             AdaptiveActionButton {
                 width: parent.width
                 height: Math.max(
                     UiScale.controlPx(Dims.h(14)), implicitHeight)
                 enabled: controlsEnabled
                     && customRetentionDays !== draftSettings.retention_days
-                text: qsTr("Apply custom retention")
+                text: qsTr("Keep %1").arg(retentionLabel(customRetentionDays))
                 icon: "ios-checkmark"
                 onClicked: saveHealthSettings(BatteryUi.withRetentionDays(
                     draftSettings, customRetentionDays))
@@ -407,18 +397,7 @@ Item {
                 anchors.horizontalCenter: parent.horizontalCenter
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap
-                text: qsTr("HRV: unsupported on Beluga")
-                font.pixelSize: UiScale.textPx(Dims.l(5))
-                font.family: UiScale.fontFamily || Theme.fontFamily
-                opacity: 0.65
-            }
-
-            AdaptiveLabel {
-                width: parent.width * 0.88
-                anchors.horizontalCenter: parent.horizontalCenter
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap
-                text: qsTr("SpO2: unsupported on Beluga")
+                text: qsTr("HRV and SpO2 are not supported on this watch")
                 font.pixelSize: UiScale.textPx(Dims.l(5))
                 font.family: UiScale.fontFamily || Theme.fontFamily
                 opacity: 0.65
@@ -426,107 +405,105 @@ Item {
 
             RowSeparator {}
 
-            AdaptiveLabel {
+            AdaptiveActionButton {
+                objectName: "healthDetailsButton"
                 width: parent.width
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap
-                text: qsTr("Applied diagnostics")
-                font.pixelSize: UiScale.textPx(Dims.l(7))
-                font.family: UiScale.fontFamily || Theme.fontFamily
-                font.weight: Font.DemiBold
+                height: Math.max(
+                    UiScale.controlPx(Dims.h(14)), implicitHeight)
+                text: root.showDetails
+                    ? qsTr("Hide sensor details") : qsTr("Sensor details")
+                icon: root.showDetails ? "ios-arrow-up" : "ios-arrow-down"
+                onClicked: root.showDetails = !root.showDetails
             }
 
-            AdaptiveLabel {
-                width: parent.width * 0.88
-                anchors.horizontalCenter: parent.horizontalCenter
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap
-                visible: text !== ""
-                text: BatteryUi.workoutSummary(currentState)
-                color: Theme.healthGood
-                font.pixelSize: UiScale.textPx(Dims.l(4.5))
-                font.family: UiScale.fontFamily || Theme.fontFamily
-            }
+            Column {
+                objectName: "healthDetails"
+                width: parent.width
+                spacing: parent.spacing
+                visible: root.showDetails
 
-            AdaptiveLabel {
-                width: parent.width * 0.88
-                anchors.horizontalCenter: parent.horizontalCenter
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap
-                text: BatteryUi.backendSummary(sensorDiagnostics)
-                font.pixelSize: UiScale.textPx(Dims.l(4.5))
-                font.family: UiScale.fontFamily || Theme.fontFamily
-            }
+                AdaptiveLabel {
+                    width: parent.width * 0.88
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                    visible: text !== ""
+                    text: BatteryUi.workoutSummary(currentState)
+                    color: Theme.healthGood
+                    font.pixelSize: UiScale.textPx(Dims.l(4.5))
+                    font.family: UiScale.fontFamily || Theme.fontFamily
+                }
 
-            AdaptiveLabel {
-                width: parent.width * 0.88
-                anchors.horizontalCenter: parent.horizontalCenter
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap
-                text: qsTr("HR lease: %1").arg(
-                    BatteryUi.leaseSummary(sensorDiagnostics, "heart_rate"))
-                font.pixelSize: UiScale.textPx(Dims.l(4.5))
-                font.family: UiScale.fontFamily || Theme.fontFamily
-            }
+                AdaptiveLabel {
+                    width: parent.width * 0.88
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                    text: BatteryUi.backendSummary(sensorDiagnostics)
+                    font.pixelSize: UiScale.textPx(Dims.l(4.5))
+                    font.family: UiScale.fontFamily || Theme.fontFamily
+                }
 
-            AdaptiveLabel {
-                width: parent.width * 0.88
-                anchors.horizontalCenter: parent.horizontalCenter
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap
-                text: qsTr("HR: %1; last miss: %2").arg(
-                    BatteryUi.sampleAgeLabel(
-                        sensorDiagnostics.health
-                            ? sensorDiagnostics.health.last_hr_source_ts_ms : 0,
-                        snapshotTimeMs)).arg(BatteryUi.hrMissReason(sensorDiagnostics))
-                font.pixelSize: UiScale.textPx(Dims.l(4.5))
-                font.family: UiScale.fontFamily || Theme.fontFamily
-            }
+                AdaptiveLabel {
+                    width: parent.width * 0.88
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                    text: qsTr("HR lease: %1").arg(
+                        BatteryUi.leaseSummary(sensorDiagnostics, "heart_rate"))
+                    font.pixelSize: UiScale.textPx(Dims.l(4.5))
+                    font.family: UiScale.fontFamily || Theme.fontFamily
+                }
 
-            AdaptiveLabel {
-                width: parent.width * 0.88
-                anchors.horizontalCenter: parent.horizontalCenter
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap
-                text: qsTr("Step lease: %1").arg(
-                    BatteryUi.leaseSummary(sensorDiagnostics, "step_count"))
-                font.pixelSize: UiScale.textPx(Dims.l(4.5))
-                font.family: UiScale.fontFamily || Theme.fontFamily
-            }
+                AdaptiveLabel {
+                    width: parent.width * 0.88
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                    text: qsTr("HR: %1; last miss: %2").arg(
+                        BatteryUi.sampleAgeLabel(
+                            sensorDiagnostics.health
+                                ? sensorDiagnostics.health.last_hr_source_ts_ms : 0,
+                            snapshotTimeMs)).arg(BatteryUi.hrMissReason(sensorDiagnostics))
+                    font.pixelSize: UiScale.textPx(Dims.l(4.5))
+                    font.family: UiScale.fontFamily || Theme.fontFamily
+                }
 
-            AdaptiveLabel {
-                width: parent.width * 0.88
-                anchors.horizontalCenter: parent.horizontalCenter
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap
-                text: qsTr("Steps: %1; last miss: %2").arg(
-                    BatteryUi.sampleAgeLabel(
-                        sensorDiagnostics.health
-                            ? sensorDiagnostics.health.last_step_source_ts_ms : 0,
-                        snapshotTimeMs)).arg(BatteryUi.stepMissReason(sensorDiagnostics))
-                font.pixelSize: UiScale.textPx(Dims.l(4.5))
-                font.family: UiScale.fontFamily || Theme.fontFamily
-            }
+                AdaptiveLabel {
+                    width: parent.width * 0.88
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                    text: qsTr("Step lease: %1").arg(
+                        BatteryUi.leaseSummary(sensorDiagnostics, "step_count"))
+                    font.pixelSize: UiScale.textPx(Dims.l(4.5))
+                    font.family: UiScale.fontFamily || Theme.fontFamily
+                }
 
-            AdaptiveLabel {
-                width: parent.width * 0.88
-                anchors.horizontalCenter: parent.horizontalCenter
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap
-                text: qsTr("Diagnostic snapshot only; no background polling")
-                font.pixelSize: UiScale.textPx(Dims.l(4))
-                font.family: UiScale.fontFamily || Theme.fontFamily
-                opacity: 0.6
+                AdaptiveLabel {
+                    width: parent.width * 0.88
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                    text: qsTr("Steps: %1; last miss: %2").arg(
+                        BatteryUi.sampleAgeLabel(
+                            sensorDiagnostics.health
+                                ? sensorDiagnostics.health.last_step_source_ts_ms : 0,
+                            snapshotTimeMs)).arg(BatteryUi.stepMissReason(sensorDiagnostics))
+                    font.pixelSize: UiScale.textPx(Dims.l(4.5))
+                    font.family: UiScale.fontFamily || Theme.fontFamily
+                }
             }
 
             AdaptiveActionButton {
                 width: parent.width
                 height: Math.max(
                     UiScale.controlPx(Dims.h(14)), implicitHeight)
+                visible: root.showDetails || confirmationPending
                 enabled: !saving
                 text: confirmationPending
                     ? qsTr("Verify pending settings")
-                    : qsTr("Refresh diagnostics")
+                    : qsTr("Refresh")
                 icon: "ios-refresh"
                 onClicked: root.refresh()
             }
@@ -545,6 +522,7 @@ Item {
     }
 
     PageTitle {
+        id: pageTitle
         text: qsTr("Health")
     }
 
