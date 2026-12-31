@@ -367,7 +367,9 @@ Item {
     Loader {
         id: settingsLoader
         z: 1
+        // The menu exists before the page requested on top of it does.
         visible: !settingsPanel.directWorkoutsActive
+                 && settingsPanel.pendingPage === ""
         anchors.fill: parent
         asynchronous: true
         active: false
