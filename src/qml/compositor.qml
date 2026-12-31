@@ -428,8 +428,6 @@ Item {
                 return
             }
             window.userData = w
-            w.appFile = Desktop.launchAppFile
-            Desktop.launchAppFile = ""
 
             if (isHomeWindow) {
                 parent.z = Qt.binding(function() {
@@ -444,6 +442,8 @@ Item {
                 comp.homeWindow = w
                 setCurrentWindow(homeWindow)
             } else if (!isNotificationWindow && !isAgentWindow && !isDialogWindow) {
+                w.appFile = Desktop.launchAppFile
+                Desktop.launchAppFile = ""
                 var oldCached = Desktop.cachedWindows[window.title]
                 if (oldCached && oldCached.window) {
                     console.warn("[LAUNCH] cleaning up old cached window for '" + window.title + "'")
