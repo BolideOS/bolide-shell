@@ -241,7 +241,7 @@ Item {
         interval: 10000
         repeat: true
         running: openApp.displayOffAtMs > 0
-                 && (comp.appActive || settingsPanel.active)
+                 && ((comp && comp.appActive) || settingsPanel.active)
         onTriggered: openApp.dropStale()
     }
 
