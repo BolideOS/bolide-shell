@@ -42,10 +42,29 @@ Item {
             powerd.load()
     }
 
+    // The same icons as on the Workouts page. bolide-fitness ships its own.
+    function workoutIcon(type) {
+        switch (type) {
+        case "outdoor_run": return "ios-run"
+        case "outdoor_walk": return "ios-walk"
+        case "indoor_run": return "bolide-sport-indoor-run"
+        case "treadmill": return "bolide-sport-treadmill"
+        case "hike": return "ios-hike"
+        case "ultra_hike": return "bolide-sport-mountain"
+        case "cycling": return "ios-bicycle"
+        case "swimming": return "bolide-sport-swim"
+        case "strength": return "bolide-sport-strength"
+        case "yoga": return "bolide-sport-yoga"
+        }
+        return "ios-stopwatch"
+    }
+
     function workoutName(type) {
         switch (type) {
         //% "Outdoor run"
         case "outdoor_run": return qsTr("Outdoor run")
+        //% "Walk"
+        case "outdoor_walk": return qsTr("Walk")
         //% "Indoor run"
         case "indoor_run": return qsTr("Indoor run")
         //% "Treadmill"
@@ -173,7 +192,7 @@ Item {
                     height: Math.max(root.rowHeight, implicitHeight)
                     title: root.workoutName(modelData.type)
                     subtitle: root.profileName(modelData.profileId)
-                    iconName: "ios-walk"
+                    iconName: root.workoutIcon(modelData.type)
                     onClicked: {
                         if (root.choices !== null)
                             layerStack.push(choiceLayer, {

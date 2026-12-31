@@ -363,8 +363,8 @@ function bandEstimate(minPerHour, maxPerHour) {
 // ─── Workout power profiles ───────────────────────────────────────────
 
 var workoutTypeOrder = [
-    "outdoor_run", "indoor_run", "treadmill", "hike", "ultra_hike",
-    "cycling", "swimming", "strength", "yoga", "other"
+    "outdoor_run", "outdoor_walk", "hike", "cycling", "ultra_hike",
+    "indoor_run", "treadmill", "swimming", "strength", "yoga", "other"
 ]
 
 function parsedJson(text) {

@@ -6,7 +6,7 @@
  * takes the drags along its own axis, so the others end here as clicks.
  */
 
-import QtQuick 2.15
+import QtQuick 2.12
 import org.asteroid.controls 1.0
 
 MouseArea {

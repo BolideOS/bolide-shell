@@ -239,7 +239,7 @@ Item {
                 Icon {
                     objectName: "lowPowerStepsIcon"
                     anchors.horizontalCenter: parent.horizontalCenter
-                    name: "ios-fitness-outline"
+                    name: "ios-walk"
                     color: face.statColor
                     width: content.unit * 0.08
                     height: width

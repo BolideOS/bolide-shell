@@ -128,7 +128,7 @@ function driversPage(d, ctx) {
           "icon": "ios-moon-outline", "color": "sleep" },
         { "label": "Recovery", "sub": recoverySub,
           "value": share(componentOf(d, "recovery")),
-          "icon": "ios-fitness-outline", "color": "green" },
+          "icon": "ios-battery-charging", "color": "green" },
         { "label": "Training load", "sub": loadSub,
           "value": share(componentOf(d, "load")),
           "icon": "ios-pulse-outline", "color": "purple" },

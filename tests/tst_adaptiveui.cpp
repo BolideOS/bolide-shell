@@ -127,22 +127,22 @@ static void servePowerd()
     reply("GetBatteryPrediction",
           R"({"charging":false,"hours_remaining":52})");
     reply("GetWorkoutProfiles",
-          R"({"outdoor_run":"health_outdoor","indoor_run":"health_indoor",)"
+          R"({"outdoor_run":"health_outdoor","outdoor_walk":"health_indoor","indoor_run":"health_indoor",)"
           R"("treadmill":"health_indoor","hike":"hike_balanced",)"
           R"("ultra_hike":"ultra_saver_outdoor","swimming":"week"})");
     reply("GetWorkoutProfileChoices",
           R"([{"id":"week","name":"Normal",)"
           R"("description":"Steps, and heart rate every 10 minutes. Same as every day."},)"
-          R"({"id":"health_indoor","name":"Indoor",)"
-          R"("description":"Steps, and heart rate every second."},)"
-          R"({"id":"health_outdoor","name":"Outdoor",)"
+          R"({"id":"health_indoor","name":"GPS off",)"
+          R"("description":"Steps, and heart rate every second. For walks and indoors."},)"
+          R"({"id":"health_outdoor","name":"GPS on",)"
           R"("description":"Steps, heart rate every second and GPS."},)"
-          R"({"id":"hike_balanced","name":"Long hike",)"
+          R"({"id":"hike_balanced","name":"GPS on, long hike",)"
           R"("description":"GPS every minute, heart rate every 15 seconds. Saves battery."},)"
-          R"({"id":"ultra_saver_outdoor","name":"Ultra hike",)"
+          R"({"id":"ultra_saver_outdoor","name":"GPS on, ultra hike",)"
           R"("description":"GPS every minute, heart rate every 30 minutes. Lasts longest."},)"
-          R"({"id":"performance_outdoor","name":"Outdoor, phone linked",)"
-          R"("description":"Like Outdoor, and Bluetooth stays on. Uses the most battery."}])");
+          R"({"id":"performance_outdoor","name":"GPS on, phone linked",)"
+          R"("description":"Like GPS on, and Bluetooth stays on. Uses the most battery."}])");
 }
 
 class MockDBusInterface : public QObject

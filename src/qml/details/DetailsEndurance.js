@@ -65,7 +65,7 @@ function predictedPage(d, ctx) {
         { "label": "Course", "sub": course && course.t
                   ? M.dateText(course.t) : "",
           "value": courseText(course, ctx),
-          "icon": "ios-trail-sign-outline", "color": accent },
+          "icon": "ios-trending-up", "color": accent },
         { "label": "Last time", "sub": "On that hike",
           "value": isNumber(d.previousSec) ? M.clockText(d.previousSec) : "--",
           "icon": "ios-time-outline", "color": "blue" },

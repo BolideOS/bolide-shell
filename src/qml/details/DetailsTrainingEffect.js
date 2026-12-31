@@ -95,7 +95,7 @@ function workoutPage(d, ctx) {
         { "label": workoutName(d), "sub": when(d, ctx),
           "value": isNumber(d.durationSec) && d.durationSec > 0
                    ? M.clockText(d.durationSec) : "--",
-          "icon": "ios-fitness-outline", "color": accent },
+          "icon": "ios-run", "color": accent },
         { "label": "Training load",
           "sub": "Banister TRIMP",
           "value": isNumber(d.trimp) ? String(Math.round(d.trimp)) : "--",
