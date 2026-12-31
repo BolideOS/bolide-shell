@@ -141,8 +141,8 @@ static void servePowerd()
           R"("description":"GPS every minute, heart rate every 15 seconds. Saves battery."},)"
           R"({"id":"ultra_saver_outdoor","name":"Ultra hike",)"
           R"("description":"GPS every minute, heart rate every 30 minutes. Lasts longest."},)"
-          R"({"id":"performance_outdoor","name":"Outdoor, screen on",)"
-          R"("description":"Like Outdoor, and the screen stays on. Uses the most battery."}])");
+          R"({"id":"performance_outdoor","name":"Outdoor, phone linked",)"
+          R"("description":"Like Outdoor, and Bluetooth stays on. Uses the most battery."}])");
 }
 
 class MockDBusInterface : public QObject
