@@ -27,11 +27,6 @@ Item {
         history: ""
     }
 
-    Rectangle {
-        anchors.fill: parent
-        color: "#000000"
-    }
-
     Item {
         id: safe
         anchors.centerIn: parent

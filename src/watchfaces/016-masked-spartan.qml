@@ -30,7 +30,6 @@
 
 import QtQuick 2.12
 import QtQuick.Shapes 1.0
-import QtGraphicalEffects 1.0
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
 import org.bolide.ui 1.0
@@ -38,34 +37,18 @@ import org.bolide.ui 1.0
 Item {
     anchors.fill: parent
 
-    property string imgPath: "../watchfaces-img/funky-town-words-"
-
     Item {
         anchors.centerIn: parent
 
         height: parent.width > parent.height ? parent.height : parent.width
         width: height
 
-        Rectangle {
-            id: layer2mask
+        Item {
+            id: digits
 
             anchors.centerIn: parent
             width: parent.width * (nightstand ? .86 : 1)
             height: width
-            color: displayAmbient ? Qt.rgba(1, 1, 1, .8) : Qt.rgba(0, 0, 0, .8)
-            visible: true
-            opacity: .0
-            layer.enabled: true
-            layer.smooth: true
-            radius: DeviceSpecs.hasRoundScreen || nightstand ? width : 0
-        }
-
-        Rectangle {
-            id: _mask
-
-            anchors.fill: layer2mask
-            color: Qt.rgba(0, 1, 0, 0)
-            visible: true
 
             Text {
                 property real voffset: parent.height * .01
@@ -78,7 +61,9 @@ Item {
                     letterSpacing: -parent.width * .08
                     family: UiScale.fontFamily || "League Spartan"
                 }
-                color: Qt.rgba(1, 1, 1, 1)
+                color: displayAmbient ? "#CCFFFFFF" : "#FFFFFF"
+                style: displayAmbient ? Text.Normal : Text.Outline
+                styleColor: "#A0000000"
                 y: Math.max(
                     0, Math.min(
                         parent.height - height,
@@ -89,7 +74,6 @@ Item {
                           wallClock.time.toLocaleString(Qt.locale(), "hh ap").slice(0, 2).replace(/1/g," 1 ") }
                       else
                           wallClock.time.toLocaleString(Qt.locale(), "HH").replace(/1/g," 1 ")
-
 
             }
 
@@ -104,7 +88,9 @@ Item {
                     letterSpacing: -parent.width * .06
                     family: UiScale.fontFamily || "League Spartan"
                 }
-                color: Qt.rgba(1, 1, 1, 1)
+                color: displayAmbient ? "#CCFFFFFF" : "#FFFFFF"
+                style: displayAmbient ? Text.Normal : Text.Outline
+                styleColor: "#A0000000"
                 y: Math.max(
                     0, Math.min(
                         parent.height - height,
@@ -129,7 +115,9 @@ Item {
                 }
                 visible: use12H.value
                 lineHeight: .9
-                color: Qt.rgba(1, 1, 1, 1)
+                color: displayAmbient ? "#CCFFFFFF" : "#FFFFFF"
+                style: displayAmbient ? Text.Normal : Text.Outline
+                styleColor: "#A0000000"
                 horizontalAlignment: Text.AlignRight
                 text: wallClock.time.toLocaleString(Qt.locale("en_EN"), "ap").toLowerCase()
             }
@@ -148,7 +136,9 @@ Item {
                     family: UiScale.fontFamily || "League Spartan"
                 }
                 lineHeight: .7
-                color: Qt.rgba(1, 1, 1, 1)
+                color: displayAmbient ? "#CCFFFFFF" : "#FFFFFF"
+                style: displayAmbient ? Text.Normal : Text.Outline
+                styleColor: "#A0000000"
                 horizontalAlignment: Text.AlignRight
                 text: wallClock.time.toLocaleString(Qt.locale(), "<b>dd</b>").toLowerCase()
             }
@@ -167,30 +157,11 @@ Item {
                     family: UiScale.fontFamily || "League Spartan"
                 }
                 lineHeight: .7
-                color: Qt.rgba(1, 1, 1, 1)
+                color: displayAmbient ? "#CCFFFFFF" : "#FFFFFF"
+                style: displayAmbient ? Text.Normal : Text.Outline
+                styleColor: "#A0000000"
                 horizontalAlignment: Text.AlignRight
                 text: wallClock.time.toLocaleString(Qt.locale(), "MMM").toLowerCase()
-            }
-
-            layer.enabled: true
-            layer.samplerName: "maskSource"
-            layer.effect: ShaderEffect {
-                property variant source: layer2mask
-                property bool keepInner: displayAmbient
-                fragmentShader: "
-                        varying highp vec2 qt_TexCoord0;
-                        uniform highp float qt_Opacity;
-                        uniform lowp sampler2D source;
-                        uniform lowp sampler2D maskSource;
-                        uniform bool keepInner;
-                        void main(void) {
-                            if (keepInner) {
-                                gl_FragColor = texture2D(source, qt_TexCoord0.st) * (texture2D(maskSource, qt_TexCoord0.st).a) * qt_Opacity;
-                            } else {
-                                gl_FragColor = texture2D(source, qt_TexCoord0.st) * (1.0-texture2D(maskSource, qt_TexCoord0.st).a) * qt_Opacity;
-                            }
-                        }
-                    "
             }
         }
 

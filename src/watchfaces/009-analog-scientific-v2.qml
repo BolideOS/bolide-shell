@@ -125,33 +125,31 @@ Item {
                 antialiasing: true
                 anchors {
                     centerIn: parent
-                    verticalCenterOffset: -parent.height * .272
+                    verticalCenterOffset: -parent.height * .315
                 }
-                width: parent.width * .12
-                height: parent.height * .12
+                width: parent.width * .075
+                height: width
                 opacity: .7
 
                 Text {
                     id: asteroidSlogan
 
                     anchors {
-                        centerIn: parent
-                        verticalCenterOffset: -parent.height * .005
+                        horizontalCenter: parent.horizontalCenter
+                        top: parent.bottom
+                        topMargin: parent.height * .05
                     }
                     font {
-                        pixelSize: UiScale.textPx(parent.height * .31)
+                        pixelSize: UiScale.textPx(parent.height * .46)
                         family: UiScale.fontFamily || "Raleway"
                     }
-                    visible: !displayAmbient
                     color: "white"
                     horizontalAlignment: Text.AlignHCenter
                     text: "<b>BolideOS</b><br>Free Your Wrist"
                 }
                 MouseArea {
                     anchors.fill: parent
-                    onPressAndHold: asteroidLogo.visible ?
-                                        asteroidLogo.visible = false :
-                                        asteroidLogo.visible = true
+                    onPressAndHold: asteroidLogo.visible = !asteroidLogo.visible
                 }
             }
 
@@ -513,42 +511,37 @@ Item {
                 Text {
                     id: batteryDisplay
 
-                    anchors.centerIn: parent
+                    anchors {
+                        centerIn: parent
+                        verticalCenterOffset: parent.height * .05
+                    }
                     renderType: Text.NativeRendering
                     font {
                         pixelSize: Math.min(
                             UiScale.textPx(
-                                parent.height *
-                                (batteryDisplay.text === "100"
-                                 ? 0.46 : .48)),
-                            parent.height * .60)
+                                parent.height * (text.length > 3 ? .32 : .38)),
+                            parent.height * .42)
                         family: UiScale.fontFamily || "Outfit"
-                        styleName:"Thin"
+                        styleName:"Light"
                     }
                     color: "#ffffffff"
-                    text: batteryChargePercentage.known ? batteryChargePercentage.displayText : "--"
+                    text: batteryChargePercentage.displayText
+                }
 
-                    Text {
-                         id: batteryPercent
-
-                         anchors {
-                             centerIn: batteryDisplay
-                             verticalCenterOffset: parent.height*.34
-                         }
-                         font {
-                             pixelSize: UiScale.textPx(parent.height * .194)
-                             family: UiScale.fontFamily || "Open Sans"
-                             styleName:"Regular"
-                         }
-                         renderType: Text.NativeRendering
-                         horizontalAlignment: Text.AlignHCenter
-                         lineHeightMode: Text.FixedHeight
-                         lineHeight: parent.height * .94
-                         color: !displayAmbient ?
-                                    "#bbffffff" :
-                                    "#55ffffff"
-                         text: "BAT<br>%"
-                     }
+                Text {
+                    anchors {
+                        horizontalCenter: parent.horizontalCenter
+                        bottom: batteryDisplay.top
+                        bottomMargin: -batteryDisplay.height * .16
+                    }
+                    font {
+                        pixelSize: UiScale.textPx(parent.height * .14)
+                        family: UiScale.fontFamily || "Open Sans"
+                        styleName:"Regular"
+                    }
+                    renderType: Text.NativeRendering
+                    color: !displayAmbient ? "#bbffffff" : "#55ffffff"
+                    text: "BAT"
                 }
             }
         }

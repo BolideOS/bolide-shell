@@ -24,6 +24,7 @@ import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
 import org.bolide.theme 1.0
 import org.bolide.shellui 1.0
+import "../FaceNames.js" as FaceNames
 import "../Wallpaper.js" as Wallpaper
 import Nemo.Configuration 1.0
 import Nemo.Time 1.0
@@ -61,11 +62,14 @@ Item {
         selectionCommitted(source)
     }
 
+    readonly property real nameHeight: UiScale.textPx(Dims.l(8))
+
     GridView {
         id: grid
         objectName: "watchfacePreviewGrid"
         cellWidth: width / 2
         cellHeight: Math.max(Dims.h(36), UiScale.controlPx(88))
+            + watchfaceSelector.nameHeight
         anchors.fill: parent
         clip: true
 
@@ -111,15 +115,19 @@ Item {
         delegate: Component {
 
             Item {
+                id: cell
                 width: grid.cellWidth
                 height: grid.cellHeight
+
+                readonly property bool selected:
+                    watchface === folderModel.folder + "/" + fileName
 
                 Rectangle {
                     id: maskArea
 
                     width: Dims.w(40)
-                    height: grid.cellHeight
-                    anchors.centerIn: parent
+                    height: parent.height - watchfaceSelector.nameHeight
+                    anchors.horizontalCenter: parent.horizontalCenter
                     color: "transparent"
                     radius: DeviceSpecs.hasRoundScreen ?
                                 width :
@@ -174,17 +182,10 @@ Item {
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter
                         wrapMode: Text.WordWrap
-                        text: fileName.replace(/\.qml$/, "")
+                        text: qsTr("No preview")
                         color: Theme.textPrimary
                         font.pixelSize: UiScale.textPx(Dims.l(3.5))
                         font.family: Theme.fontFamily
-                    }
-
-                    MouseArea {
-                        z: 10
-                        anchors.fill: parent
-                        onClicked: watchfaceSelector.selectSource(
-                            folderModel.folder + "/" + fileName)
                     }
 
                     Image {
@@ -205,7 +206,7 @@ Item {
                         anchors.fill: parent
                         fillMode: Image.PreserveAspectFit
                         visible: opacity
-                        opacity: watchface === folderModel.folder + "/" + fileName ? 1 : 0
+                        opacity: cell.selected ? 1 : 0
                         source: opacity > 0
                             && FileInfo.exists(wallpaperPreviewImg)
                             ? wallpaperPreviewImg : ""
@@ -217,8 +218,7 @@ Item {
                         anchors.fill: wallpaperBack
                         radius: maskArea.radius
                         color: Wallpaper.solidColor(wallpaperSource.value)
-                        visible:
-                            watchface === folderModel.folder + "/" + fileName
+                        visible: cell.selected
                             && Wallpaper.isSolid(wallpaperSource.value)
                     }
 
@@ -234,15 +234,43 @@ Item {
                     }
                 }
 
+                AdaptiveLabel {
+                    objectName: "watchfaceName"
+                    anchors {
+                        horizontalCenter: parent.horizontalCenter
+                        top: maskArea.bottom
+                    }
+                    width: parent.width * 0.96
+                    height: watchfaceSelector.nameHeight
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignTop
+                    text: FaceNames.label(fileName)
+                    color: cell.selected ? Theme.textAccent
+                                         : Theme.textPrimary
+                    font.pixelSize: UiScale.textPx(Dims.l(5))
+                    font.family: Theme.fontFamily
+                    font.bold: cell.selected
+                    fontSizeMode: Text.HorizontalFit
+                    minimumPixelSize: 12
+                    maximumLineCount: 1
+                }
+
+                MouseArea {
+                    z: 10
+                    anchors.fill: parent
+                    onClicked: watchfaceSelector.selectSource(
+                        folderModel.folder + "/" + fileName)
+                }
+
                 Icon {
                     name: "ios-checkmark-circle"
 
                     z: 100
                     width: parent.width * .3
                     height: width
-                    visible: watchface === folderModel.folder + "/" + fileName
+                    visible: cell.selected
                     anchors {
-                        bottom: parent.bottom
+                        bottom: maskArea.bottom
                         bottomMargin: DeviceSpecs.hasRoundScreen ?
                                           -parent.height * .03 :
                                           -parent.height * .08

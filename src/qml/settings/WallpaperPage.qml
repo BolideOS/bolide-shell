@@ -32,18 +32,13 @@ Item {
     id: root
 
     property string assetPath: "file:///usr/share/bolide-shell/wallpapers/"
-    property string configurationKey: "/desktop/bolide/background-filename"
-    property string defaultBackground: Wallpaper.defaultSource(assetPath)
-    // Only a watchface background can follow the shell wallpaper.
-    property bool offerWatchWallpaper: false
-    readonly property bool followsWallpaper:
-        Wallpaper.isFollowing(wallpaperSource.value)
+    readonly property bool pureBlack: wallpaperSource.value === Wallpaper.pureBlack
     readonly property var solidChoices: [
-        {name: qsTr("Black"), color: "#000000"},
         {name: qsTr("Midnight"), color: "#08101F"},
         {name: qsTr("Navy"), color: "#10284A"},
         {name: qsTr("Forest"), color: "#12382B"},
         {name: qsTr("Plum"), color: "#331933"},
+        {name: qsTr("Wine"), color: "#3A0D16"},
         {name: qsTr("Charcoal"), color: "#252525"}
     ]
 
@@ -61,6 +56,10 @@ Item {
     }
 
     function showSelected() {
+        if (pureBlack) {
+            grid.positionViewAtBeginning()
+            return
+        }
         for (var i = 0; i < folderModel.count; i++) {
             var file = folderModel.folder + "/" + folderModel.get(i, "fileName")
             var scene = folderModel.folder + "/"
@@ -77,8 +76,8 @@ Item {
         id: wallpaperSource
         objectName: "wallpaperSource"
 
-        key: root.configurationKey
-        defaultValue: root.defaultBackground
+        key: "/desktop/bolide/background-filename"
+        defaultValue: Wallpaper.defaultSource(assetPath)
     }
 
     FolderListModel {
@@ -109,33 +108,33 @@ Item {
         // The rows exist only after the model has told the view about them.
         onCountChanged: if (count > 0) Qt.callLater(root.showSelected)
 
+        // For a plain watchface without a picture behind it.
         header: Component {
             Item {
-                objectName: "watchWallpaperChoice"
+                objectName: "pureBlackChoice"
                 width: grid.width
-                height: root.offerWatchWallpaper ? UiScale.controlPx(88) : 0
-                visible: root.offerWatchWallpaper
+                height: UiScale.controlPx(88)
 
                 MouseArea {
                     anchors.fill: parent
-                    onClicked: root.previewRequested(Wallpaper.followSource)
+                    onClicked: root.previewRequested(Wallpaper.pureBlack)
                 }
 
                 Rectangle {
                     anchors.fill: parent
                     anchors.margins: 1
-                    color: "transparent"
+                    color: "#000000"
                     radius: 2
-                    border.width: root.followsWallpaper ? 3 : 1
-                    border.color: root.followsWallpaper
+                    border.width: root.pureBlack ? 3 : 1
+                    border.color: root.pureBlack
                         ? Theme.textPrimary : Theme.menuBorderColor
 
                     AdaptiveLabel {
                         anchors.centerIn: parent
-                        width: parent.width * 0.8
-                        text: qsTr("Watch wallpaper")
+                        width: parent.width * 0.6
+                        text: qsTr("Pure black")
                         color: Theme.textPrimary
-                        font.pixelSize: UiScale.textPx(Dims.l(5.5))
+                        font.pixelSize: UiScale.textPx(Dims.l(6))
                         font.family: Theme.fontFamily
                         font.bold: true
                         horizontalAlignment: Text.AlignHCenter
@@ -150,7 +149,7 @@ Item {
                         }
                         height: width
                         width: Math.min(parent.height * 0.5, Dims.w(10))
-                        visible: root.followsWallpaper
+                        visible: root.pureBlack
                     }
                 }
             }
@@ -187,6 +186,7 @@ Item {
                         Repeater {
                             model: root.solidChoices
                             delegate: Item {
+                                objectName: "solidWallpaper-" + modelData.color
                                 width: (solidPalette.width - 2 * solidPalette.spacing) / 3
                                 height: UiScale.controlPx(68)
 

@@ -29,8 +29,8 @@ import QtSensors 5.11
 import QtGraphicalEffects 1.0
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
-import Nemo.Configuration 1.0
-import 'weathericons.js' as WeatherIcons
+import "qrc:/qml/weathericons.js" as WeatherIcons
+import "qrc:/qml/glances" as Glances
 import org.bolide.ui 1.0
 
 Item {
@@ -61,15 +61,20 @@ Item {
     property string boxColor: "#E8DCB9" // Dutch White
     property string switchColor: "#A2D6F9" // Uranian Blue
 
-    // Set day to use in the weatherBox to today.
-    property int dayNb: 0
-
     function kelvinToTemperatureString(kelvin) {
-        var celsius = (kelvin - 273);
-        if(!useFahrenheit.value)
-            return celsius + "°";
-        else
-            return Math.round(((celsius) * 9 / 5) + 32) + "°";
+        var celsius = kelvin - 273
+        return Math.round(sky.fahrenheit ? celsius * 9 / 5 + 32 : celsius) + "°"
+    }
+
+    Glances.GlanceSourceWeather { id: sky }
+
+    // The forecast of today moves to the next stored day at midnight.
+    Connections {
+        target: wallClock
+        function onTimeChanged() {
+            if (new Date(sky.nowMs).getDate() !== wallClock.time.getDate())
+                sky.refresh()
+        }
     }
 
     Item {
@@ -308,7 +313,6 @@ Item {
             Item {
                 // Wrapper for weather related elements. Contains a weatherIcon and maxTemp display.
                 // "No weather data" text is shown when no data is available.
-                // ConfigurationValue depends on Nemo.Configuration 1.0
                 id: weatherBox
 
                 anchors {
@@ -318,33 +322,7 @@ Item {
                 width: boxSize
                 height: width
 
-                ConfigurationValue {
-                    id: timestampDay0
-
-                    key: "/org/asteroidos/weather/timestamp-day0"
-                    defaultValue: 0
-                }
-
-                ConfigurationValue {
-                    id: useFahrenheit
-
-                    key: "/org/bolideos/settings/use-fahrenheit"
-                    defaultValue: false
-                }
-
-                ConfigurationValue {
-                    id: owmId
-                    key: "/org/asteroidos/weather/day" + dayNb + "/id"
-                    defaultValue: 0
-                }
-
-                ConfigurationValue {
-                    id: maxTemp
-                    key: "/org/asteroidos/weather/day" + dayNb + "/max-temp"
-                    defaultValue: 0
-                }
-
-                property bool weatherSynced: maxTemp.value != 0
+                property bool weatherSynced: sky.patch.state === "ready"
 
                 Canvas {
                     id: weatherArc
@@ -386,7 +364,6 @@ Item {
                 }
 
                 Icon {
-                    // WeatherIcons depends on import 'weathericons.js' as WeatherIcons
                     id: iconDisplay
 
                     anchors {
@@ -397,7 +374,7 @@ Item {
                     height: width
                     opacity: activeContentOpacity
                     visible: weatherBox.weatherSynced
-                    name: WeatherIcons.getIconName(owmId.value)
+                    name: WeatherIcons.getIconName(sky.patch.id)
                 }
 
                 Label {
@@ -420,7 +397,7 @@ Item {
                             weatherBox.width *
                             (weatherBox.weatherSynced ? .30 : .14))
                     }
-                    text: weatherBox.weatherSynced ? kelvinToTemperatureString(maxTemp.value) : "NO<br>WEATHER<br>DATA"
+                    text: weatherBox.weatherSynced ? kelvinToTemperatureString(sky.patch.maxK) : "NO<br>WEATHER<br>DATA"
                 }
             }
 
@@ -616,23 +593,6 @@ Item {
                     color: "#ffffffff"
                     opacity: activeContentOpacity
                     text: batteryChargePercentage.displayText
-                }
-
-                Text {
-                    id: chargeText
-
-                    anchors {
-                        centerIn: batteryBox
-                        verticalCenterOffset: batteryBox.width * .25
-                    }
-                    font {
-                        pixelSize: UiScale.textPx(batteryBox.width * .14)
-                        family: UiScale.fontFamily || "Barlow"
-                        styleName: "Bold"
-                    }
-                    color: "#ffffffff"
-                    opacity: inactiveContentOpacity
-                    text: "%"
                 }
             }
         }

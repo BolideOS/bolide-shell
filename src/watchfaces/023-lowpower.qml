@@ -50,8 +50,9 @@ Item {
     readonly property bool hrKnown: hrBpm > 0
     readonly property bool hrStale: hrKnown
         && (currentTime.getTime() - hrTimestampMs) >= hrStaleAfterMs
-    readonly property color statColor: ambient ? "#777777" : "#C97A82"
-    readonly property color staleStatColor: ambient ? "#555555" : "#7A4A50"
+    readonly property int textStyle: ambient ? Text.Normal : Text.Outline
+    readonly property color statColor: ambient ? "#777777" : "#F09AA3"
+    readonly property color staleStatColor: ambient ? "#555555" : "#B07A81"
 
     property real todaySteps: -1
     property string stepsDay: ""
@@ -158,12 +159,6 @@ Item {
         signalsEnabled: false
     }
 
-    Rectangle {
-        objectName: "lowPowerBack"
-        anchors.fill: parent
-        color: "#000000"
-    }
-
     Item {
         id: content
         objectName: "lowPowerSafeContent"
@@ -174,12 +169,14 @@ Item {
 
         Text {
             objectName: "lowPowerDate"
+            style: face.textStyle
+            styleColor: "#C0000000"
             anchors.horizontalCenter: parent.horizontalCenter
             y: parent.height * 0.10
             width: parent.width * 0.9
             height: parent.height * 0.08
             text: Qt.formatDate(face.currentTime, "ddd d")
-            color: face.ambient ? "#555555" : "#8A8A8A"
+            color: face.ambient ? "#555555" : "#D0D0D0"
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
             font.family: UiScale.fontFamily
@@ -190,6 +187,8 @@ Item {
 
         Text {
             objectName: "lowPowerAmPm"
+            style: face.textStyle
+            styleColor: "#C0000000"
             anchors.horizontalCenter: parent.horizontalCenter
             y: parent.height * 0.21
             width: parent.width * 0.9
@@ -208,6 +207,8 @@ Item {
 
         Text {
             objectName: "lowPowerTime"
+            style: face.textStyle
+            styleColor: "#C0000000"
             anchors.horizontalCenter: parent.horizontalCenter
             y: parent.height * (face.twelveHour ? 0.28 : 0.30)
             width: parent.width
@@ -246,6 +247,8 @@ Item {
                 }
                 Text {
                     objectName: "lowPowerSteps"
+                    style: face.textStyle
+                    styleColor: "#C0000000"
                     anchors.horizontalCenter: parent.horizontalCenter
                     width: parent.width
                     text: face.todaySteps >= 0
@@ -275,6 +278,8 @@ Item {
                 }
                 Text {
                     objectName: "lowPowerHr"
+                    style: face.textStyle
+                    styleColor: "#C0000000"
                     anchors.horizontalCenter: parent.horizontalCenter
                     width: parent.width
                     text: face.hrKnown ? qsTr("%1").arg(face.hrBpm) : "--"
@@ -303,6 +308,8 @@ Item {
                 }
                 Text {
                     objectName: "lowPowerBattery"
+                    style: face.textStyle
+                    styleColor: "#C0000000"
                     anchors.horizontalCenter: parent.horizontalCenter
                     width: parent.width
                     text: face.batteryKnown ? qsTr("%1%").arg(face.batteryLevel) : "--"

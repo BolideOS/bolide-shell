@@ -33,11 +33,7 @@ Item {
     property alias watchface: watchfaceSource.value
     property real topInset: 0
     property real bottomInset: 0
-    property bool backgroundSettingsEnabled: true
-    readonly property bool hasFaceBackground:
-        /\/020-stride\.qml$/.test(String(watchface))
     signal selectionCommitted(string source)
-    signal backgroundSettingsRequested()
 
     function selectWatchface(source) {
         selector.selectSource(source)
@@ -70,28 +66,7 @@ Item {
         id: selector
         anchors.fill: parent
         anchors.topMargin: watchfacePage.topInset
-        anchors.bottomMargin: backgroundButton.visible
-            ? backgroundButton.height + backgroundButton.anchors.bottomMargin
-            : watchfacePage.bottomInset
+        anchors.bottomMargin: watchfacePage.bottomInset
         onSelectionCommitted: watchfacePage.selectionCommitted(source)
-    }
-
-    AdaptiveActionButton {
-        id: backgroundButton
-        objectName: "watchfaceBackgroundButton"
-        anchors {
-            left: parent.left
-            right: parent.right
-            bottom: parent.bottom
-            leftMargin: DeviceSpecs.hasRoundScreen ? Dims.w(8) : Dims.w(4)
-            rightMargin: DeviceSpecs.hasRoundScreen ? Dims.w(8) : Dims.w(4)
-            bottomMargin: watchfacePage.bottomInset
-                + (DeviceSpecs.hasRoundScreen ? Dims.h(7) : Dims.h(3))
-        }
-        height: implicitHeight
-        visible: watchfacePage.backgroundSettingsEnabled
-            && watchfacePage.hasFaceBackground
-        text: qsTr("Face background")
-        onClicked: watchfacePage.backgroundSettingsRequested()
     }
 }

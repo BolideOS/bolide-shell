@@ -43,6 +43,7 @@ BOLT = [(0.010, 0.020), (-0.012, 0.067), (-0.001, 0.067), (-0.006, 0.100),
 ORANGE = np.array([1.0, 0.47, 0.07])
 ORANGE_DARK = np.array([0.74, 0.26, 0.03])
 GRAPHITE = np.array([0.17, 0.18, 0.20])
+PLATE_ALPHA = 0.62
 LIGHT = np.array([-0.52, -0.68, 0.52])
 LIGHT /= np.linalg.norm(LIGHT)
 
@@ -91,10 +92,8 @@ def unpremul(rgba):
 class Canvas:
     """Premultiplied float RGBA, composited with the over operator."""
 
-    def __init__(self, opaque_black=True):
+    def __init__(self):
         self.px = np.zeros((S, S, 4), np.float32)
-        if opaque_black:
-            self.px[..., 3] = 1.0
 
     def over(self, layer):
         self.px = layer + self.px * (1.0 - layer[..., 3:4])
@@ -115,10 +114,6 @@ class Canvas:
         surf = surface()
         draw(context(surf))
         self.over(rgba_of(surf))
-
-    def rgb8(self):
-        a = np.maximum(self.px[..., 3:4], 1e-6)
-        return (np.clip(self.px[..., :3] / a, 0, 1) * 255 + 0.5).astype(np.uint8)
 
 
 def shade(mask, width, sign=1.0, k=1.0, soft=2.0):
@@ -239,7 +234,8 @@ def bezel_and_dial(cv):
                         / np.hypot(LIGHT[0], LIGHT[1]))
     cast = 1 - 0.65 * toward * np.exp(-(0.397 - r) / 0.016)
     plate = plate * np.clip(cast, 0, 1)[..., None]
-    cv.paint(np.clip((0.4 - r) * S, 0, 1), np.clip(plate, 0, 1))
+    # smoked glass: the wallpaper shows through the plate
+    cv.paint(np.clip((0.4 - r) * S, 0, 1), np.clip(plate, 0, 1), PLATE_ALPHA)
     cv.paint(in_bezel, bz)
 
     def ticks(c):
@@ -506,9 +502,12 @@ def render_face():
     panels(cv)
     lugs(cv)
     bezel_text(cv)
-    face = Image.fromarray(cv.rgb8(), "RGB").resize((OUT, OUT), Image.LANCZOS)
-    face.save(os.path.join(IMG, "gshock-lcd-face.jpg"), quality=92, optimize=True,
-              subsampling=0)
+    # nothing outside the bezel, so the corners are the wallpaper too
+    edge = np.clip((0.5 - np.hypot(xx - S / 2, yy - S / 2) / S) * S, 0, 1)
+    cv.px *= edge[..., None]
+    half = cv.px.reshape(OUT, 2, OUT, 2, 4).mean((1, 3))
+    Image.fromarray(unpremul(half), "RGBA") \
+        .save(os.path.join(IMG, "gshock-lcd-face.png"), optimize=True)
 
 
 # ------------------------------------------------------- moving parts
@@ -589,7 +588,7 @@ def render_needle():
 
 def render_overlay():
     """Hub caps that sit above the hands and the needle."""
-    cv = Canvas(opaque_black=False)
+    cv = Canvas()
 
     def cap(cx, cy, r):
         ring = mask_from(disc_path(cx, cy, r * 1.32))
@@ -632,7 +631,7 @@ def render_bolt():
         c.close_path()
         c.fill()
     mask = mask_from(draw)
-    cv = Canvas(opaque_black=False)
+    cv = Canvas()
     cv.paint(np.clip(ndi.gaussian_filter(mask, 9) * 2.0, 0, 1), (1.0, 0.45, 0.10), 0.55)
     cv.paint(mask, vgrad(oy - u(0.04), oy + u(0.04), (1.0, 0.86, 0.45), (1.0, 0.50, 0.10)))
     half = 64

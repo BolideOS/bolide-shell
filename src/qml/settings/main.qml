@@ -199,33 +199,8 @@ Application {
             }
         }
     }
-    Component {
-        id: watchfaceLayer
-        WatchfacePage {
-            onBackgroundSettingsRequested:
-                layerStack.push(strideBackgroundLayer)
-        }
-    }
-    Component {
-        id: strideBackgroundLayer
-        Item {
-            objectName: "strideBackgroundPage"
-            WallpaperPage {
-                id: backgroundPicker
-                anchors.fill: parent
-                anchors.topMargin: title.height
-                configurationKey: "/desktop/bolide/watchfaces/stride/background"
-                defaultBackground: "solid:#000000"
-                offerWatchWallpaper: true
-                onPreviewRequested:
-                    app.previewWallpaper(backgroundPicker, source)
-            }
-            PageTitle {
-                id: title
-                text: qsTr("Background")
-            }
-        }
-    }
+    Component { id: watchfaceLayer; WatchfacePage {} }
+    Component { id: faceColorLayer; FaceColorPage {} }
     Component { id: launcherLayer; LauncherPage {} }
     Component { id: usbLayer; USBPage {} }
     Component { id: powerLayer; PowerPage {} }
@@ -425,8 +400,9 @@ Application {
             objectName: "settingsSwipeBack"
             anchors.fill: parent
             z: 10
-            // The menu below the pages handles its own sideways swipes.
+            // Menus handle their own sideways swipes.
             swipeEnabled: !!layerStack.currentLayer
+                && layerStack.currentLayer.handlesBack !== true
                 && layerStack.currentLayer.reordering !== true
             onBack: app.backRequested()
         }
@@ -478,6 +454,7 @@ Application {
             "calendar": calendarLayer,
             "wallpaper": wallpaperLayer,
             "watchface": watchfaceLayer,
+            "facecolor": faceColorLayer,
             "launcher": launcherLayer,
             "usb": usbLayer,
             "power": powerLayer,
@@ -501,6 +478,10 @@ Application {
             "theme": themeLayer
         }
         var page = pages[key]
+        if (menuGroups[key]) {
+            page = menuGroupLayer
+            properties = {"group": menuGroups[key]}
+        }
         if (!page) {
             console.warn("[SHELL] Unknown settings page: " + key)
             return false
@@ -535,161 +516,93 @@ Application {
     Component {
         id: firstPageComponent
 
-        SnapListView {
-            id: settingsList
+        SettingsMenu {
             objectName: "settingsRootList"
             anchors.fill: parent
-
-            model: ListModel { id: menuModel }
-
-            delegate: CompactListItem {
-                title: model.title
-                iconName: model.pageKey === "quickpanel"
-                    ? (options.value.batteryBottom ? "ios-quickpanel-batterybottom" : "ios-quickpanel-batterytop")
-                    : model.iconName
-                highlight: ListView.isCurrentItem
-                onClicked: {
-                    settingsList.currentIndex = index
-                    app.openPage(model.pageKey)
-                }
-            }
-
-            MouseArea {
-                id: settingsListInput
-                anchors.fill: parent
-                z: 100
-                preventStealing: true
-
-                property real pressX: 0
-                property real pressY: 0
-                property real pressContentY: 0
-                property int pressIndex: 0
-                property bool moved: false
-                property bool sideways: false
-
-                onPressed: {
-                    pressX = mouse.x
-                    pressY = mouse.y
-                    pressContentY = settingsList.contentY
-                    pressIndex = settingsList.currentIndex
-                    moved = false
-                    sideways = false
-                }
-                onPositionChanged: {
-                    var delta = mouse.y - pressY
-                    var across = Math.abs(mouse.x - pressX)
-                    if (!moved && across > 8 && across > Math.abs(delta))
-                        sideways = true
-                    if (sideways)
-                        return
-                    if (Math.abs(delta) > 8)
-                        moved = true
-                    if (moved)
-                        settingsList.contentY = pressContentY - delta
-                }
-                onReleased: {
-                    if (sideways) {
-                        if (mouse.x - pressX >= width * 0.15)
-                            app.backRequested()
-                        return
-                    }
-                    if (!moved) {
-                        var row = settingsList.indexAt(
-                            settingsList.width / 2,
-                            settingsList.contentY + mouse.y)
-                        if (row < 0)
-                            row = settingsList.currentIndex
-                        var target = Math.max(
-                            0, Math.min(menuModel.count - 1, row))
-                        settingsList.currentIndex = target
-                        settingsList.positionViewAtIndex(
-                            target, ListView.Center)
-                        var page = menuModel.get(target)
-                        if (page)
-                            app.openPage(page.pageKey)
-                        return
-                    }
-
-                    var next = settingsList.indexAt(
-                        settingsList.width / 2,
-                        settingsList.contentY
-                            + settingsList.height / 2)
-                    if (next < 0) {
-                        var delta = mouse.y - pressY
-                        var step = Math.max(
-                            1, Math.round(Math.abs(delta)
-                                          / settingsList.itemHeight))
-                        next = pressIndex
-                        if (delta < 0)
-                            next += step
-                        else
-                            next -= step
-                    }
-                    next = Math.max(
-                        0, Math.min(menuModel.count - 1, next))
-                    settingsList.currentIndex = next
-                    settingsList.positionViewAtIndex(
-                        next, ListView.Center)
-                }
-                onCanceled: moved = true
-            }
-
-            Component.onCompleted: {
-                app.menuReady = true
-                //% "Display"
-                menuModel.append({title: qsTr("Display"), iconName: "ios-display-outline", pageKey: "display"})
-                //% "Nightstand"
-                menuModel.append({title: qsTr("Nightstand"), iconName: "ios-moon-outline", pageKey: "nightstand"})
-                //% "Quick Panel"
-                menuModel.append({title: qsTr("Quick Panel"), iconName: "ios-quickpanel-batterybottom", pageKey: "quickpanel"})
-                //% "Swipe pages"
-                menuModel.append({title: qsTr("Swipe pages"), iconName: "ios-swap", pageKey: "swipepages"})
-                //% "Glances"
-                menuModel.append({title: qsTr("Glances"), iconName: "ios-star-outline", pageKey: "glances"})
-                if (DeviceSpecs.hasSpeaker) {
-                    //% "Sound"
-                    menuModel.append({title: qsTr("Sound"), iconName: "ios-sound-outline", pageKey: "sound"})
-                }
-                //% "Wallpaper"
-                menuModel.append({title: qsTr("Wallpaper"), iconName: "ios-wallpaper-outline", pageKey: "wallpaper"})
-                //% "Theme"
-                menuModel.append({title: qsTr("Theme"), iconName: "ios-color-palette-outline", pageKey: "theme"})
-                //% "Watch face"
-                menuModel.append({title: qsTr("Watch face"), iconName: "ios-watchface-outline", pageKey: "watchface"})
-                //% "Launcher"
-                menuModel.append({title: qsTr("Launcher"), iconName: "ios-launcher-outline", pageKey: "launcher"})
-                //% "Time"
-                menuModel.append({title: qsTr("Time"), iconName: "ios-clock-outline", pageKey: "time"})
-                //% "Date"
-                menuModel.append({title: qsTr("Date"), iconName: "ios-date-outline", pageKey: "date"})
-                //% "Units"
-                menuModel.append({title: qsTr("Units"), iconName: "ios-units-outline", pageKey: "units"})
-                //% "Calendar"
-                menuModel.append({title: qsTr("Calendar"), iconName: "ios-calendar-outline", pageKey: "calendar"})
-                //% "Language"
-                menuModel.append({title: qsTr("Language"), iconName: "ios-earth-outline", pageKey: "language"})
-                //% "Time zone"
-                menuModel.append({title: qsTr("Time zone"), iconName: "ios-globe-outline", pageKey: "timezone"})
-                if (DeviceSpecs.hasWlan) {
-                    //% "Wi-Fi"
-                    menuModel.append({title: qsTr("Wi-Fi"), iconName: "ios-wifi-outline", pageKey: "wifi"})
-                }
-                //% "Bluetooth"
-                menuModel.append({title: qsTr("Bluetooth"), iconName: "ios-bluetooth-outline", pageKey: "bluetooth"})
-                //% "USB"
-                menuModel.append({title: qsTr("USB"), iconName: "ios-usb", pageKey: "usb"})
-                //% "Power"
-                menuModel.append({title: qsTr("Power"), iconName: "ios-power-outline", pageKey: "power"})
-                //% "Battery Profile Manager"
-                menuModel.append({title: qsTr("Battery"), iconName: "ios-battery-full", pageKey: "powermanager"})
-                //% "Health"
-                menuModel.append({title: qsTr("Health"), iconName: "ios-heart-outline", pageKey: "health"})
-                //% "About"
-                menuModel.append({title: qsTr("About"), iconName: "ios-help-circle-outline", pageKey: "about"})
-            }
-
+            entries: app.menuEntries
+            onPageRequested: app.openPage(key)
+            onBackRequested: app.backRequested()
+            Component.onCompleted: app.menuReady = true
         }
     }
+
+    Component {
+        id: menuGroupLayer
+        Item {
+            id: menuGroup
+            property var group: null
+            // The menu handles its own sideways swipes.
+            readonly property bool handlesBack: true
+
+            SettingsMenu {
+                objectName: "settingsGroupList"
+                anchors.fill: parent
+                entries: menuGroup.group ? menuGroup.group.entries : []
+                onPageRequested: app.openPage(key)
+                onBackRequested: app.backRequested()
+            }
+            PageTitle { text: menuGroup.group ? menuGroup.group.title : "" }
+        }
+    }
+
+    // The first page. A key of menuGroups opens that group, every other key
+    // is a page of its own.
+    readonly property var menuEntries: [
+        menuGroupEntry("personalization", "ios-color-palette-outline"),
+        menuGroupEntry("homescreen", "ios-apps-outline"),
+        menuGroupEntry("displaysound", "ios-display-outline"),
+        {title: qsTr("Battery"), iconName: "ios-battery-full", pageKey: "powermanager"},
+        {title: qsTr("Health"), iconName: "ios-heart-outline", pageKey: "health"},
+        menuGroupEntry("connections", "ios-wifi-outline"),
+        menuGroupEntry("timelanguage", "ios-clock-outline"),
+        menuGroupEntry("system", "ios-settings-outline")
+    ]
+
+    function menuGroupEntry(key, iconName) {
+        return {title: menuGroups[key].title, iconName: iconName, pageKey: key}
+    }
+
+    readonly property var menuGroups: ({
+        "personalization": {title: qsTr("Personalization"), entries: [
+            {title: qsTr("Watch face"), iconName: "ios-watchface-outline", pageKey: "watchface"},
+            {title: qsTr("Face color"), iconName: "ios-color-fill-outline", pageKey: "facecolor"},
+            {title: qsTr("Wallpaper"), iconName: "ios-wallpaper-outline", pageKey: "wallpaper"},
+            {title: qsTr("Theme"), iconName: "ios-color-palette-outline", pageKey: "theme"}
+        ]},
+        "homescreen": {title: qsTr("Home screen"), entries: [
+            {title: qsTr("Glances"), iconName: "ios-star-outline", pageKey: "glances"},
+            {title: qsTr("Swipe pages"), iconName: "ios-swap", pageKey: "swipepages"},
+            {title: qsTr("Quick Panel"), pageKey: "quickpanel",
+             iconName: options.value.batteryBottom ? "ios-quickpanel-batterybottom"
+                                                   : "ios-quickpanel-batterytop"},
+            {title: qsTr("Launcher"), iconName: "ios-launcher-outline", pageKey: "launcher"}
+        ]},
+        "displaysound": {title: qsTr("Display & sound"), entries: [
+            {title: qsTr("Display"), iconName: "ios-display-outline", pageKey: "display"},
+            {title: qsTr("Nightstand"), iconName: "ios-moon-outline", pageKey: "nightstand"}
+        ].concat(DeviceSpecs.hasSpeaker ? [
+            {title: qsTr("Sound"), iconName: "ios-sound-outline", pageKey: "sound"}
+        ] : [])},
+        "connections": {title: qsTr("Connections"), entries: (DeviceSpecs.hasWlan ? [
+            {title: qsTr("Wi-Fi"), iconName: "ios-wifi-outline", pageKey: "wifi"}
+        ] : []).concat([
+            {title: qsTr("Bluetooth"), iconName: "ios-bluetooth-outline", pageKey: "bluetooth"},
+            {title: qsTr("USB"), iconName: "ios-usb", pageKey: "usb"}
+        ])},
+        "timelanguage": {title: qsTr("Time & language"), entries: [
+            {title: qsTr("Time"), iconName: "ios-clock-outline", pageKey: "time"},
+            {title: qsTr("Date"), iconName: "ios-date-outline", pageKey: "date"},
+            {title: qsTr("Time zone"), iconName: "ios-globe-outline", pageKey: "timezone"},
+            {title: qsTr("Calendar"), iconName: "ios-calendar-outline", pageKey: "calendar"},
+            {title: qsTr("Units"), iconName: "ios-units-outline", pageKey: "units"},
+            {title: qsTr("Language"), iconName: "ios-earth-outline", pageKey: "language"}
+        ]},
+        "system": {title: qsTr("System"), entries: [
+            {title: qsTr("Power"), iconName: "ios-power-outline", pageKey: "power"},
+            {title: qsTr("About"), iconName: "ios-help-circle-outline", pageKey: "about"}
+        ]}
+    })
+
     function backToMainMenu() {
         layerStack.clearPendingIncubator()
         while (layerStack.layers.length > 0) {

@@ -35,11 +35,6 @@ Item {
         history: ""
     }
 
-    Rectangle {
-        anchors.fill: parent
-        color: "#000000"
-    }
-
     Canvas {
         id: dial
         anchors.fill: parent
@@ -62,12 +57,19 @@ Item {
                 var angle = i * Math.PI / 30
                 var from = face.edge(angle, face.unit * 0.022)
                 var to = face.edge(angle, face.unit * (fifth ? 0.075 : 0.05))
-                ctx.lineWidth = face.unit * (fifth ? 0.014 : 0.006)
-                ctx.strokeStyle = dim ? "#5A5A5A"
-                    : i === 0 ? face.accent : fifth ? "#FFFFFF" : "#7C7C84"
+                var line = face.unit * (fifth ? 0.014 : 0.006)
                 ctx.beginPath()
                 ctx.moveTo(from.x, from.y)
                 ctx.lineTo(to.x, to.y)
+                if (!dim) {
+                    // A dark edge separates the mark from the wallpaper.
+                    ctx.lineWidth = line + face.unit * 0.008
+                    ctx.strokeStyle = "rgba(0,0,0,0.5)"
+                    ctx.stroke()
+                }
+                ctx.lineWidth = line
+                ctx.strokeStyle = dim ? "#5A5A5A"
+                    : i === 0 ? face.accent : fifth ? "#FFFFFF" : "#C8C8CE"
                 ctx.stroke()
             }
         }
@@ -86,7 +88,7 @@ Item {
             px: face.unit * 0.105
             visible: !face.ambient || index % 3 === 0
             color: face.ambient ? "#6A6A6A"
-                : index % 3 === 0 ? "#FFFFFF" : "#A8A8B0"
+                : index % 3 === 0 ? "#FFFFFF" : "#D0D0D6"
         }
     }
 
@@ -123,7 +125,7 @@ Item {
                     width: face.unit * 0.06
                     height: width
                     name: modelData.icon
-                    color: "#8E8E96"
+                    color: "#D8D8DE"
                 }
                 Faces.FaceText {
                     width: parent.width

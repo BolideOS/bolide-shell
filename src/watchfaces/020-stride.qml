@@ -1,9 +1,7 @@
 import QtQuick 2.12
-import Nemo.Configuration 1.0
 import Nemo.DBus 2.0
 import org.asteroid.utils 1.0
 import org.bolide.ui 1.0
-import "qrc:/qml/Wallpaper.js" as Wallpaper
 
 Item {
     id: face
@@ -27,18 +25,13 @@ Item {
     readonly property bool batteryKnown:
         typeof powerdDisplay !== "undefined" && powerdDisplay.batteryKnown
     readonly property int batteryLevel: batteryKnown ? powerdDisplay.batteryLevel : 0
-    readonly property string backgroundSource:
-        Wallpaper.canonicalSource(background.value, Wallpaper.shellRoot)
-    readonly property bool followsWallpaper: Wallpaper.isFollowing(backgroundSource)
-    readonly property int foregroundStyle:
-        ambient || Wallpaper.isSolid(backgroundSource) ? Text.Normal : Text.Outline
+    readonly property int foregroundStyle: ambient ? Text.Normal : Text.Outline
     property real todaySteps: -1
     property string stepsDay: ""
     property string healthFault: ""
     property bool ready: false
     property bool summaryPending: false
     property int summaryGeneration: 0
-    property string failedBackground: ""
 
     function refreshSteps() {
         if (!healthActive || summaryPending)
@@ -94,11 +87,6 @@ Item {
         console.warn("[Stride] GetHealthSummary: " + error)
     }
 
-    function reportBackgroundFault() {
-        console.warn("[Stride] Cannot load background: " + backgroundSource)
-        failedBackground = backgroundSource
-    }
-
     onHealthActiveChanged: {
         ++summaryGeneration
         if (stepsDay !== currentDay)
@@ -112,20 +100,12 @@ Item {
         ++summaryGeneration
         refreshSteps()
     }
-    onBackgroundSourceChanged: failedBackground = ""
     Component.onCompleted: {
         ready = true
         if (!previewMode && typeof burnInProtectionManager !== "undefined") {
             burnInProtectionManager.widthOffset = Qt.binding(function() { return face.width * 0.04 })
             burnInProtectionManager.heightOffset = Qt.binding(function() { return face.height * 0.04 })
         }
-    }
-
-    ConfigurationValue {
-        id: background
-        objectName: "strideBackground"
-        key: "/desktop/bolide/watchfaces/stride/background"
-        defaultValue: "solid:#000000"
     }
 
     DBusInterface {
@@ -136,48 +116,6 @@ Item {
         path: "/org/bolideos/powerd"
         iface: "org.bolideos.powerd.ProfileManager"
         signalsEnabled: false
-    }
-
-    Rectangle {
-        objectName: "strideBackgroundFill"
-        anchors.fill: parent
-        // Following the wallpaper draws nothing so the shell wallpaper shows;
-        // ambient mode is always black.
-        visible: face.ambient || !face.followsWallpaper
-        color: !face.ambient && Wallpaper.isSolid(face.backgroundSource)
-            ? Wallpaper.solidColor(face.backgroundSource) : "#000000"
-    }
-
-    Loader {
-        objectName: "strideBackgroundLoader"
-        anchors.fill: parent
-        asynchronous: true
-        active: face.renderingActive && !face.ambient
-            && !face.followsWallpaper
-            && !Wallpaper.isSolid(face.backgroundSource)
-            && face.failedBackground !== face.backgroundSource
-        source: active && /\.qml$/i.test(face.backgroundSource)
-            ? face.backgroundSource : ""
-        sourceComponent: active && !/\.qml$/i.test(face.backgroundSource)
-            ? imageBackground : undefined
-        onStatusChanged: {
-            if (status === Loader.Error)
-                face.reportBackgroundFault()
-        }
-    }
-
-    Component {
-        id: imageBackground
-        Image {
-            objectName: "strideBackgroundImage"
-            source: face.backgroundSource
-            asynchronous: true
-            fillMode: Image.PreserveAspectCrop
-            onStatusChanged: {
-                if (status === Image.Error)
-                    face.reportBackgroundFault()
-            }
-        }
     }
 
     Item {
@@ -284,7 +222,7 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 width: content.unit * 0.16
                 height: content.unit * 0.012
-                color: "#383838"
+                color: face.ambient ? "#383838" : "#A0484848"
                 Rectangle {
                     height: parent.height
                     width: parent.width * Math.max(0, Math.min(100, face.batteryLevel)) / 100

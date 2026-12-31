@@ -112,7 +112,10 @@
         <file alias="settings/main.qml">qml/settings/main.qml</file>
         <file alias="settings/Theme.qml">qml/settings/Theme.qml</file>
         <file alias="settings/ShellUiScale.qml">qml/settings/ShellUiScale.qml</file>
+        <file alias="settings/SettingsMenu.qml">qml/settings/SettingsMenu.qml</file>
         <file alias="settings/ThemePage.qml">qml/settings/ThemePage.qml</file>
+        <file alias="settings/FaceColorButton.qml">qml/settings/FaceColorButton.qml</file>
+        <file alias="settings/FaceColorPage.qml">qml/settings/FaceColorPage.qml</file>
         <file alias="settings/LanguagePage.qml">qml/settings/LanguagePage.qml</file>
         <file alias="settings/TimePage.qml">qml/settings/TimePage.qml</file>
         <file alias="settings/DatePage.qml">qml/settings/DatePage.qml</file>
@@ -147,6 +150,9 @@
         <file alias="settings/SwipeBackArea.qml">qml/settings/SwipeBackArea.qml</file>
         <file alias="Wallpaper.js">qml/Wallpaper.js</file>
         <file alias="GShockLcd.js">qml/GShockLcd.js</file>
+        <file alias="FaceColors.qml">qml/FaceColors.qml</file>
+        <file alias="FaceNames.js">qml/FaceNames.js</file>
+        <file alias="FaceTint.qml">qml/FaceTint.qml</file>
         <file alias="settings/WatchfacePage.qml">qml/settings/WatchfacePage.qml</file>
         <file alias="settings/WatchfaceChooser.qml">qml/settings/WatchfaceChooser.qml</file>
         <file alias="settings/WatchfaceSelector.qml">qml/settings/WatchfaceSelector.qml</file>

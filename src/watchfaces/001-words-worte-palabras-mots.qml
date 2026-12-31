@@ -60,7 +60,7 @@ Item {
 
             Text {
                 function generateTimeEn(time) {
-                    var minutesList = ["'o clock", "five<br>past", "ten<br>past", "quarter<br>past", "twenty", "twenty<br>five", "thirty", "thirty<br>five", "forty", "quarter<br>to", "ten to", "five to", "'o clock"]
+                    var minutesList = ["o'clock", "five<br>past", "ten<br>past", "quarter<br>past", "twenty", "twenty<br>five", "thirty", "thirty<br>five", "forty", "quarter<br>to", "ten to", "five to", "o'clock"]
                     var hoursList = ["<b>twelve</b>", "<b>one</b>", "<b>two</b>", "<b>three</b>", "<b>four</b>", "<b>five</b>", "<b>six</b>", "<b>seven</b>", "<b>eight</b>", "<b>nine</b>", "<b>ten</b>", "<b>eleven</b>"]
                     var minutesFirst = [false, true, true, true, false, false, false, false, false, true, true, true, false]
                     var nextHour = [false, false, false, false, false, false, false, false, false, true, true, true, true]

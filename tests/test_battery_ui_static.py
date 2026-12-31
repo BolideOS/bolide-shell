@@ -10,6 +10,13 @@ SETTINGS = QML / "settings"
 SOURCE_ROOT = ROOT.parent
 
 
+# Settings pages that other pages open, not the menu.
+UNLISTED_PAGES = {
+    "ambientwatchface", "nightstandwatchface", "powermanagement",
+    "syncschedule", "workoutpower",
+}
+
+
 class BatteryUiStaticTests(unittest.TestCase):
     @classmethod
     def read(cls, path):
@@ -92,10 +99,8 @@ class BatteryUiStaticTests(unittest.TestCase):
     def test_settings_menu_keeps_detail_pages_lazy(self):
         main = self.read(SETTINGS / "main.qml")
         panel = self.read(QML / "SettingsPanel.qml")
-        settings_list = main.split("SnapListView {", 1)[1].split(
-            "MouseArea {", 1
-        )[0]
-        self.assertIn("id: settingsList", settings_list)
+        menu = self.read(SETTINGS / "SettingsMenu.qml")
+        settings_list = main.split("SettingsMenu {", 1)[1].split("}", 1)[0]
         self.assertIn('objectName: "settingsRootList"', settings_list)
         self.assertIn("anchors.fill: parent", settings_list)
         detail_pages = (
@@ -127,6 +132,17 @@ class BatteryUiStaticTests(unittest.TestCase):
                 self.assertIn(page + " {}", main)
         self.assertRegex(
             main, r"Component \{\s+id: wallpaperLayer\s+WallpaperPage \{")
+
+        # Every page can be reached from the menu, and every row leads somewhere.
+        pages = set(re.findall(
+            r'^ +"(\w+)": \w+(?:Layer|Component)', main, re.M))
+        groups = set(re.findall(r'menuGroupEntry\("(\w+)"', main))
+        self.assertEqual(
+            groups, set(re.findall(r'^ {8}"(\w+)": \{title:', main, re.M)))
+        rows = re.findall(r'pageKey: "(\w+)"', main)
+        self.assertEqual(len(rows), len(set(rows)))
+        self.assertEqual(set(rows) - pages, set())
+        self.assertEqual(pages - set(rows) - groups, UNLISTED_PAGES)
         self.assertIn("property Component firstPage: firstPageComponent", main)
         self.assertIn("function push(component, properties)", main)
         self.assertIn("function pop(layer)", main)
@@ -141,8 +157,7 @@ class BatteryUiStaticTests(unittest.TestCase):
             "openSettingsPage(const QString &pageKey)",
             self.read(ROOT / "src" / "glanceregistry.h"),
         )
-        self.assertIn("id: settingsListInput", main)
-        self.assertIn("preventStealing: true", main)
+        self.assertIn("preventStealing: true", menu)
         self.assertIn("function openPage(key)", main)
         self.assertIn(
             "component.incubateObject(\n"
@@ -1463,7 +1478,6 @@ class BatteryUiStaticTests(unittest.TestCase):
         self.assertIn("implicitHeight", title)
         self.assertIn("itemHeight: UiScale.controlPx(44)", snap)
         self.assertNotIn("currentItemHeight", snap)
-        self.assertIn("indexAt(", self.read(SETTINGS / "main.qml"))
         self.assertIn("UiScale.controlPx(44)", action)
         self.assertIn("UiScale.controlPx(44)", option)
         self.assertIn("UiScale.controlPx(44)", switch)
@@ -1521,7 +1535,7 @@ class BatteryUiStaticTests(unittest.TestCase):
         self.assertIn("file:///usr/share/bolide-shell/watchfaces-img/", source)
         # The art the face needs is installed and small enough to keep warm.
         img = ROOT / "src" / "watchfaces-img"
-        for name in ("gshock-lcd-face.jpg", "gshock-hour.png",
+        for name in ("gshock-lcd-face.png", "gshock-hour.png",
                      "gshock-hour-shadow.png", "gshock-minute.png",
                      "gshock-minute-shadow.png", "gshock-needle.png",
                      "gshock-needle-shadow.png", "gshock-overlay.png",
@@ -1534,6 +1548,39 @@ class BatteryUiStaticTests(unittest.TestCase):
             preview = (ROOT / "src" / "watchfaces-preview" / str(size)
                        / "022-gshock-lcd.png")
             self.assertTrue(preview.is_file(), preview)
+
+    def test_every_face_is_complete_and_shows_the_wallpaper(self):
+        faces = ROOT / "src" / "watchfaces"
+        self.assertEqual([p.name for p in faces.iterdir() if p.suffix != ".qml"], [])
+        labels = self.read(QML / "FaceNames.js")
+        stems = {p.stem for p in faces.glob("*.qml")}
+        self.assertEqual(set(re.findall(r'"(\d{3}-[\w-]+)":', labels)) - stems, set())
+        for path in sorted(faces.glob("*.qml")):
+            source = self.read(path)
+            # Only .qml files are installed next to a face.
+            self.assertNotRegex(source, r'import\s+[\'"][\w./-]+\.js[\'"]', path.name)
+            for picture in re.findall(r'[\w-]+\.(?:png|jpe?g|svg)\b', source):
+                found = list((ROOT / "src" / "watchfaces-img").rglob("*" + picture))
+                self.assertTrue(found, (path.name, picture))
+            # The wallpaper is the background: no face paints over it.
+            for block in re.findall(r"Rectangle \{([^{}]*)\}", source):
+                if re.search(r"anchors\.fill: (?:parent|face|root)\b", block):
+                    self.assertNotRegex(
+                        block, r'color: (?:"#000000"|"black"|"#000")\s', path.name)
+            for size in (112, 128, 144, 160, 182):
+                self.assertTrue((ROOT / "src" / "watchfaces-preview" / str(size)
+                                 / f"{path.stem}.png").is_file(), (path.stem, size))
+
+    def test_wallpapers_fill_the_screen_without_distortion(self):
+        for path, count in ((QML / "MainScreen.qml", 1),
+                            (SETTINGS / "main.qml", 1),
+                            (SETTINGS / "WallpaperPage.qml", 1),
+                            (SETTINGS / "WallpaperPreviewPage.qml", 1),
+                            (SETTINGS / "FaceColorPage.qml", 1)):
+            source = self.read(path)
+            modes = re.findall(r"fillMode: Image\.(\w+)", source)
+            self.assertEqual(modes, ["PreserveAspectCrop"] * count, path.name)
+            self.assertEqual(len(re.findall(r"\bImage \{", source)), count, path.name)
 
     def test_data_faces_are_idle_free_and_packaged(self):
         qrc = self.read(ROOT / "src" / "resources.qrc")
@@ -1548,7 +1595,7 @@ class BatteryUiStaticTests(unittest.TestCase):
             body = model.split(f"function {function}()", 1)[1]
             self.assertRegex(body.split("call(", 1)[0], r"if \(!awake")
 
-        faces = ("025-rings", "026-aurora", "027-meridian", "028-dashboard")
+        faces = ("024-portrait-clock", "025-rings", "026-aurora", "027-meridian", "028-dashboard")
         sources = {face: self.read(ROOT / "src" / "watchfaces" / f"{face}.qml")
                    for face in faces}
         for face, source in {**sources, "model": model}.items():
@@ -1662,7 +1709,8 @@ class BatteryUiStaticTests(unittest.TestCase):
         )
 
         self.assertIn("result.pop = function()", settings_main)
-        self.assertIn("indexAt(\n                        settingsList.width / 2", settings_main)
+        self.assertIn("menu.indexAt(menu.width / 2",
+                      self.read(SETTINGS / "SettingsMenu.qml"))
         self.assertIn("signal toggled(bool nextChecked)", switch)
         self.assertNotIn("root.checked = !root.checked", switch)
         self.assertIn("valueEdited", slider)

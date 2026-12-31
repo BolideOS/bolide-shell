@@ -1,5 +1,4 @@
 import QtQuick 2.9
-import Nemo.Configuration 1.0
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
 import org.bolide.theme 1.0
@@ -11,13 +10,12 @@ import "../Wallpaper.js" as Wallpaper
 Item {
     id: root
     objectName: "wallpaperPreview"
+    clip: true
 
     property string source: ""
     property var picker: null
     readonly property string shownSource:
-        Wallpaper.isFollowing(source)
-        ? Wallpaper.canonicalSource(watchWallpaper.value)
-        : Wallpaper.canonicalSource(source)
+        Wallpaper.canonicalSource(source)
     readonly property bool failed:
         !Wallpaper.isSolid(shownSource)
         && (picture.status === Image.Error || scene.status === Loader.Error)
@@ -29,12 +27,6 @@ Item {
     signal accepted()
     signal cancelled()
 
-    ConfigurationValue {
-        id: watchWallpaper
-        key: "/desktop/bolide/background-filename"
-        defaultValue: Wallpaper.defaultSource(Wallpaper.shellRoot)
-    }
-
     Rectangle {
         anchors.fill: parent
         color: Wallpaper.solidColor(root.shownSource)
@@ -43,10 +35,13 @@ Item {
     // The page below must not react to touches on the picture.
     MouseArea { anchors.fill: parent }
 
+    // As large as behind the watch face, so the visible part is the same.
     Image {
         id: picture
         objectName: "wallpaperPreviewImage"
-        anchors.fill: parent
+        anchors.centerIn: parent
+        width: Dims.w(110)
+        height: Dims.h(110)
         source: Wallpaper.isSolid(root.shownSource)
             || /\.qml$/i.test(root.shownSource) ? "" : root.shownSource
         asynchronous: true
@@ -55,7 +50,7 @@ Item {
 
     Loader {
         id: scene
-        anchors.fill: parent
+        anchors.fill: picture
         source: /\.qml$/i.test(root.shownSource) ? root.shownSource : ""
         asynchronous: true
     }

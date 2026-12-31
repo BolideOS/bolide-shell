@@ -19,9 +19,10 @@ Item {
     anchors.fill: parent
 
     readonly property string monoFont: "Source Code Pro"
-    readonly property color  txtColor: "#CCCCCC"
-    readonly property color  dimColor: "#888888"
+    readonly property color  txtColor: "#E0E0E0"
+    readonly property color  dimColor: "#B4B4B4"
     readonly property color  hiColor:  "#FFFFFF"
+    readonly property int outline: displayAmbient ? Text.Normal : Text.Outline
 
     QtObject { id: batteryChargePercentage; property bool known: powerdDisplay.batteryKnown; property int percent: powerdDisplay.batteryLevel; property string displayText: known && powerdDisplay.batteryLevel >= 0 ? powerdDisplay.batteryLevel + "%" : "--" }
 
@@ -31,12 +32,6 @@ Item {
         anchors.centerIn: parent
         height: parent.width > parent.height ? parent.height : parent.width
         width: height
-
-        Rectangle {
-            anchors.fill: parent
-            color: "black"
-            radius: width / 2
-        }
 
         // Clipping mask for round display
         Item {
@@ -61,6 +56,7 @@ Item {
 
                 // ── Prompt: C:\Watch>dir ─────────────────────────
                 Text {
+                    style: outline; styleColor: "#C0000000"
                     font {
                         pixelSize: dirListing.fontSize
                         family: UiScale.fontFamily || monoFont
@@ -77,6 +73,7 @@ Item {
                 Row {
                     spacing: root.width * 0.02
                     Text {
+                        style: outline; styleColor: "#C0000000"
                         width: dirListing.tagWidth
                         font {
                             pixelSize: dirListing.fontSize
@@ -86,6 +83,7 @@ Item {
                         text: "<time>"
                     }
                     Text {
+                        style: outline; styleColor: "#C0000000"
                         font {
                             pixelSize: dirListing.fontSize
                             family: UiScale.fontFamily || monoFont
@@ -104,6 +102,7 @@ Item {
                 Row {
                     spacing: root.width * 0.02
                     Text {
+                        style: outline; styleColor: "#C0000000"
                         width: dirListing.tagWidth
                         font {
                             pixelSize: dirListing.fontSize
@@ -113,6 +112,7 @@ Item {
                         text: "<date>"
                     }
                     Text {
+                        style: outline; styleColor: "#C0000000"
                         font {
                             pixelSize: dirListing.fontSize
                             family: UiScale.fontFamily || monoFont
@@ -134,6 +134,7 @@ Item {
                 Row {
                     spacing: root.width * 0.02
                     Text {
+                        style: outline; styleColor: "#C0000000"
                         width: dirListing.tagWidth
                         font {
                             pixelSize: dirListing.fontSize
@@ -143,6 +144,7 @@ Item {
                         text: "<w_ba>"
                     }
                     Text {
+                        style: outline; styleColor: "#C0000000"
                         font {
                             pixelSize: dirListing.fontSize
                             family: UiScale.fontFamily || monoFont
@@ -159,6 +161,7 @@ Item {
                     spacing: root.width * 0.02
                     visible: !displayAmbient
                     Text {
+                        style: outline; styleColor: "#C0000000"
                         width: dirListing.tagWidth
                         font {
                             pixelSize: dirListing.fontSize
@@ -168,6 +171,7 @@ Item {
                         text: "<day>"
                     }
                     Text {
+                        style: outline; styleColor: "#C0000000"
                         font {
                             pixelSize: dirListing.fontSize
                             family: UiScale.fontFamily || monoFont
@@ -185,6 +189,7 @@ Item {
                     spacing: root.width * 0.02
                     visible: !displayAmbient
                     Text {
+                        style: outline; styleColor: "#C0000000"
                         width: dirListing.tagWidth
                         font {
                             pixelSize: dirListing.fontSize
@@ -194,6 +199,7 @@ Item {
                         text: "<ampm>"
                     }
                     Text {
+                        style: outline; styleColor: "#C0000000"
                         font {
                             pixelSize: dirListing.fontSize
                             family: UiScale.fontFamily || monoFont
@@ -208,6 +214,7 @@ Item {
                     spacing: root.width * 0.02
                     visible: !displayAmbient
                     Text {
+                        style: outline; styleColor: "#C0000000"
                         width: dirListing.tagWidth
                         font {
                             pixelSize: dirListing.fontSize
@@ -217,6 +224,7 @@ Item {
                         text: "<uptm>"
                     }
                     Text {
+                        style: outline; styleColor: "#C0000000"
                         font {
                             pixelSize: dirListing.fontSize
                             family: UiScale.fontFamily || monoFont
@@ -236,6 +244,7 @@ Item {
 
                 // ── Byte count line ──────────────────────────────
                 Text {
+                    style: outline; styleColor: "#C0000000"
                     anchors.right: parent.right
                     font {
                         pixelSize: dirListing.fontSize * 0.85
@@ -260,6 +269,7 @@ Item {
                     spacing: 0
 
                     Text {
+                        style: outline; styleColor: "#C0000000"
                         font {
                             pixelSize: dirListing.fontSize
                             family: UiScale.fontFamily || monoFont

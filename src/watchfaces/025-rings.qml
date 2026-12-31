@@ -31,11 +31,6 @@ Item {
         history: "steps"
     }
 
-    Rectangle {
-        anchors.fill: parent
-        color: "#000000"
-    }
-
     // Four readings in the corners, clockwise from the top left. The label is
     // on the outer line, where the rounded glass leaves less room.
     Repeater {
@@ -128,7 +123,14 @@ Item {
 
             ctx.lineCap = "butt"
             ctx.lineWidth = line
-            ctx.globalAlpha = face.ambient ? 0.18 : 0.2
+            if (!face.ambient) {
+                // The track is dark glass, so it shows on any wallpaper.
+                ctx.strokeStyle = "rgba(0,0,0,0.55)"
+                ctx.beginPath()
+                ctx.arc(mid, mid, r, 0, Math.PI * 2, false)
+                ctx.stroke()
+            }
+            ctx.globalAlpha = face.ambient ? 0.18 : 0.3
             ctx.strokeStyle = face.ambient ? "#808080" : tint[0]
             ctx.beginPath()
             ctx.arc(mid, mid, r, 0, Math.PI * 2, false)

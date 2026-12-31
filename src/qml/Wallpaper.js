@@ -4,20 +4,24 @@ var shellRoot = "file:///usr/share/bolide-shell/wallpapers/"
 var launcherRoot = "file:///usr/share/bolide-launcher/wallpapers/"
 var asteroidRoot = "file:///usr/share/asteroid-launcher/wallpapers/"
 var solidPrefix = "solid:"
-// A watchface background that draws nothing so the shell wallpaper shows.
-var followSource = "wallpaper:shell"
+var pureBlack = solidPrefix + "#000000"
 
 // Bundled wallpapers that were renamed. A saved selection under the old name
 // is migrated to the new one instead of falling back to the default.
 var renamedImages = {
     "full/009-xu-xin-celestial-promise.jpg": "full/009-celestial-promise.jpg"
 }
+// Pure black was a picture once; as a colour it needs no texture.
+var blackImages = ["full/001-pure-black.jpg", "full/001-pure-black.qml"]
 
 function renamedSource(value) {
     var roots = [shellRoot, launcherRoot, asteroidRoot]
     for (var i = 0; i < roots.length; ++i) {
         if (value.indexOf(roots[i]) === 0) {
-            var renamed = renamedImages[value.substring(roots[i].length)]
+            var name = value.substring(roots[i].length)
+            if (blackImages.indexOf(name) !== -1)
+                return pureBlack
+            var renamed = renamedImages[name]
             return renamed ? roots[i] + renamed : value
         }
     }
@@ -36,13 +40,9 @@ function isSolid(source) {
     return /^solid:#[0-9a-fA-F]{6}$/.test(String(source || ""))
 }
 
-function isFollowing(source) {
-    return String(source || "") === followSource
-}
-
 function isBundledImage(source, root) {
     var value = canonicalSource(source, root)
-    return /\/full\/00[0-2]-(flatmesh|pure-black|pulse-gradient)\.(jpg|qml)$/
+    return /\/full\/00[02]-(flatmesh|pulse-gradient)\.(jpg|qml)$/
         .test(value)
         || /\/full\/(003-prism-tide|004-solar-ember|005-polar-night|006-obsidian)\.jpg$/
             .test(value)
@@ -65,12 +65,12 @@ function solidColor(source) {
 function solidSource(color) {
     return /^#[0-9a-fA-F]{6}$/.test(String(color || ""))
         ? solidPrefix + String(color).toUpperCase()
-        : solidPrefix + "#000000"
+        : pureBlack
 }
 
 function canonicalSource(source, root) {
     var value = renamedSource(String(source || ""))
-    if (isSolid(value) || isFollowing(value))
+    if (isSolid(value))
         return value
     if (value.length === 0)
         return defaultSource(root)
@@ -86,7 +86,7 @@ function canonicalSource(source, root) {
 
 function previewSource(source, root, size) {
     var value = canonicalSource(source, root)
-    if (isSolid(value) || isFollowing(value))
+    if (isSolid(value))
         return ""
     var marker = "full/"
     var sourceRoot = value.indexOf(shellRoot) === 0 ? shellRoot

@@ -25,17 +25,15 @@ import QtQuick 2.12
 import QtQuick.Shapes 1.0
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
-import BolideMetrics 1.0
 import org.bolide.ui 1.0
+import "qrc:/qml/faces" as Faces
 
 Item {
     anchors.fill: parent
 
     property string accentColor: "#55FF00"
 
-    MetricsService {
-        id: metrics
-    }
+    Faces.FaceModel { id: info }
 
     QtObject { id: batteryChargePercentage; property bool known: powerdDisplay.batteryKnown; property int percent: powerdDisplay.batteryLevel; property string displayText: known && powerdDisplay.batteryLevel >= 0 ? powerdDisplay.batteryLevel + "%" : "--" }
 
@@ -45,13 +43,6 @@ Item {
         anchors.centerIn: parent
         height: parent.width > parent.height ? parent.height : parent.width
         width: height
-
-        // Black background
-        Rectangle {
-            anchors.fill: parent
-            color: "black"
-            radius: width / 2
-        }
 
         // Tick marks
         Canvas {
@@ -79,7 +70,7 @@ Item {
                             // 3 and 9 positions: accent color
                             ctx.strokeStyle = accentColor
                         } else {
-                            ctx.strokeStyle = Qt.rgba(0.7, 0.7, 0.7, 0.9)
+                            ctx.strokeStyle = Qt.rgba(1, 1, 1, 0.95)
                         }
                         var sX = (innerRad - width * 0.03) * Math.cos(angle)
                         var sY = (innerRad - width * 0.03) * Math.sin(angle)
@@ -91,8 +82,8 @@ Item {
                         ctx.stroke()
                     } else {
                         // Minute marks: thinner
-                        ctx.lineWidth = width * 0.005
-                        ctx.strokeStyle = Qt.rgba(0.5, 0.5, 0.5, 0.7)
+                        ctx.lineWidth = width * 0.006
+                        ctx.strokeStyle = Qt.rgba(0.85, 0.85, 0.85, 0.85)
                         var msX = innerRad * Math.cos(angle)
                         var msY = innerRad * Math.sin(angle)
                         var meX = outerRad * Math.cos(angle)
@@ -118,7 +109,9 @@ Item {
                 family: UiScale.fontFamily || "Source Sans Pro"
                 weight: Font.Light
             }
-            color: Qt.rgba(0.8, 0.8, 0.8, 0.9)
+            color: "#F2F2F2"
+            style: displayAmbient ? Text.Normal : Text.Outline
+            styleColor: "#A0000000"
             text: "12"
         }
 
@@ -133,7 +126,9 @@ Item {
                 family: UiScale.fontFamily || "Source Sans Pro"
                 weight: Font.Light
             }
-            color: Qt.rgba(0.8, 0.8, 0.8, 0.9)
+            color: "#F2F2F2"
+            style: displayAmbient ? Text.Normal : Text.Outline
+            styleColor: "#A0000000"
             text: "3"
         }
 
@@ -148,7 +143,9 @@ Item {
                 family: UiScale.fontFamily || "Source Sans Pro"
                 weight: Font.Light
             }
-            color: Qt.rgba(0.8, 0.8, 0.8, 0.9)
+            color: "#F2F2F2"
+            style: displayAmbient ? Text.Normal : Text.Outline
+            styleColor: "#A0000000"
             text: "6"
         }
 
@@ -163,175 +160,60 @@ Item {
                 family: UiScale.fontFamily || "Source Sans Pro"
                 weight: Font.Light
             }
-            color: Qt.rgba(0.8, 0.8, 0.8, 0.9)
+            color: "#F2F2F2"
+            style: displayAmbient ? Text.Normal : Text.Outline
+            styleColor: "#A0000000"
             text: "9"
         }
 
-        // Date display
-        Text {
-            id: dateDisplay
-
-            anchors {
-                horizontalCenter: parent.horizontalCenter
-                verticalCenter: parent.verticalCenter
-                verticalCenterOffset: parent.height * 0.19
-            }
-            font {
-                pixelSize: UiScale.textPx(parent.height * 0.046)
-                family: UiScale.fontFamily || "Source Sans Pro"
-            }
-            color: Qt.rgba(1, 1, 1, 0.85)
-            horizontalAlignment: Text.AlignHCenter
+        Faces.FaceText {
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: parent.height * 0.70 - height / 2
+            width: parent.width * 0.5
+            height: parent.height * 0.09
+            px: parent.height * 0.066
+            color: "#FFFFFF"
             text: wallClock.time.toLocaleString(Qt.locale(), "ddd").toUpperCase() + ", " +
-                  wallClock.time.toLocaleString(Qt.locale(), "MMM") + " " +
-                  wallClock.time.toLocaleString(Qt.locale(), "d")
+                  wallClock.time.toLocaleString(Qt.locale(), "MMM d")
         }
 
-        // Battery indicator
-        Item {
-            id: batteryIndicator
-            visible: batteryChargePercentage.known
+        // Steps, battery and pulse around the centre.
+        Repeater {
+            model: [
+                { "icon": "ios-walk", "text": info.stepsText,
+                  "tint": "#FFFFFF", "x": 0.27, "y": 0.50 },
+                { "icon": info.charging ? "ios-battery-charging"
+                                        : "ios-battery-full",
+                  "text": info.batteryText,
+                  "tint": info.batteryLevel <= 20 ? "#FF7777"
+                        : info.batteryLevel <= 40 ? "#FFFF55" : accentColor,
+                  "x": 0.50, "y": 0.30 },
+                { "icon": "ios-heart", "text": info.heartText,
+                  "tint": "#FF7777", "x": 0.73, "y": 0.50 }
+            ]
+            Item {
+                width: root.width * 0.20
+                height: root.height * 0.15
+                x: root.width * modelData.x - width / 2
+                y: root.height * modelData.y - height / 2
+                visible: !displayAmbient && !nightstand
+                opacity: index === 2 && info.heartStale ? 0.7 : 1
 
-            anchors {
-                horizontalCenter: parent.horizontalCenter
-                verticalCenter: parent.verticalCenter
-                horizontalCenterOffset: parent.width * 0.22
-                verticalCenterOffset: -parent.height * 0.01
-            }
-
-            property int percent: batteryChargePercentage.percent
-            property color battColor: percent <= 20 ? "#FF5555" :
-                                      percent <= 40 ? "#FFFF55" : "#55FF00"
-
-            // Battery body
-            Rectangle {
-                id: battBody
-                width: root.width * 0.10
-                height: root.height * 0.045
-                radius: 2
-                color: "transparent"
-                border.color: batteryIndicator.battColor
-                border.width: 1
-                anchors.verticalCenter: parent.verticalCenter
-
-                // Fill
-                Rectangle {
-                    anchors {
-                        left: parent.left
-                        top: parent.top
-                        bottom: parent.bottom
-                        margins: 2
-                    }
-                    width: (parent.width - 4) * batteryIndicator.percent / 100
-                    color: batteryIndicator.battColor
-                    radius: 1
+                Icon {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: root.width * 0.07
+                    height: width
+                    name: modelData.icon
+                    color: modelData.tint
                 }
-            }
-
-            // Battery tip
-            Rectangle {
-                anchors {
-                    left: battBody.right
-                    verticalCenter: battBody.verticalCenter
+                Faces.FaceText {
+                    anchors.bottom: parent.bottom
+                    width: parent.width
+                    height: root.height * 0.08
+                    px: root.height * 0.062
+                    color: modelData.tint
+                    text: modelData.text
                 }
-                width: root.width * 0.008
-                height: root.height * 0.025
-                color: batteryIndicator.battColor
-                radius: 1
-            }
-
-            // Battery text
-            Text {
-                anchors {
-                    horizontalCenter: battBody.horizontalCenter
-                    top: battBody.bottom
-                    topMargin: root.height * 0.01
-                }
-                font {
-                    pixelSize: UiScale.textPx(root.height * 0.036)
-                    family: UiScale.fontFamily || "Source Sans Pro"
-                }
-                color: batteryIndicator.battColor
-                text: batteryChargePercentage.displayText
-            }
-        }
-
-        // Bluetooth icon (drawn as text symbol)
-        Text {
-            id: bluetoothIcon
-
-            anchors {
-                horizontalCenter: parent.horizontalCenter
-                verticalCenter: parent.verticalCenter
-                verticalCenterOffset: -parent.height * 0.29
-            }
-            font {
-                pixelSize: UiScale.textPx(parent.height * 0.055)
-                family: UiScale.fontFamily || "Source Sans Pro"
-                weight: Font.Bold
-            }
-            color: bluetoothStatus ? "#5555FF" : Qt.rgba(0.4, 0.4, 0.4, 0.8)
-            text: "ᛒ"
-
-            property bool bluetoothStatus: false
-        }
-
-        // Steps data field (left side)
-        Item {
-            id: stepsField
-
-            anchors {
-                verticalCenter: parent.verticalCenter
-                horizontalCenter: parent.horizontalCenter
-                horizontalCenterOffset: -parent.width * 0.22
-            }
-            visible: !displayAmbient
-
-            // Steps icon (shoe/footprint unicode)
-            Text {
-                id: stepsIcon
-                anchors {
-                    horizontalCenter: parent.horizontalCenter
-                    bottom: stepsText.top
-                    bottomMargin: root.height * 0.005
-                }
-                font.pixelSize: UiScale.textPx(root.height * 0.05)
-                font.family: UiScale.fontFamily || "Noto Color Emoji"
-                color: Qt.rgba(0.7, 0.7, 0.7, 0.9)
-                text: "👟"
-            }
-
-            Text {
-                id: stepsText
-                anchors.centerIn: parent
-                font {
-                    pixelSize: UiScale.textPx(root.height * 0.04)
-                    family: UiScale.fontFamily || "Source Sans Pro"
-                }
-                color: Qt.rgba(1, 1, 1, 0.85)
-                text: metrics.connected && metrics.dailySteps > 0
-                      ? (metrics.dailySteps >= 1000
-                         ? (metrics.dailySteps / 1000).toFixed(1) + "k"
-                         : metrics.dailySteps.toString())
-                      : "---"
-            }
-
-            // Heart rate below steps
-            Text {
-                id: hrText
-                anchors {
-                    horizontalCenter: parent.horizontalCenter
-                    top: stepsText.bottom
-                    topMargin: root.height * 0.02
-                }
-                font {
-                    pixelSize: UiScale.textPx(root.height * 0.038)
-                    family: UiScale.fontFamily || "Source Sans Pro"
-                }
-                color: metrics.connected && metrics.heartRate > 0
-                       ? "#FF4444" : Qt.rgba(0.5, 0.5, 0.5, 0.7)
-                text: metrics.connected && metrics.heartRate > 0
-                      ? "♥ " + metrics.heartRate : "♥ --"
             }
         }
 

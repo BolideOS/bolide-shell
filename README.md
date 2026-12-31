@@ -17,7 +17,7 @@ Please refer to `DEVELOPMENT.md` for information on building the system and trou
 
 ## Adaptive UI and accessibility
 
-Settings > Display exposes independent Standard/Large/Extra Large text and
+Settings > Display & sound > Display exposes independent Standard/Large/Extra Large text and
 control sizes plus an installed-font selector with a System Default choice.
 The values are persisted and applied immediately by the shared
 `org.bolide.ui 1.0` `UiScale` singleton at
@@ -38,8 +38,8 @@ sources recover automatically; they do not open a blocking retry dialog.
 Background references are normalized to the bundled shell wallpapers and
 missing legacy launcher paths recover to a packaged JPEG without an error
 dialog. Wallpaper settings also accept `solid:#RRGGBB` values; the Wallpaper
-page exposes persisted black, navy, midnight, forest, plum and charcoal
-choices. Home, Settings, watch-face and nightstand previews render image and
+page starts with Pure black (`solid:#000000`, no lit pixels), followed by navy,
+midnight, forest, plum and charcoal. Home, Settings, watch-face and nightstand previews render image and
 solid backgrounds consistently.
 The home grid handles long presses only on the watch face; a long press on a
 glance card opens Settings -> Glances.
@@ -118,6 +118,12 @@ and applied/fault diagnostics are read and written through
 `org.bolideos.powerd.ProfileManager`. HRV and SpO2 are shown as unsupported on
 Beluga and are serialized as disabled.
 
+The Settings menu has eight rows: Personalization (watch face, face colour,
+wallpaper, theme), Home screen (glances, swipe pages, quick panel, launcher),
+Display & sound, Battery, Health, Connections, Time & language and System. A
+group is a `SettingsMenu.qml` page filled from `menuGroups` in
+`qml/settings/main.qml`; a new page needs an entry there and a route.
+
 The settings menu root is asynchronously compiled while the resident shell is
 still display-off after boot. Display-off pops and destroys detail pages but
 keeps the instantiated root resident for the next tap; its wallpaper resource
@@ -160,20 +166,30 @@ display is on and restart on display-on.
 
 The original Stride face (`020-stride.qml`) shows time, date, battery and today's
 persisted steps, with a round-safe layout and shared text/font preferences.
-It defaults to pure black independently of the system wallpaper. Select Stride
-in Settings > Watch face, then use Face background to choose a wallpaper or
-solid color, or Watch wallpaper to draw nothing so the shell wallpaper
-(Settings > Wallpaper) shows through like the other faces; the choice persists at
-`/desktop/bolide/watchfaces/stride/background` (`wallpaper:shell` for Watch
-wallpaper) without changing other faces.
-Ambient mode always uses black. Image/QML backgrounds are unloaded when the
-face is hidden or the display clock is stopped.
 Stride reads `GetHealthSummary` on activation and at minute changes of the
 existing shell clock while visible and awake. It never acquires a sensor lease
 or loads Fitness, and makes no health requests from picker previews, ambient
 mode or a blank display. Replies from an earlier activation/day are discarded;
 missing, invalid or unavailable data is shown as `--`, never a fabricated zero.
 Today's stored value can remain visible in ambient mode without a refresh.
+
+Watch faces draw no background of their own, so the wallpaper shows through
+every one of them; choose Pure black as the wallpaper for a black screen. A thin
+dark outline keeps their text legible over a picture. Ambient mode is always
+black. The picker shows a face's name from `qml/FaceNames.js`, or its file name
+without the number.
+
+Settings > Personalization > Face color recolours the white parts of all faces
+(`qml/FaceColors.qml`, `qml/FaceTint.qml`). A second colour makes a gradient,
+which runs in one of eight directions or outwards from the centre. White, the
+default, adds no work. The choices are stored at
+`/desktop/bolide/watchface/foreground-color`, `foreground-gradient-color`
+(empty for none) and `foreground-gradient-direction` (`n`, `ne`, `e`, `se`, `s`,
+`sw`, `w`, `nw`, `radial`).
+
+The Portrait Clock face (`024-portrait-clock.qml`) keeps the middle of the
+screen free for a wallpaper with a person in it: the time is along the bottom
+and steps, heart rate and battery are in one line at the top.
 
 Nineteen static backgrounds are bundled in the image: Prism Tide (vivid
 cyan/magenta), Solar Ember (orange/gold), Polar Night (dark teal/indigo) and
@@ -183,8 +199,7 @@ AI-generated composition with a small standing figure), and ten original
 AI-generated fantasy scenes: Sword Mist, Star Gate, Lotus Tide, Azure Serpent,
 Summit Dawn, Violet Storm, Crimson Pagoda, Ember Rings, Frost Phoenix and
 Spirit Sea, plus Neon Dusk and Graphite Waves, which match the themes of those
-names. They appear in the wallpaper picker, including Stride's Face background
-settings. Each has a 512 px image and 140/160/180/200/227 px
+names. They appear in the wallpaper picker. Each has a 512 px image and 140/160/180/200/227 px
 picker thumbnails; the original artwork is preserved in `artwork/`
 (`stride-backgrounds.png`, `cosmic-backgrounds.png`, `celestial-promise.png`
 and one `<name>.png` per scene). The scenes keep a dark centre with the detail
@@ -196,15 +211,18 @@ Summit Dawn and Ember Rings are darkest and cheapest on an OLED panel; Frost
 Phoenix is the brightest and costs the most display power.
 None adds an animation or timer.
 
-Settings > Wallpaper opens at the current picture. A tap on a picture shows it
+A picture fills the screen and keeps its proportions: what does not fit is cut
+off at the sides, nothing is stretched. The shell draws it at 110 % of the
+screen to move it on a swipe. `scripts/push-wallpapers.py` in `meta-bolide` puts
+your own pictures on the watch.
+
+Settings > Personalization > Wallpaper opens at the current picture. A tap on a picture shows it
 full screen; only Set stores it, and then the picker closes. Cancel or a swipe
 right leaves the wallpaper as it was. A swipe right from anywhere on a Settings
 page goes back, not only one from the left edge.
 
-Stride still
-defaults to pure black; brighter backgrounds illuminate more OLED pixels and
-use more display power than black. A thin dark outline keeps foreground text
-legible over artwork; solid backgrounds and ambient mode keep plain text.
+Brighter backgrounds light more OLED pixels and use more display power than
+black.
 
 The G-Shock LCD face (`022-gshock-lcd.qml`) is a Casio Pathfinder-style analog
 and LCD face. The bezel, glass windows and their shadows are pre-rendered 3D art
@@ -248,7 +266,7 @@ textures can be hand-deployed. The helper is covered by
 QT_QPA_PLATFORM=offscreen qmltestrunner -input tests/tst_gshock_lcd.qml
 ```
 
-The Low Power face (`023-lowpower.qml`) is a pure-black, text-only face meant
+The Low Power face (`023-lowpower.qml`) is a text-only face meant
 for the watch's lowest-power wake state: a small grey date, a small white
 AM/PM (only on a 12-hour clock), a large pure-white time, and a row of three
 muted pink-red stats underneath — steps, last heart-rate reading, and battery
@@ -261,12 +279,12 @@ is a real `0`. Heart rate shows the last reading's value and dims (rather than
 appending an age label) once it is older than ten minutes, and shows `--` when
 there is no reading at all. Battery reads `powerdDisplay.batteryLevel`/
 `batteryKnown` the same way the other faces do, with a charging icon when
-`chargingVisualActive` is set. There is no artwork to unload; the background
-is always flat black so OLED pixels stay off. The face is self-contained
+`chargingVisualActive` is set. There is no artwork to unload; use it with
+the Pure black wallpaper to keep every other OLED pixel off. The face is self-contained
 (no helper `.js` file), so it can be hand-deployed like Stride.
 
 This face is also selectable as the shell's **ambient (always-on/low-power)
-watchface**, independent of the normal watch-face picker: Settings > Display
+watchface**, independent of the normal watch-face picker: Settings > Display & sound > Display
 has a new "Ambient watchface" toggle and picker (defaulting to the Low Power
 face, but off by default so existing behaviour is unchanged) that lets any
 face be shown while the shell is in ambient mode instead of simply dimming the
@@ -280,7 +298,7 @@ the background (bounded to once a minute) even though it is not visible yet;
 the setting defaults to off and has no effect on anyone who does not enable
 it.
 
-Four faces share one data model (`qml/faces/FaceModel.qml`, with its pure
+Five faces share one data model (`qml/faces/FaceModel.qml`, with its pure
 functions in `FaceData.js` and its text in `FaceText.qml`):
 
 - Rings (`025-rings.qml`): three rings for steps against the goal of the Steps
@@ -289,11 +307,12 @@ functions in `FaceData.js` and its text in `FaceText.qml`):
   the sky at that hour, with a narrow column for the date and readings;
 - Meridian (`027-meridian.qml`): an analog dial whose marks and numerals follow
   the edge of the glass;
+- Portrait Clock (`024-portrait-clock.qml`), described above;
 - Dashboard (`028-dashboard.qml`): the time over a chart of the lowest and
   highest heart rate of each half hour in the last 12 hours, with small dials
   for steps, battery and weather.
 
-They are drawn on pure black, change once a minute, and have no seconds, timer
+They change once a minute, and have no seconds, timer
 or animation. `GetHealthSummary` and, for Rings and Dashboard, one
 `GetHealthDataAggregated` history are read when the face wakes and at minute
 changes, never in ambient mode, off screen or in a picker preview; the history
@@ -306,7 +325,7 @@ be hand-deployed. Their tests:
 QT_QPA_PLATFORM=offscreen qmltestrunner -import tests/mock-qml-powerui -input tests/tst_faces.qml
 ```
 
-Settings > Theme recolours Settings and its pages: Classic, Deep Blue, Ember,
+Settings > Personalization > Theme recolours Settings and its pages: Classic, Deep Blue, Ember,
 Arctic, Neon Dusk (violet with pink and cyan) and Graphite (greys with orange).
 A theme never changes the wallpaper. The wallpapers Neon Dusk and Graphite Waves
 match the last two; `artwork/theme_wallpapers.py` draws them in every size.

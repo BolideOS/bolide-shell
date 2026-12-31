@@ -34,7 +34,18 @@ import org.bolide.ui 1.0
 Item {
     anchors.fill: parent
 
-    property real radian: .01745
+    // White ink with a dark edge: readable on every wallpaper and on black.
+    readonly property color ink: Qt.rgba(1, 1, 1, displayAmbient ? .7 : .95)
+    readonly property color inkEdge: Qt.rgba(0, 0, 0, .65)
+
+    function inked(ctx, lineWidth) {
+        ctx.lineWidth = lineWidth * 1.9
+        ctx.strokeStyle = inkEdge
+        ctx.stroke()
+        ctx.lineWidth = lineWidth
+        ctx.strokeStyle = ink
+        ctx.stroke()
+    }
 
     Item {
         id: rootitem
@@ -43,25 +54,6 @@ Item {
 
         height: parent.width > parent.height ? parent.height : parent.width
         width: height
-
-        Canvas {
-            id: backCircle
-
-            anchors.fill: parent
-            antialiasing: true
-            smooth: true
-            renderStrategy: Canvas.Cooperative
-            visible: !displayAmbient
-            onPaint: {
-                var ctx = getContext("2d")
-                ctx.reset()
-                ctx.fillStyle = Qt.rgba(1, 1, 1, .20)
-                ctx.beginPath()
-                ctx.arc(parent.height / 2, parent.width / 2, parent.width * .5, 0*radian, 360 * radian, false);
-                ctx.fill()
-                ctx.closePath()
-            }
-        }
 
         Item {
             id: nightstandMode
@@ -147,9 +139,10 @@ Item {
             onPaint: {
                 var ctx = getContext("2d")
                 ctx.reset()
-                ctx.lineWidth = parent.height * .0031
-                ctx.fillStyle = displayAmbient ? Qt.rgba(1, 1, 1, .7) : Qt.rgba(.1, .1, .1, 1)
-                ctx.strokeStyle = displayAmbient ? Qt.rgba(1, 1, 1, .3) : Qt.rgba(1, 1, 1, .4)
+                ctx.lineWidth = parent.height * .016
+                ctx.lineJoin = "round"
+                ctx.fillStyle = ink
+                ctx.strokeStyle = inkEdge
                 ctx.textAlign = "center"
                 ctx.textBaseline = 'middle'
                 ctx.translate(parent.width / 2, parent.height / 2)
@@ -159,12 +152,12 @@ Item {
                                (UiScale.fontFamily || "Fyodor")
                     var numeralRadius = height *
                         (UiScale.textSize === "extra-large" ? .39 : .375)
-                    ctx.fillText(i,
+                    ctx.strokeText(i,
                                  Math.cos((i - 3) / 12 * 2 * Math.PI) *
                                      numeralRadius - hoffset,
                                  Math.sin((i - 3) / 12 * 2 * Math.PI) *
                                      numeralRadius - voffset)
-                    ctx.strokeText(i,
+                    ctx.fillText(i,
                                  Math.cos((i - 3) / 12 * 2 * Math.PI) *
                                      numeralRadius - hoffset,
                                  Math.sin((i - 3) / 12 * 2 * Math.PI) *
@@ -192,15 +185,13 @@ Item {
             renderStrategy: Canvas.Cooperative
             onPaint: {
                 var ctx = getContext("2d")
-
-                ctx.lineWidth = parent.width * .015
-                ctx.strokeStyle = Qt.rgba(.1, .1, .1, .9)
+                ctx.reset()
                 ctx.translate(parent.width / 2, parent.height / 2)
                 for (var i = 0; i < 12; i++) {
                     ctx.beginPath()
                     ctx.moveTo(0, height * .44)
                     ctx.lineTo(0, height * .47)
-                    ctx.stroke()
+                    inked(ctx, width * .015)
                     ctx.rotate(Math.PI / 6)
                 }
             }
@@ -214,8 +205,7 @@ Item {
             renderStrategy: Canvas.Cooperative
             onPaint: {
                 var ctx = getContext("2d")
-                ctx.lineWidth = parent.width * .007
-                ctx.strokeStyle = Qt.rgba(.1, .1, .1, .9)
+                ctx.reset()
                 ctx.translate(parent.width / 2, parent.height / 2)
                 for (var i = 0; i < 60; i++) {
                     // do not paint a minute stroke when there is an hour stroke
@@ -223,7 +213,7 @@ Item {
                         ctx.beginPath()
                         ctx.moveTo(0, height * .45)
                         ctx.lineTo(0, height * .47)
-                        ctx.stroke()
+                        inked(ctx, width * .007)
                     }
                     ctx.rotate(Math.PI / 30)
                 }
@@ -244,7 +234,9 @@ Item {
                 family: UiScale.fontFamily || "Fyodor"
             }
             renderType: Text.NativeRendering
-            color: displayAmbient ? Qt.rgba(1, 1, 1, .7) : "black"
+            color: ink
+            style: displayAmbient ? Text.Normal : Text.Outline
+            styleColor: inkEdge
             horizontalAlignment: Text.AlignHCenter
             text: Qt.formatDate(wallClock.time, "MMM dd")
         }
@@ -266,8 +258,8 @@ Item {
                 ctx.shadowBlur = 3
                 ctx.beginPath()
                 ctx.lineWidth = parent.height * .0031
-                ctx.fillStyle = displayAmbient ? Qt.rgba(1, 1, 1, .9) : Qt.rgba(0, 0, 0, 1)
-                ctx.strokeStyle = Qt.rgba(1, 1, 1, .4)
+                ctx.fillStyle = Qt.rgba(1, 1, 1, displayAmbient ? .9 : 1)
+                ctx.strokeStyle = inkEdge
                 ctx.moveTo(parent.width / 2 + Math.cos(((hour - 3 + wallClock.time.getMinutes() / 60) / 12) * 2 * Math.PI) * width * .275,
                            parent.height / 2 + Math.sin(((hour - 3 + wallClock.time.getMinutes() / 60) / 12) * 2 * Math.PI) * width * .275)
                 ctx.lineTo(parent.width / 2 + Math.cos(((hour - 3.11 + wallClock.time.getMinutes() / 60) / 12) * 2 * Math.PI) * width * .26,
@@ -303,8 +295,8 @@ Item {
                 ctx.shadowBlur = 2
                 ctx.beginPath()
                 ctx.lineWidth = parent.height * .0031
-                ctx.fillStyle = displayAmbient ? Qt.rgba(1, 1, 1, .9) : Qt.rgba(0, 0, 0, 1)
-                ctx.strokeStyle = Qt.rgba(1, 1, 1, .4)
+                ctx.fillStyle = Qt.rgba(1, 1, 1, displayAmbient ? .9 : 1)
+                ctx.strokeStyle = inkEdge
                 ctx.moveTo(parent.width / 2 + Math.cos(((minute - 15) / 60) * 2 * Math.PI) * width * .44,
                            parent.height / 2 + Math.sin(((minute - 15) / 60) * 2 * Math.PI) * width * .44)
                 ctx.lineTo(parent.width / 2 + Math.cos(((minute - 15.28) / 60) * 2 * Math.PI) * width * .43,
@@ -329,6 +321,8 @@ Item {
                 minuteHand.requestPaint()
                 hourHand.requestPaint()
                 numberStrokes.requestPaint()
+                hourStrokes.requestPaint()
+                minuteStrokes.requestPaint()
             }
         }
 

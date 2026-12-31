@@ -407,15 +407,14 @@ Item {
 
     Connections {
         target: compositor
-        onDisplayAmbientEntered: if (currentColor == "black") {
-                                     currentColor = ""
-                                     userColor = "black"
-                                 }
-                                 else
-                                     userColor = ""
-
-        onDisplayAmbientLeft:    if (userColor == "black") {
-                                     currentColor = "black"
-                                 }
+        function onDisplayAmbientEntered() {
+            userColor = currentColor === "black" ? "black" : ""
+            if (currentColor === "black")
+                currentColor = ""
+        }
+        function onDisplayAmbientLeft() {
+            if (userColor === "black")
+                currentColor = "black"
+        }
     }
 }

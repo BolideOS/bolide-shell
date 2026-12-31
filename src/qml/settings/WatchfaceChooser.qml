@@ -47,7 +47,6 @@ Item {
         id: watchfacePage
         objectName: "chooserWatchfacePage"
         anchors.fill: parent
-        backgroundSettingsEnabled: false
         topInset: title.height
         bottomInset: cancelButton.height + Dims.h(5)
         onSelectionCommitted: root.selected(source)

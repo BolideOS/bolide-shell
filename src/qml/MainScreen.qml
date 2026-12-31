@@ -400,6 +400,8 @@ Item {
         defaultValue: false
     }
 
+    FaceColors { id: faceColors }
+
     // Ambient/AOD custom watchface (distinct from the docked Nightstand one
     // above). Default unchanged: off keeps the regular active watchface.
     ConfigurationValue {
@@ -1065,38 +1067,50 @@ Item {
                     watchFaceSource.value = watchFaceSource.defaultValue
             }
 
-            Loader {
-                id: nightstandWatchfaceLoader
-                active: centerPanelItem.nightstandWatchfaceActive
-                opacity: nightstandWatchfaceActive ? 1.0 : 0.0
-                visible: opacity
+            // White is what the faces draw anyway, so it costs nothing.
+            Item {
+                objectName: "watchfaceStage"
                 anchors.fill: parent
-                source: active ? watchfaceNightstandSource.value : ""
-                Behavior on opacity { NumberAnimation { duration: 200; easing.type: Easing.InCirc } }
-            }
-            Loader {
-                id: ambientWatchfaceLoader
-                // Stay resident and visible (even at opacity 0) whenever the
-                // feature is configured, not just while displayAmbient is
-                // true: the face must be able to refresh its cached steps
-                // and heart-rate like any other face while fully awake, so
-                // it has fresh-ish data the instant ambient kicks in (it
-                // must not perform new health D-Bus calls while ambient).
-                active: ambientUseCustomWatchface.value
-                    && watchfaceAmbientSource.value != watchFaceSource.value
-                visible: active
-                opacity: ambientWatchfaceActive ? 1.0 : 0.0
-                anchors.fill: parent
-                source: active ? watchfaceAmbientSource.value : ""
-                Behavior on opacity { NumberAnimation { duration: 200; easing.type: Easing.InCirc } }
-            }
-            Loader {
-                id: watchfaceLoader
-                opacity: (!nightstandWatchfaceActive && !ambientWatchfaceActive) ? 1.0 : 0.0
-                visible: opacity
-                Behavior on opacity { NumberAnimation { duration: 200; easing.type: Easing.InCirc} }
-                anchors.fill: parent
-                source: watchFaceSource.value
+                layer.enabled: !faceColors.plain
+                layer.effect: FaceTint {
+                    tint: faceColors.first
+                    tintTo: faceColors.last
+                    direction: faceColors.direction
+                }
+
+                Loader {
+                    id: nightstandWatchfaceLoader
+                    active: centerPanelItem.nightstandWatchfaceActive
+                    opacity: nightstandWatchfaceActive ? 1.0 : 0.0
+                    visible: opacity
+                    anchors.fill: parent
+                    source: active ? watchfaceNightstandSource.value : ""
+                    Behavior on opacity { NumberAnimation { duration: 200; easing.type: Easing.InCirc } }
+                }
+                Loader {
+                    id: ambientWatchfaceLoader
+                    // Stay resident and visible (even at opacity 0) whenever the
+                    // feature is configured, not just while displayAmbient is
+                    // true: the face must be able to refresh its cached steps
+                    // and heart-rate like any other face while fully awake, so
+                    // it has fresh-ish data the instant ambient kicks in (it
+                    // must not perform new health D-Bus calls while ambient).
+                    active: ambientUseCustomWatchface.value
+                        && watchfaceAmbientSource.value != watchFaceSource.value
+                    visible: active
+                    opacity: ambientWatchfaceActive ? 1.0 : 0.0
+                    anchors.fill: parent
+                    source: active ? watchfaceAmbientSource.value : ""
+                    Behavior on opacity { NumberAnimation { duration: 200; easing.type: Easing.InCirc } }
+                }
+                Loader {
+                    id: watchfaceLoader
+                    opacity: (!nightstandWatchfaceActive && !ambientWatchfaceActive) ? 1.0 : 0.0
+                    visible: opacity
+                    Behavior on opacity { NumberAnimation { duration: 200; easing.type: Easing.InCirc} }
+                    anchors.fill: parent
+                    source: watchFaceSource.value
+                }
             }
 
             Rectangle {

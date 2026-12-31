@@ -265,11 +265,6 @@ Item {
         signalsEnabled: false
     }
 
-    Rectangle {
-        anchors.fill: parent
-        color: "black"
-    }
-
     // The square the whole face is laid out in.
     Item {
         id: box
@@ -283,7 +278,7 @@ Item {
         Image {
             objectName: "gshockLcdFace"
             anchors.fill: parent
-            source: face.artRoot + "gshock-lcd-face.jpg"
+            source: face.artRoot + "gshock-lcd-face.png"
             smooth: true
             onStatusChanged: {
                 if (status === Image.Error && face.artRoot !== face.installedArtRoot)

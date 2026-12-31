@@ -39,11 +39,6 @@ Item {
     }
     Glances.GlanceSourceWeather { id: sky }
 
-    Rectangle {
-        anchors.fill: parent
-        color: "#000000"
-    }
-
     Item {
         id: board
         anchors.centerIn: parent
@@ -95,7 +90,7 @@ Item {
             width: parent.width
             height: board.height * 0.385
             radius: board.cell * 7
-            color: "#17171B"
+            color: "#B017171B"
             visible: !face.ambient
             readonly property var range: FaceData.heartRange(info.heartSlots)
 
