@@ -44,8 +44,9 @@ Item {
         return index
     }
 
-    // Only a press on an icon or on the spinning wheel turns it. Decided before
-    // the press reaches the icons, so an earlier turn does not block leaving.
+    // Only a press on an icon beside the hub or on the spinning wheel turns it.
+    // Decided before the press reaches the icons, so an earlier turn does not
+    // block leaving.
     Connections {
         target: grid
         ignoreUnknownSignals: true
@@ -58,6 +59,13 @@ Item {
             forbidTop = turning
             grid.changeAllowedDirections()
         }
+    }
+
+    // Above and below the hub the wheel moves sideways, so a swipe down there
+    // leaves the launcher.
+    function pressTurnsWheel(item, mouse) {
+        var p = item.mapToItem(root, mouse.x, mouse.y)
+        return Math.abs(p.x - root.width / 2) > Math.abs(p.y - root.height / 2)
     }
 
     PathView {
@@ -85,7 +93,7 @@ Item {
                 PathView.view.width / 3.5, UiScale.controlPx(44))
             height: Math.max(width, UiScale.controlPx(44))
             onPressed: {
-                forbidTop = true
+                forbidTop = root.pressTurnsWheel(launcherItem, mouse)
                 grid.changeAllowedDirections()
                 root.selectedLauncherItem = model.object
 

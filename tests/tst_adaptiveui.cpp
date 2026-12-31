@@ -6661,6 +6661,9 @@ void TestAdaptiveUi::everyLauncherReturnsToWatchface()
         QVERIFY(swipe("turn the wheel", QPoint(273, 180), QPoint(240, 270), 1));
         QCOMPARE(s_launchedApps, QStringList());
         QVERIFY(swipe("leave the wheel", QPoint(160, 180), QPoint(160, 340), 0));
+        // At the top of the wheel a swipe down is not a turn, icon or not.
+        QVERIFY(open("open the wheel"));
+        QVERIFY(swipe("leave from the top icon", QPoint(160, 90), QPoint(160, 330), 0));
     } else {
         QVERIFY(swipe("leave from the top edge", QPoint(160, 20), QPoint(160, 250), 0));
     }
