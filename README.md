@@ -112,8 +112,9 @@ runtime still publishes all of its glances.
 ## Time zone and town
 
 Settings > Time & language > Time zone is a search for the town you are in
-(`TownPicker.qml`), typed on nine big phone keys with one tap per letter. The
-letters may be anywhere in the name, other names and states work ("bombay",
+(`TownPicker.qml`), typed on the watch's keyboard (`Keyboard` of
+`org.bolide.ui`), which shows the two best towns above its keys; Done lists
+them all. The letters may be anywhere in the name, other names and states work ("bombay",
 "portland or"), and one wrong, missing or swapped letter is forgiven. The town
 sets the time zone through timed, so alarms follow it, and the place the Sun
 glance computes sunrise and sunset for.
@@ -548,7 +549,7 @@ BlueZ `hci0` adapter once the stack appears.
   / `("bluetooth")`). A held press does not also fire the tap.
 - `settings/WiFiPage.qml` (route `wifi`, shown only when `DeviceSpecs.hasWlan`)
   has the power switch, a scan list, and a connection dialog
-  (`WiFiConnectionDialog.qml`) with an on-screen keyboard for passwords,
+  (`WiFiConnectionDialog.qml`) with the watch's keyboard for passwords,
   Connect/Disconnect, Autoconnect and Forget. It owns the single Connman
   `UserAgent` (only one may be registered) and the dialog answers it.
   `settings/BluetoothPage.qml` (route `bluetooth`) is the Bluetooth page: the

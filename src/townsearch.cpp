@@ -20,22 +20,21 @@ const double WithTypo = 0.001;
 // From this many letters on, one of them may be wrong.
 const int TypoLength = 5;
 
-constexpr std::array<char, 256> phoneKeys()
+// A letter as a small one, a digit as it is, 0 for anything else.
+constexpr std::array<char, 256> smallLetters()
 {
-    std::array<char, 256> keys{};
-    const char letters[] = "22233344455566677778889999";
+    std::array<char, 256> letters{};
     for (int i = 0; i < 26; ++i)
-        keys['a' + i] = keys['A' + i] = letters[i];
-    for (char digit = '2'; digit <= '9'; ++digit)
-        keys[digit] = digit;
-    return keys;
+        letters['a' + i] = letters['A' + i] = char('a' + i);
+    for (char digit = '0'; digit <= '9'; ++digit)
+        letters[digit] = digit;
+    return letters;
 }
-constexpr std::array<char, 256> Keys = phoneKeys();
+constexpr std::array<char, 256> Small = smallLetters();
 
-// The phone key of a letter, 0 for anything else.
-inline char keyOf(char c)
+inline char small(char c)
 {
-    return Keys[uchar(c)];
+    return Small[uchar(c)];
 }
 
 const char *find(const char *from, const char *end, char c)
@@ -55,7 +54,7 @@ inline int number(const char *&at)
     return value;
 }
 
-// How many of the typed keys fit from NAME on. Names end with a line break.
+// How many of the typed letters fit from NAME on. Names end with a line break.
 inline int fitting(const char *name, const QByteArray &typed, int from = 0)
 {
     int count = 0;
@@ -64,7 +63,7 @@ inline int fitting(const char *name, const QByteArray &typed, int from = 0)
     return count;
 }
 
-// One wrong, missing, extra or swapped key in the start of NAME.
+// One wrong, missing, extra or swapped letter in the start of NAME.
 bool fitsWithTypo(const char *name, const char *end, const QByteArray &typed)
 {
     const int i = fitting(name, typed);
@@ -77,26 +76,14 @@ bool fitsWithTypo(const char *name, const char *end, const QByteArray &typed)
             && name[i + 1] == typed[i] && rest(i + 2, i + 2));
 }
 
-QByteArray keysOf(const QByteArray &text)
+QByteArray lettersOf(const QByteArray &text)
 {
-    QByteArray keys;
+    QByteArray letters;
     for (const char c : text) {
-        if (keyOf(c))
-            keys += keyOf(c);
+        if (small(c))
+            letters += small(c);
     }
-    return keys;
-}
-
-// "SanFr" as "San Fr".
-QString spaced(const QByteArray &keys)
-{
-    QString text;
-    for (char c : keys) {
-        if (!text.isEmpty() && c >= 'A' && c <= 'Z')
-            text += QLatin1Char(' ');
-        text += QLatin1Char(c);
-    }
-    return text;
+    return letters;
 }
 
 }
@@ -104,8 +91,8 @@ QString spaced(const QByteArray &keys)
 struct TownSearch::Query {
     QByteArray typed;
     int limit;
-    // The regions that are typed, and how.
-    QHash<int, Hit> regions;
+    // The score of the regions that are typed.
+    QHash<int, double> regions;
     QVector<Hit> best;
 };
 
@@ -119,18 +106,18 @@ bool TownSearch::open()
     m_data = reinterpret_cast<const char *>(m_file.map(0, m_file.size()));
     if (!m_data)
         return false;
-    m_keys.resize(int(m_file.size()));
-    char *keys = m_keys.data();
+    m_letters.resize(int(m_file.size()));
+    char *letters = m_letters.data();
     int used = 0;
     const char *end = m_data + m_file.size();
     for (const char *at = m_data, *next; at < end; at = next) {
         next = find(at, end, '\n') + 1;
         if (*at == 'T') {
             const int start = used;
-            keys[used++] = '\n';
+            letters[used++] = '\n';
             const char *c = at + 1;
             for (; c < next && *c != '\t'; ++c)
-                keys[used++] = *c == '|' ? '\n' : keyOf(*c);
+                letters[used++] = *c == '|' ? '\n' : small(*c);
             Town town = { int(at - m_data), start, 0, 0, 0 };
             town.region = quint16(number(c));
             town.zone = quint16(number(c));
@@ -143,15 +130,15 @@ bool TownSearch::open()
             m_zones.append(line);
         } else if (*at == 'R') {
             const int tab = line.indexOf('\t');
-            Region region = { line.left(tab), line.mid(tab + 1).split('|'), {} };
-            for (const QByteArray &name : qAsConst(region.letters))
-                region.keys.append(keysOf(name));
+            Region region = { line.left(tab), {} };
+            for (const QByteArray &name : line.mid(tab + 1).split('|'))
+                region.letters.append(lettersOf(name));
             m_regions.append(region);
         }
     }
     m_towns.append({ 0, used, 0, 0, 0 });
-    keys[used++] = '\n';
-    m_keys.resize(used);
+    letters[used++] = '\n';
+    m_letters.resize(used);
     return true;
 }
 
@@ -161,43 +148,38 @@ TownSearch::Hit TownSearch::exact(const Query &query, int town) const
     const QByteArray &typed = query.typed;
     const int length = typed.size();
     const Town &data = m_towns[town];
-    const char *keys = m_keys.constData() + data.keys;
-    const char *townEnd = m_keys.constData() + m_towns[town + 1].keys;
-    const char *letters = m_data + data.line;
+    const char *letters = m_letters.constData() + data.letters;
+    const char *townEnd = m_letters.constData() + m_towns[town + 1].letters;
+    // The same names as in the file, where words start with a capital.
+    const char *written = m_data + data.line;
 
-    Hit hit = {};
-    if (!query.regions.isEmpty())
-        hit = query.regions.value(data.region);
-    hit.town = town;
+    Hit hit = { query.regions.isEmpty() ? 0 : query.regions.value(data.region),
+                town, 0 };
     int index = 0;
-    for (const char *name = keys + 1, *end; name < townEnd;
+    for (const char *name = letters + 1, *end; name < townEnd;
          name = end + 1, ++index) {
         end = find(name, townEnd + 1, '\n');
-        const auto improve = [&](double weight, const char *at) {
+        const auto improve = [&](double weight) {
             if (weight > hit.score)
-                hit = { weight, town, index, letters + (at - keys), length,
-                        nullptr };
+                hit = { weight, town, index };
         };
         const int start = fitting(name, typed);
         if (start == length) {
-            improve(name + length == end ? WholeName : NameStart, name);
+            improve(name + length == end ? WholeName : NameStart);
             continue;
         }
         for (const char *at = name + 1; length > 1 && at + length <= end; ++at) {
             if (fitting(at, typed) == length) {
-                const char first = letters[at - keys];
-                improve(first >= 'A' && first <= 'Z' ? WordStart : InsideName,
-                        at);
+                const char first = written[at - letters];
+                improve(first >= 'A' && first <= 'Z' ? WordStart : InsideName);
             }
         }
         // A name and the start of its state: "portland or".
-        if (name + start != end || start < 3 || hit.score >= NameStart)
+        if (name + start != end || start < 3)
             continue;
-        const Region &region = m_regions.at(data.region);
-        for (int i = 0; i < region.keys.size(); ++i) {
-            if (region.keys.at(i).startsWith(typed.mid(start)))
-                hit = { NameStart, town, index, letters + (name - keys), start,
-                        region.letters.at(i).constData() };
+        for (const QByteArray &region : m_regions.at(data.region).letters) {
+            if (region.startsWith(typed.mid(start)))
+                improve(NameStart);
         }
     }
     return hit;
@@ -206,15 +188,14 @@ TownSearch::Hit TownSearch::exact(const Query &query, int town) const
 TownSearch::Hit TownSearch::withTypo(const Query &query, int town) const
 {
     const Town &data = m_towns[town];
-    const char *keys = m_keys.constData() + data.keys;
-    const char *townEnd = m_keys.constData() + m_towns[town + 1].keys;
+    const char *letters = m_letters.constData() + data.letters;
+    const char *townEnd = m_letters.constData() + m_towns[town + 1].letters;
     int index = 0;
-    for (const char *name = keys + 1, *end; name < townEnd;
+    for (const char *name = letters + 1, *end; name < townEnd;
          name = end + 1, ++index) {
         end = find(name, townEnd + 1, '\n');
         if (fitsWithTypo(name, end, query.typed))
-            return { WithTypo, town, index, m_data + data.line + (name - keys),
-                     qMin(query.typed.size(), int(end - name)), nullptr };
+            return { WithTypo, town, index };
     }
     return {};
 }
@@ -239,21 +220,21 @@ void TownSearch::add(const Hit &hit, Query *query) const
         best.removeLast();
 }
 
-// Judges the towns that have PART in their keys.
+// Judges the towns that have PART in their names.
 void TownSearch::collect(const QByteArray &part,
                          Hit (TownSearch::*judge)(const Query &, int) const,
                          double topWeight, Query *query) const
 {
     const Town *town = m_towns.constData();
     const Town *last = town + m_towns.size() - 1;
-    const char *keys = m_keys.constData();
-    const char *end = keys + m_keys.size();
-    for (const char *at = keys;
+    const char *letters = m_letters.constData();
+    const char *end = letters + m_letters.size();
+    for (const char *at = letters;
          (at = static_cast<const char *>(memmem(at, size_t(end - at),
                                                 part.constData(),
                                                 size_t(part.size()))));
-         at = keys + town[1].keys) {
-        while (town < last && keys + town[1].keys <= at)
+         at = letters + town[1].letters) {
+        while (town < last && letters + town[1].letters <= at)
             ++town;
         // The towns from here on are smaller.
         if (town == last
@@ -264,7 +245,7 @@ void TownSearch::collect(const QByteArray &part,
     }
 }
 
-QVariantMap TownSearch::result(int town, int name, const QByteArray &typed) const
+QVariantMap TownSearch::result(int town, int name) const
 {
     const char *start = m_data + m_towns[town].line;
     const QList<QByteArray> fields =
@@ -285,14 +266,13 @@ QVariantMap TownSearch::result(int town, int name, const QByteArray &typed) cons
         { QStringLiteral("latitude"), fields.at(5).toDouble() },
         { QStringLiteral("longitude"), fields.at(6).toDouble() },
         { QStringLiteral("offset"),
-          QTimeZone(zone).offsetFromUtc(QDateTime::currentDateTimeUtc()) },
-        { QStringLiteral("typed"), spaced(typed) }
+          QTimeZone(zone).offsetFromUtc(QDateTime::currentDateTimeUtc()) }
     };
 }
 
 QVariantList TownSearch::search(const QString &text, int limit)
 {
-    Query query = { keysOf(text.toLatin1()), limit, {}, {} };
+    Query query = { lettersOf(text.toLatin1()), limit, {}, {} };
     const QByteArray &typed = query.typed;
     const int length = typed.size();
     QVariantList results;
@@ -304,17 +284,14 @@ QVariantList TownSearch::search(const QString &text, int limit)
     QVector<bool> isState(length, false);
     for (int i = 0; length > 2 && i < m_regions.size(); ++i) {
         const Region &region = m_regions.at(i);
-        for (int name = 0; name < region.keys.size(); ++name) {
-            const QByteArray &keys = region.keys.at(name);
+        for (const QByteArray &name : region.letters) {
             const double weight =
-                keys.size() == length ? NameStart : RegionStart;
-            if (keys.startsWith(typed) && weight > query.regions.value(i).score)
-                query.regions[i] = { weight, 0, 0,
-                                     region.letters.at(name).constData(),
-                                     length, nullptr };
+                name.size() == length ? NameStart : RegionStart;
+            if (name.startsWith(typed) && weight > query.regions.value(i))
+                query.regions[i] = weight;
             for (int from = 3; from < length; ++from) {
-                if (!isState[from] && keys.startsWith(typed.at(from)))
-                    isState[from] = keys.startsWith(typed.mid(from));
+                if (!isState[from] && name.startsWith(typed.at(from)))
+                    isState[from] = name.startsWith(typed.mid(from));
             }
         }
     }
@@ -333,18 +310,14 @@ QVariantList TownSearch::search(const QString &text, int limit)
         if (query.regions.contains(m_towns[town].region))
             add(exact(query, town), &query);
     }
-    // With one wrong key or two swapped ones, one of these parts is right.
+    // With one wrong letter or two swapped ones, one of these parts is right.
     if (query.best.size() < limit && length >= TypoLength) {
         collect(typed.left(length / 2), &TownSearch::withTypo, WithTypo, &query);
         collect(typed.mid(length / 2 + 1), &TownSearch::withTypo, WithTypo,
                 &query);
     }
-    for (const Hit &hit : qAsConst(query.best)) {
-        results.append(result(
-            hit.town, hit.name,
-            QByteArray(hit.typed, hit.length)
-                + QByteArray(hit.more, hit.more ? length - hit.length : 0)));
-    }
+    for (const Hit &hit : qAsConst(query.best))
+        results.append(result(hit.town, hit.name));
     return results;
 }
 
@@ -355,7 +328,7 @@ QVariantList TownSearch::inZone(const QString &zone, int limit)
     for (int town = 0; index >= 0 && town < m_towns.size() - 1
          && results.size() < limit; ++town) {
         if (m_towns[town].zone == index)
-            results.append(result(town, 0, QByteArray()));
+            results.append(result(town, 0));
     }
     return results;
 }

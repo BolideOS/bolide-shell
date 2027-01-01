@@ -31,6 +31,7 @@ import QtQuick 2.9
 import QtGraphicalEffects 1.0
 import org.asteroid.controls 1.0
 import org.nemomobile.lipstick 0.1
+import org.bolide.ui 1.0
 
 Item {
     id: btAgent
@@ -105,14 +106,6 @@ Item {
         }
     }
 
-    TextField {
-        id: inputField
-        inputMethodHints: Qt.ImhDigitsOnly
-        anchors.top: text.top
-        anchors.horizontalCenter: parent.horizontalCenter
-        width: Dims.w(60)
-    }
-
     IconButton {
         id: cancelButton
         iconColor: "#666666"
@@ -132,21 +125,37 @@ Item {
         anchors.horizontalCenterOffset: Dims.w(12)
         anchors.bottom: parent.bottom
         anchors.bottomMargin: Dims.h(21)
-        onClicked: {
-            if(agent.state == BluetoothAgent.ReqPinCode)
-                agent.pinCode = Number(inputField.text)
-            if(agent.state == BluetoothAgent.ReqPasskey)
-                agent.passkey = inputField.text
-            agent.userAccepts()
-        }
+        onClicked: agent.userAccepts()
     }
 
     Behavior on opacity {
         NumberAnimation { duration: 200 }
     }
 
-    HandWritingKeyboard {
+    Loader {
+        id: keyboard
         anchors.fill: parent
+        active: agent.state == BluetoothAgent.ReqPinCode
+            || agent.state == BluetoothAgent.ReqPasskey
+        sourceComponent: Keyboard {
+            readonly property bool pinCode: agent.state == BluetoothAgent.ReqPinCode
+
+            mode: "digits"
+            maxLength: pinCode ? 16 : 6
+            canAccept: text !== ""
+            placeholder: (pinCode ? qsTr("Enter PIN code")
+                                  : qsTr("Enter pass key"))
+                + localeManager.changesObserver
+            onAccepted: {
+                // A PIN is text: it may start with a zero.
+                if (pinCode)
+                    agent.pinCode = text
+                else
+                    agent.passkey = Number(text)
+                agent.userAccepts()
+            }
+            onCancelled: agent.userCancels()
+        }
     }
 
     Connections {
@@ -155,87 +164,52 @@ Item {
             switch(agent.state) {
                 case BluetoothAgent.AuthService:
                     //% "Authorize:"
-                    summary.text = qsTr("Btagent Authorize") + localeManager.changesObserver
+                    summary.text = qsTr("Authorize:") + localeManager.changesObserver
                     body.text = agent.pinCode
                     text.visible = true
-                    inputField.text = ""
-                    inputField.previewText = ""
-                    inputField.visible = false
                     cancelButton.visible = true
                     confirmButton.visible = true
                     break;
 
                 case BluetoothAgent.ReqAuthorization:
                     //% "Authorize:"
-                    summary.text = qsTr("Btagent Authorize") + localeManager.changesObserver
+                    summary.text = qsTr("Authorize:") + localeManager.changesObserver
                     body.text = ""
                     text.visible = true
-                    inputField.text = ""
-                    inputField.previewText = ""
-                    inputField.visible = false
                     cancelButton.visible = true
                     confirmButton.visible = true
                     break;
 
                 case BluetoothAgent.ReqConfirmation:
                     //% "Confirm:"
-                    summary.text = qsTr("Btagent Confirm") + localeManager.changesObserver
+                    summary.text = qsTr("Confirm:") + localeManager.changesObserver
                     body.text = ("000000" + agent.passkey).substr(-6,6)  // padded to 6 digits
                     text.visible = true
-                    inputField.text = ""
-                    inputField.previewText = ""
-                    inputField.visible = false
                     cancelButton.visible = true
                     confirmButton.visible = true
                     break;
 
                 case BluetoothAgent.DispPasskey:
                     //% "Pass Key:"
-                    summary.text = qsTr("Btagent Passkey") + localeManager.changesObserver
+                    summary.text = qsTr("Pass key:") + localeManager.changesObserver
                     body.text = ("000000" + agent.passkey).substr(-6,6)  // padded to 6 digits
                     text.visible = true
-                    inputField.text = ""
-                    inputField.previewText = ""
-                    inputField.visible = false
-                    cancelButton.visible = true
-                    confirmButton.visible = true
-                    break;
-
-                case BluetoothAgent.ReqPasskey:
-                    summary.text = ""
-                    body.text = ""
-                    text.visible = false
-                    inputField.text = ""
-                    //% "Enter Key"
-                    inputField.previewText = qsTr("Btagent Enterkey") + localeManager.changesObserver
-                    inputField.visible = true
                     cancelButton.visible = true
                     confirmButton.visible = true
                     break;
 
                 case BluetoothAgent.DispPinCode:
                     //% "PIN Code:"
-                    summary.text = qsTr("Btagent Pincode") + localeManager.changesObserver
+                    summary.text = qsTr("PIN code:") + localeManager.changesObserver
                     body.text = agent.pinCode
                     text.visible = true
-                    inputField.text = ""
-                    inputField.previewText = ""
-                    inputField.visible = false
                     cancelButton.visible = true
                     confirmButton.visible = true
                     break;
 
+                // The keyboard covers everything else.
+                case BluetoothAgent.ReqPasskey:
                 case BluetoothAgent.ReqPinCode:
-                    //% "PIN Code:"
-                    summary.text = qsTr("Btagent Pincode") + localeManager.changesObserver
-                    body.text = ""
-                    text.visible = false
-                    inputField.text = ""
-                    //% "Enter PIN Code"
-                    inputField.previewText = qsTr("Btagent Enter Pincode") + localeManager.changesObserver
-                    inputField.visible = true
-                    cancelButton.visible = true
-                    confirmButton.visible = true
                     break;
 
                 case BluetoothAgent.Idle:
@@ -243,9 +217,6 @@ Item {
                     summary.text = ""
                     body.text = ""
                     text.visible = false
-                    inputField.text = ""
-                    inputField.previewText = ""
-                    inputField.visible = false
                     cancelButton.visible = false
                     confirmButton.visible = false
                     agent.windowVisible = false

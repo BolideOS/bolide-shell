@@ -1118,8 +1118,11 @@ public:
 void saveShot(QQuickWindow &window, const QString &name)
 {
     const QString dir = qEnvironmentVariable("BOLIDE_SHOT_DIR");
-    if (!dir.isEmpty())
-        window.grabWindow().save(dir + QLatin1Char('/') + name + QStringLiteral(".png"));
+    if (dir.isEmpty())
+        return;
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    window.grabWindow().save(dir + QLatin1Char('/') + name + QStringLiteral(".png"));
 }
 
 class TestAdaptiveUi : public QObject
@@ -1249,7 +1252,7 @@ void TestAdaptiveUi::initTestCase()
     qmlRegisterModule("QtSensors", 5, 11);
     m_engine = new QQmlEngine;
     m_engine->addImportPath(QStringLiteral(SHELL_MOCK_QML_DIR));
-    m_engine->addImportPath(QStringLiteral(SHELL_TEST_MOCK_QML_DIR));
+    m_engine->addImportPath(QStringLiteral(SHELL_TEST_QML_DIR));
     m_engine->rootContext()->setContextProperty(
         QStringLiteral("powerdDisplay"), &m_powerd);
     m_engine->rootContext()->setContextProperty(
@@ -4026,23 +4029,57 @@ void TestAdaptiveUi::aTownTypedOnTheKeysSetsTheZoneAndTheSun()
             item->mapToScene(QPointF(item->width() / 2, item->height() / 2))
                 .toPoint());
     };
-    const auto key = [&](const char *letters) {
-        auto *item = namedItem(top(), QStringLiteral("townKey")
-                                          + QLatin1String(letters));
-        QVERIFY(item);
-        QVERIFY(item->width() >= (round ? 52 : 100) && item->height() >= 44);
-        tap(item);
+    const auto named = [&](const char *name) {
+        return namedItem(top(), QLatin1String(name));
     };
-    auto *box = namedItem(top(), QStringLiteral("townBoxText"));
+    const auto write = [&](const char *letters) {
+        for (const char *letter = letters; *letter; ++letter) {
+            auto *key = namedItem(top(), QStringLiteral("key_")
+                                             + QLatin1Char(*letter));
+            QVERIFY(key);
+            tap(key);
+        }
+    };
+    const auto text = [&](const char *name) {
+        auto *item = named(name);
+        return item ? item->property("text").toString() : QString();
+    };
     QTRY_VERIFY(top()->findChild<QObject *>(QStringLiteral("townPicker"))
                     ->property("towns").toList().size() > 0);
     saveShot(*m_settingsWindow, QStringLiteral("towns-first-%1").arg(round));
-    for (const char *letters : { "pqrs", "def", "abc", "tuv", "abc", "Erase" })
-        key(letters);
-    QTRY_COMPARE(box->property("text").toString(), QStringLiteral("Seat"));
-    VERIFY_NO_COLLISIONS(namedItem(top(), QStringLiteral("townPad")));
+    // The box is below the edge that the closing swipe starts at.
+    auto *box = named("townBox");
+    QTRY_VERIFY(box->mapToScene(QPointF(0, 0)).y() >= m_settingsWindow->height() / 10);
+    QVERIFY(box->height() >= 48);
+
+    // What is not a town is said so, and cannot be confirmed.
+    tap(box);
+    QTRY_VERIFY(named("keyboard")->isVisible());
+    write("qqq");
+    QTRY_VERIFY(named("keyboardNoChoice")->isVisible());
+    tap(named("keyboard_done"));
+    QVERIFY(named("keyboard")->isVisible());
+    tap(named("keyboard_cancel"));
+    QVERIFY(!named("keyboard")->isVisible());
+    QCOMPARE(text("townBoxText"), QStringLiteral("Your town"));
+
+    // Done lists more towns than the two that the keyboard offers.
+    tap(box);
+    write("spring");
     saveShot(*m_settingsWindow, QStringLiteral("towns-typed-%1").arg(round));
-    tap(namedItem(top(), QStringLiteral("townRow")));
+    tap(named("keyboard_done"));
+    QVERIFY(!named("keyboard")->isVisible());
+    QCOMPARE(text("townBoxText").toLower(), QStringLiteral("spring"));
+    QVERIFY(named("townPicker")->property("towns").toList().size() > 5);
+    saveShot(*m_settingsWindow, QStringLiteral("towns-found-%1").arg(round));
+
+    // It goes on from there, and a tap on an offered town takes it.
+    tap(box);
+    for (int letter = 0; letter < 6; ++letter)
+        tap(named("keyboard_back"));
+    write("seat");
+    VERIFY_NO_COLLISIONS(named("keyboard"));
+    tap(named("keyboard_chip0"));
 
     QCOMPARE(zone.timezone(), QStringLiteral("America/Los_Angeles"));
     QCOMPARE(name->value().toString(), QStringLiteral("Seattle"));
@@ -7855,9 +7892,6 @@ void registerAdaptiveTypes()
         [](QQmlEngine *, QJSEngine *) {
             return static_cast<QObject *>(new MockFileInfo);
         });
-    qmlRegisterSingletonType(
-        QUrl::fromLocalFile(QStringLiteral(UI_SCALE_QML)),
-        "org.bolide.ui", 1, 0, "UiScale");
     qmlRegisterSingletonType(
         QUrl::fromLocalFile(QStringLiteral(SHELL_UI_SCALE_QML)),
         "org.bolide.shellui", 1, 0, "UiScale");

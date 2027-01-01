@@ -10,8 +10,7 @@ private slots:
     void initTestCase();
     void theTownIsNearTheTop_data();
     void theTownIsNearTheTop();
-    void digitsAndLettersFindTheSame();
-    void showsWhatWasTyped();
+    void spacesAndCapitalsDoNotCount();
     void nothingMatchesNonsense();
     void listsTheBiggestTownsOfAZone();
 
@@ -38,6 +37,7 @@ void TestTownSearch::theTownIsNearTheTop_data()
     // Other names, accents and apostrophes
     row("bombay", "Mumbai", "Asia/Kolkata");
     row("zurich", "Z\u00FCrich", "Europe/Zurich");
+    row("q10", "Qu\u1EADn M\u01B0\u1EDDi", "Asia/Ho_Chi_Minh");
     // Inside a name
     row("janeiro", "Rio de Janeiro", "America/Sao_Paulo");
     // The state tells towns of one name apart
@@ -69,25 +69,16 @@ void TestTownSearch::theTownIsNearTheTop()
     QFAIL(qPrintable(found.join(", ")));
 }
 
-void TestTownSearch::digitsAndLettersFindTheSame()
+void TestTownSearch::spacesAndCapitalsDoNotCount()
 {
-    QCOMPARE(m_towns.search(QStringLiteral("7328"), 10),
-             m_towns.search(QStringLiteral("Seat"), 10));
-}
-
-void TestTownSearch::showsWhatWasTyped()
-{
-    const auto typed = [this](const char *keys) {
-        return m_towns.search(QLatin1String(keys), 1).value(0).toMap()
-            .value("typed").toString();
-    };
-    QCOMPARE(typed("7328"), QStringLiteral("Seat"));
-    QCOMPARE(typed("6399"), QStringLiteral("New Y"));
+    const QVariantList towns = m_towns.search(QStringLiteral("newyork"), 10);
+    QVERIFY(!towns.isEmpty());
+    QCOMPARE(m_towns.search(QStringLiteral("New York, "), 10), towns);
 }
 
 void TestTownSearch::nothingMatchesNonsense()
 {
-    QVERIFY(m_towns.search(QStringLiteral("99999999999"), 5).isEmpty());
+    QVERIFY(m_towns.search(QStringLiteral("qqqqqqqqqqq"), 5).isEmpty());
     QVERIFY(m_towns.search(QString(), 5).isEmpty());
     QVERIFY(m_towns.inZone(QStringLiteral("Mars/Olympus"), 5).isEmpty());
 }
