@@ -15,29 +15,19 @@ Item {
     id: root
 
     readonly property bool watchfacePreview: true
-    readonly property var choices: [
-        {name: qsTr("White"), color: "#FFFFFF"},
-        {name: qsTr("Sky"), color: "#6EC1FF"},
-        {name: qsTr("Mint"), color: "#5FE3C0"},
-        {name: qsTr("Green"), color: "#7DE36B"},
-        {name: qsTr("Yellow"), color: "#FFD84D"},
-        {name: qsTr("Orange"), color: "#FF9A3C"},
-        {name: qsTr("Red"), color: "#FF5C50"},
-        {name: qsTr("Pink"), color: "#FF8AC4"},
-        {name: qsTr("Violet"), color: "#B99BFF"}
-    ]
     // Laid out as the gradient runs, with outwards in the middle.
     readonly property var directions: [
         "nw", "n", "ne", "w", "radial", "e", "sw", "s", "se"
     ]
-    // What the grid of nine sets: "first", "second" or "direction".
-    property string editing: "first"
+    readonly property bool round: DeviceSpecs.hasRoundScreen
+    readonly property real rowWidth: width * (round ? 0.72 : 0.96)
+
+    // Asks for a colour; done(color) takes the answer.
+    signal colorRequested(color current, var done)
 
     FaceColors {
         id: colors
         objectName: "faceColors"
-        onGradientChanged: if (!gradient && root.editing === "direction")
-            root.editing = "second"
     }
     ConfigurationValue {
         id: watchface
@@ -78,8 +68,8 @@ Item {
     Item {
         id: preview
         anchors.horizontalCenter: parent.horizontalCenter
-        y: DeviceSpecs.hasRoundScreen ? Dims.h(4) : Dims.h(1)
-        height: Dims.h(28)
+        y: Dims.h(root.round ? 4 : 1)
+        height: Dims.h(colors.gradient ? 28 : root.round ? 50 : 62)
         width: height * root.width / Math.max(1, root.height)
 
         Item {
@@ -89,8 +79,7 @@ Item {
                 maskSource: Rectangle {
                     width: preview.width
                     height: preview.height
-                    radius: DeviceSpecs.hasRoundScreen ? width / 2
-                                                       : width * 0.2
+                    radius: width * (root.round ? 0.5 : 0.2)
                 }
             }
 
@@ -123,83 +112,55 @@ Item {
     Row {
         id: tabs
         anchors.horizontalCenter: parent.horizontalCenter
-        y: preview.y + preview.height + Dims.h(1)
+        y: preview.y + preview.height + Dims.h(2)
 
-        readonly property real cellHeight: Dims.h(15)
+        readonly property real cellWidth:
+            root.rowWidth / (colors.gradient ? 3 : 2)
+        readonly property real cellHeight: Dims.h(colors.gradient ? 18 : 26)
 
         FaceColorButton {
             objectName: "faceColorFirst"
-            width: swatches.cellWidth
+            width: tabs.cellWidth
             height: tabs.cellHeight
             text: colors.gradient ? qsTr("From") : qsTr("Color")
             tint: colors.first
-            current: root.editing === "first"
-            onClicked: root.editing = "first"
+            onClicked: root.colorRequested(colors.first, colors.setFirst)
         }
         FaceColorButton {
             objectName: "faceColorSecond"
-            width: swatches.cellWidth
+            width: tabs.cellWidth
             height: tabs.cellHeight
             text: colors.gradient ? qsTr("To") : qsTr("+ Second")
             tint: colors.last
-            current: root.editing === "second"
-            onClicked: root.editing = "second"
+            onClicked: root.colorRequested(colors.last, colors.setSecond)
         }
         FaceColorButton {
-            objectName: "faceColorDirection"
-            width: swatches.cellWidth
+            objectName: "faceColorSingle"
+            width: tabs.cellWidth
             height: tabs.cellHeight
-            enabled: colors.gradient
-            arrow: colors.direction
-            text: qsTr("Outwards")
+            visible: colors.gradient
+            text: qsTr("One color")
             tint: colors.first
-            tintTo: colors.last
-            direction: colors.direction
-            current: root.editing === "direction"
-            onClicked: root.editing = "direction"
+            onClicked: colors.setSecond("")
         }
     }
 
     Grid {
-        id: swatches
+        id: compass
         anchors.horizontalCenter: parent.horizontalCenter
         y: tabs.y + tabs.height + Dims.h(2)
         columns: 3
+        visible: colors.gradient
 
-        readonly property real cellWidth:
-            root.width * (DeviceSpecs.hasRoundScreen ? 0.24 : 0.32)
         readonly property real cellHeight:
-            (root.height * (DeviceSpecs.hasRoundScreen ? 0.88 : 0.99) - y) / 3
+            (root.height * (root.round ? 0.88 : 0.99) - y) / 3
 
         Repeater {
-            model: root.editing === "direction" ? 0 : root.choices
-            FaceColorButton {
-                readonly property bool second: root.editing === "second"
-                // A gradient to the same colour is no gradient.
-                readonly property bool none: second
-                    && Qt.colorEqual(modelData.color, colors.first)
-
-                objectName: "faceColor" + modelData.color
-                width: swatches.cellWidth
-                height: swatches.cellHeight
-                text: none ? qsTr("None") : modelData.name
-                tint: modelData.color
-                current: Qt.colorEqual(modelData.color,
-                                       second ? colors.last : colors.first)
-                onClicked: {
-                    if (second)
-                        colors.setSecond(none ? "" : modelData.color)
-                    else
-                        colors.setFirst(modelData.color)
-                }
-            }
-        }
-        Repeater {
-            model: root.editing === "direction" ? root.directions : 0
+            model: root.directions
             FaceColorButton {
                 objectName: "faceGradient-" + modelData
-                width: swatches.cellWidth
-                height: swatches.cellHeight
+                width: root.rowWidth / 3
+                height: compass.cellHeight
                 arrow: modelData
                 text: qsTr("Outwards")
                 tint: colors.first

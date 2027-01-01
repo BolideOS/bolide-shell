@@ -1165,7 +1165,8 @@ private slots:
     void nestedEditorsLoadAtMaximumScale();
     void actualWatchfaceHoldOnlyCommitsAfterStationaryPress_data();
     void actualWatchfaceHoldOnlyCommitsAfterStationaryPress();
-    void watchfaceChooserSelectAndCancelAreExplicit();
+    void aFacePageFromTheWatchfaceReturnsToIt_data();
+    void aFacePageFromTheWatchfaceReturnsToIt();
     void aSidewaysSwipeGoesBackAndNeverPicks_data();
     void aSidewaysSwipeGoesBackAndNeverPicks();
     void wallpaperChangesOnlyAfterSet();
@@ -5444,7 +5445,7 @@ void TestAdaptiveUi::actualWatchfaceHoldOnlyCommitsAfterStationaryPress_data()
     QTest::newRow("mouse") << false << 0 << 250;
     QTest::newRow("touch-with-drift") << true << 12 << 250;
     QTest::newRow("mouse-with-drift") << false << 12 << 250;
-    QTest::newRow("five-second-touch") << true << 0 << 5000;
+    QTest::newRow("three-second-touch") << true << 0 << 3000;
 }
 
 void TestAdaptiveUi::actualWatchfaceHoldOnlyCommitsAfterStationaryPress()
@@ -5499,12 +5500,13 @@ void TestAdaptiveUi::actualWatchfaceHoldOnlyCommitsAfterStationaryPress()
     const std::unique_ptr<QQuickItem> grid(
         qobject_cast<QQuickItem *>(component.create()));
     QVERIFY2(grid, qPrintable(component.errorString()));
-    QCOMPARE(grid->property("pressAndHoldInterval").toInt(), 5000);
+    QCOMPARE(grid->property("pressAndHoldInterval").toInt(), 3000);
     grid->setProperty("pressAndHoldInterval", interval);
     grid->setParentItem(m_window->contentItem());
     grid->setZ(10);
     grid->setPosition(QPointF(20, 20));
     grid->setSize(QSizeF(280, 320));
+    QVERIFY(QMetaObject::invokeMethod(grid.get(), "changeAllowedDirections"));
     QElapsedTimer heldFor;
     qint64 emittedAt = -1;
     connect(qobject_cast<GestureFilterArea *>(grid.get()),
@@ -5522,7 +5524,13 @@ void TestAdaptiveUi::actualWatchfaceHoldOnlyCommitsAfterStationaryPress()
         QTest::qWait(interval * 4 / 5);
         QCOMPARE(grid->property("holdCount").toInt(), 0);
         QTest::qWait(interval / 5 + 150);
-        sequence.release(0, heldPoint, m_window).commit();
+        // Moving on with the finger still down must not drag the panels.
+        // Qt merges touch moves that arrive within one frame.
+        for (int y = 160; y >= 40; y -= 20) {
+            sequence.move(0, QPoint(160, y), m_window).commit();
+            QTest::qWait(20);
+        }
+        sequence.release(0, QPoint(160, 40), m_window).commit();
     } else {
         QTest::mousePress(
             m_window, Qt::LeftButton, Qt::NoModifier, point);
@@ -5536,6 +5544,7 @@ void TestAdaptiveUi::actualWatchfaceHoldOnlyCommitsAfterStationaryPress()
     }
     QTRY_COMPARE(grid->property("holdCount").toInt(), 1);
     QVERIFY(emittedAt >= interval);
+    QCOMPARE(grid->property("normalizedVerOffset").toReal(), 0.0);
 
     grid->setProperty("holdCount", 0);
     if (touch) {
@@ -5585,61 +5594,6 @@ void TestAdaptiveUi::actualWatchfaceHoldOnlyCommitsAfterStationaryPress()
     QCOMPARE(grid->property("holdCount").toInt(), 0);
 }
 
-void TestAdaptiveUi::watchfaceChooserSelectAndCancelAreExplicit()
-{
-    QQmlComponent component(
-        m_engine,
-        QUrl(QStringLiteral(
-            "qrc:/qml/settings/WatchfaceChooser.qml")));
-    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
-    QObject *cancelChooser =
-        component.createWithInitialProperties({
-            {"openingWatchface",
-             QStringLiteral("file:///face-a.qml")}
-        });
-    QVERIFY2(cancelChooser, qPrintable(component.errorString()));
-    QTRY_COMPARE(
-        cancelChooser->property("watchface").toString(),
-        QStringLiteral("file:///face-a.qml"));
-    cancelChooser->setProperty(
-        "watchface", QStringLiteral("file:///unsaved-face.qml"));
-    QVERIFY(QMetaObject::invokeMethod(cancelChooser, "cancel"));
-    QCOMPARE(
-        cancelChooser->property("watchface").toString(),
-        QStringLiteral("file:///face-a.qml"));
-    delete cancelChooser;
-
-    QObject *selectChooser =
-        component.createWithInitialProperties({
-            {"openingWatchface",
-             QStringLiteral("file:///face-a.qml")}
-        });
-    QVERIFY2(selectChooser, qPrintable(component.errorString()));
-    auto *previews = selectChooser->findChild<QQuickItem *>(QStringLiteral("watchfacePreviewGrid"));
-    QVERIFY(previews);
-    QVERIFY(previews->clip());
-    const int selectedSignal = selectChooser->metaObject()
-        ->indexOfSignal("selected(QString)");
-    QVERIFY(selectedSignal >= 0);
-    QSignalSpy selectedSpy(
-        selectChooser,
-        selectChooser->metaObject()->method(selectedSignal));
-    QVERIFY(selectedSpy.isValid());
-    QVERIFY(QMetaObject::invokeMethod(
-        selectChooser,
-        "selectWatchface",
-        Q_ARG(QVariant,
-              QStringLiteral("file:///face-b.qml"))));
-    QTRY_COMPARE(
-        selectChooser->property("watchface").toString(),
-        QStringLiteral("file:///face-b.qml"));
-    QCOMPARE(selectedSpy.count(), 1);
-    QCOMPARE(
-        selectedSpy.first().at(0).toString(),
-        QStringLiteral("file:///face-b.qml"));
-    delete selectChooser;
-}
-
 // A Settings panel as the compositor shows it, open on `page`.
 static std::unique_ptr<QQuickItem> openSettingsPanel(
     QQmlEngine *engine, QQuickWindow *window, const QString &page)
@@ -5665,6 +5619,63 @@ static QObject *currentSettingsPage(QQuickItem *panel)
 static QPoint centreOf(QQuickItem *item)
 {
     return item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint();
+}
+
+void TestAdaptiveUi::aFacePageFromTheWatchfaceReturnsToIt_data()
+{
+    QTest::addColumn<bool>("held");
+    QTest::newRow("held") << true;
+    QTest::newRow("settings-menu") << false;
+}
+
+void TestAdaptiveUi::aFacePageFromTheWatchfaceReturnsToIt()
+{
+    QFETCH(bool, held);
+    m_window->resize(320, 360);
+    QTemporaryDir assets;
+    QVERIFY(QDir(assets.path()).mkdir(QStringLiteral("watchfaces")));
+    const QString facePath = assets.filePath(QStringLiteral("watchfaces/020-stride.qml"));
+    QVERIFY(QFile::link(QStringLiteral(STRIDE_WATCHFACE_QML), facePath));
+    MockConfigurationValue face;
+    face.setKey(QStringLiteral("/desktop/bolide/watchface"));
+    const QVariant previous = face.value();
+    const auto restore = qScopeGuard([&] { face.setValue(previous); });
+
+    const auto panel = openSettingsPanel(m_engine, m_window, QString());
+    QVERIFY(panel);
+    const auto active = [&] { return panel->property("active").toBool(); };
+    const auto open = [&] {
+        return held ? QMetaObject::invokeMethod(panel.get(), "showWatchfacePage")
+                    : QMetaObject::invokeMethod(panel.get(), "showPage",
+                                                Q_ARG(QVariant, QStringLiteral("watchface")));
+    };
+    QVariant wentBack;
+
+    QVERIFY(open());
+    QTRY_VERIFY(currentSettingsPage(panel.get()));
+    QTRY_COMPARE(panel->x(), 0.0);
+    // Like any Settings page it is still there after a short screen-off.
+    QVERIFY(QMetaObject::invokeMethod(panel.get(), "displayTurnedOff", Q_ARG(QVariant, true)));
+    QVERIFY(QMetaObject::invokeMethod(panel.get(), "displayTurningOn"));
+    QVERIFY(active() && panel->isVisible());
+
+    QVERIFY(QMetaObject::invokeMethod(panel.get(), "goBack", Q_RETURN_ARG(QVariant, wentBack)));
+    QVERIFY(wentBack.toBool());
+    QTRY_COMPARE(active(), !held);
+    QCOMPARE(face.value(), previous);
+
+    QVERIFY(open());
+    QTRY_VERIFY(currentSettingsPage(panel.get()));
+    QTRY_COMPARE(panel->x(), 0.0);
+    auto *page = qobject_cast<QQuickItem *>(currentSettingsPage(panel.get()));
+    page->setProperty("assetPath", QUrl::fromLocalFile(assets.path()).toString() + "/");
+    auto *grid = page->findChild<QQuickItem *>(QStringLiteral("watchfacePreviewGrid"));
+    QTRY_COMPARE(grid->property("count").toInt(), 1);
+    QTest::qWait(300);
+    QTest::mouseClick(m_window, Qt::LeftButton, Qt::NoModifier, QPoint(80, 60));
+    QTRY_COMPARE(face.value().toString(), QUrl::fromLocalFile(facePath).toString());
+    QTest::qWait(300);
+    QCOMPARE(active(), !held);
 }
 
 void TestAdaptiveUi::aSidewaysSwipeGoesBackAndNeverPicks_data()
@@ -6374,6 +6385,9 @@ void TestAdaptiveUi::aFaceColorIsSavedAndShown()
     QTRY_VERIFY((colors = findVisualItem(panel.get(), QStringLiteral("faceColors"))));
     QVERIFY(colors->property("plain").toBool());
 
+    QPointer<QObject> page = currentSettingsPage(panel.get());
+    QVERIFY(page);
+
     const auto tap = [&](const char *name) {
         QQuickItem *item = nullptr;
         QTRY_VERIFY2((item = findVisualItem(panel.get(), QString::fromLatin1(name))), name);
@@ -6382,32 +6396,81 @@ void TestAdaptiveUi::aFaceColorIsSavedAndShown()
         QVERIFY2(item->width() >= 88 && item->height() >= 48, name);
         QVERIFY2(QRectF(0, 0, 320, 360).contains(item->mapRectToScene(
             QRectF(0, 0, item->width(), item->height()))), name);
-        QTest::mouseClick(m_window, Qt::LeftButton, Qt::NoModifier,
-                          item->mapToScene(QPointF(item->width() / 2, item->height() / 2))
-                              .toPoint());
+        QTest::mouseClick(m_window, Qt::LeftButton, Qt::NoModifier, centreOf(item));
     };
-    tap("faceColor#B99BFF");
-    tap("faceColor#FF5C50");
-    QTRY_COMPARE(first.value().toString(), QStringLiteral("#FF5C50"));
+    auto *finger = QTest::createTouchDevice();
+    // Slides over the field and lets go at `to`; the colour shown last is
+    // the one picked.
+    const auto pick = [&](const char *button, const QPoint &from, const QPoint &to,
+                          QColor *shown) {
+        tap(button);
+        QTRY_VERIFY(currentSettingsPage(panel.get()) != page);
+        auto *picker = qobject_cast<QQuickItem *>(currentSettingsPage(panel.get()));
+        QVERIFY(picker);
+        QCOMPARE(picker->objectName(), QStringLiteral("colorPicker"));
+        auto *band = picker->findChild<QQuickItem *>(QStringLiteral("colorBand"));
+        QVERIFY(band);
+        QVERIFY(!band->isVisible());
+        auto touch = QTest::touchEvent(m_window, finger, false);
+        touch.press(0, from, m_window).commit();
+        QTRY_VERIFY(band->isVisible());
+        for (int step = 1; step <= 8; ++step) {
+            touch.move(0, from + (to - from) * (step / 8.0), m_window).commit();
+            QTest::qWait(16);
+            const qreal y = from.y() + (to.y() - from.y()) * (step / 8.0);
+            QVERIFY2(y < band->y() || y > band->y() + band->height(),
+                     "the finger covers the colour");
+        }
+        *shown = band->property("color").value<QColor>();
+        touch.release(0, to, m_window).commit();
+        QTRY_COMPARE(currentSettingsPage(panel.get()), page.data());
+    };
+
+    QColor shown;
+    pick("faceColorFirst", QPoint(160, 90), QPoint(160, 340), &shown);
+    QTRY_COMPARE(first.value().toString(), shown.name());
+    QVERIFY(shown.hsvSaturation() > 200);
     QVERIFY(!colors->property("gradient").toBool());
+    const QString single = first.value().toString();
 
-    // There is nothing to aim before there is a second colour.
-    tap("faceColorDirection");
-    tap("faceColorSecond");
-    tap("faceColor#FFD84D");
-    QTRY_COMPARE(second.value().toString(), QStringLiteral("#FFD84D"));
+    // Backing out of the picker changes nothing.
+    tap("faceColorFirst");
+    QTRY_VERIFY(currentSettingsPage(panel.get()) != page);
+    QVERIFY(QMetaObject::invokeMethod(panel.get(), "goBack"));
+    QTRY_COMPARE(currentSettingsPage(panel.get()), page.data());
+    QCOMPARE(first.value().toString(), single);
+
+    const QPoint chosen(80, 150);
+    pick("faceColorSecond", QPoint(160, 180), chosen, &shown);
+    QTRY_COMPARE(second.value().toString(), shown.name());
+    QCOMPARE(first.value().toString(), single);
     QVERIFY(colors->property("gradient").toBool());
-    tap("faceColorDirection");
-    tap("faceGradient-se");
-    QTRY_COMPARE(direction.value().toString(), QStringLiteral("se"));
-    tap("faceGradient-radial");
-    QTRY_COMPARE(direction.value().toString(), QStringLiteral("radial"));
 
-    // The first colour as the second one takes the gradient away again.
+    // The ring waits where that colour was picked.
     tap("faceColorSecond");
-    tap("faceColor#FF5C50");
+    QTRY_VERIFY(currentSettingsPage(panel.get()) != page);
+    auto *ring = currentSettingsPage(panel.get())->findChild<QQuickItem *>(
+        QStringLiteral("colorRing"));
+    QVERIFY(ring);
+    QTRY_VERIFY2((centreOf(ring) - chosen).manhattanLength() <= 4,
+                 qPrintable(QStringLiteral("%1,%2").arg(centreOf(ring).x())
+                                .arg(centreOf(ring).y())));
+    QVERIFY(QMetaObject::invokeMethod(panel.get(), "goBack"));
+    QTRY_COMPARE(currentSettingsPage(panel.get()), page.data());
+    for (const char *way : {"nw", "n", "ne", "w", "e", "sw", "s", "se", "radial"}) {
+        tap(qPrintable(QStringLiteral("faceGradient-") + QLatin1String(way)));
+        QTRY_COMPARE(direction.value().toString(), QString::fromLatin1(way));
+    }
+
+    // The middle is plain white, but only a small spot of it.
+    pick("faceColorSecond", QPoint(250, 300), QPoint(200, 180), &shown);
+    QVERIFY2(shown.hsvSaturation() > 80, qPrintable(shown.name()));
+    pick("faceColorSecond", QPoint(250, 300), QPoint(160, 180), &shown);
+    QTRY_COMPARE(second.value().toString().toUpper(), QStringLiteral("#FFFFFF"));
+
+    tap("faceColorSingle");
     QTRY_VERIFY(!colors->property("gradient").toBool());
-    QCOMPARE(first.value().toString(), QStringLiteral("#FF5C50"));
+    QCOMPARE(first.value().toString(), single);
 }
 
 void TestAdaptiveUi::lowPowerFaceReadsOnlyTodaysStepsWhileAwake()

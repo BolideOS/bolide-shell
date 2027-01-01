@@ -142,13 +142,14 @@ navigation/refresh without polling while the display is off. Workout/Hike state
 comes from `GetCurrentState`; closing the shell or fitness UI is not a request
 to stop a daemon-owned workout.
 
-Holding the visible center watch face for five seconds opens the same WatchfacePage/Selector used
-by Settings. A normal tap or grid drag remains a tap/swipe, and the chooser is
-not instantiated while unused or in ambient/nightstand mode. Choosing a preview
-commits `/desktop/bolide/watchface` and returns to Home; Cancel, back, display
-blank, ambient and nightstand transitions restore the opening source.
-Small pointer motion does not cancel the hold unless it crosses the grid's
-swipe threshold. The selector hit target is above asynchronous preview QML,
+Holding the visible center watch face for three seconds opens the watch face page
+of Settings (`qml/settings/WatchfacePage.qml`). Choosing a face there, or going
+back, returns to the watch face; opened from the Settings menu the page stays
+open and back leads to the menu. The Nightstand and always-on display faces are
+chosen on the same page with another `configKey`. A normal tap or grid drag
+remains a tap/swipe: small pointer motion does not cancel the hold unless it
+crosses the grid's swipe threshold, and after the hold the finger no longer
+drags the panels. The selector hit target is above asynchronous preview QML,
 so bundled and fallback previews select consistently. Custom nightstand watch
 faces are instantiated only while that mode is active.
 
@@ -182,7 +183,10 @@ without the number.
 Settings > Personalization > Face color recolours the white parts of all faces
 (`qml/FaceColors.qml`, `qml/FaceTint.qml`). A second colour makes a gradient,
 which runs in one of eight directions or outwards from the centre. White, the
-default, adds no work. The choices are stored at
+default, adds no work. A colour is picked on a full-screen colour field
+(`qml/settings/ColorPickerPage.qml`): hold and slide, the colour under the
+finger fills a band in the other half of the screen, and letting go picks it.
+Swiping in from the left edge leaves without a change. The choices are stored at
 `/desktop/bolide/watchface/foreground-color`, `foreground-gradient-color`
 (empty for none) and `foreground-gradient-direction` (`n`, `ne`, `e`, `se`, `s`,
 `sw`, `w`, `nw`, `radial`).

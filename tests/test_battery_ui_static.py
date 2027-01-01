@@ -115,10 +115,8 @@ class BatteryUiStaticTests(unittest.TestCase):
             "DisplayPage",
             "SoundPage",
             "NightstandPage",
-            "NightstandWatchfacePage",
             "UnitsPage",
             "GlancesPage",
-            "WatchfacePage",
             "LauncherPage",
             "USBPage",
             "PowerPage",
@@ -187,7 +185,6 @@ class BatteryUiStaticTests(unittest.TestCase):
         self.assertIn('id: healthLayer; HealthPage {}', main)
         self.assertIn('"powermanager": powerManagerLayer', main)
         selector = self.read(SETTINGS / "WatchfaceSelector.qml")
-        self.assertIn("property bool nightstand: false", selector)
         self.assertIn(
             "/usr/share/bolide-shell/watchfaces-preview",
             selector,
@@ -1814,55 +1811,23 @@ class BatteryUiStaticTests(unittest.TestCase):
             self.assertIn(full, page)
         self.assertIn("settings/CalendarPage.qml", self.read(ROOT / "src" / "resources.qrc"))
 
-    def test_watchface_chooser_is_lazy_hold_select_cancel(self):
-        main = self.read(QML / "MainScreen.qml")
+    def test_holding_the_face_opens_the_settings_page(self):
+        home = self.read(QML / "MainScreen.qml")
         compositor = self.read(QML / "compositor.qml")
-        chooser = self.read(SETTINGS / "WatchfaceChooser.qml")
-        page = self.read(SETTINGS / "WatchfacePage.qml")
-        selector = self.read(SETTINGS / "WatchfaceSelector.qml")
-        resources = self.read(ROOT / "src" / "resources.qrc")
-        gesture_header = self.read(ROOT / "src" / "gesturefilterarea.h")
-        gesture_source = self.read(ROOT / "src" / "gesturefilterarea.cpp")
-
-        self.assertIn("pressAndHoldInterval", gesture_header)
+        self.assertIn("onPressAndHold: Desktop.showWatchfacePage()", home)
+        self.assertIn("pressAndHoldEnabled: desktop.watchfaceHoldable", home)
+        guard = home.split("property bool watchfaceHoldable:", 1)[1].split("\n\n", 1)[0]
+        self.assertIn("visible && Lipstick.compositor.displayOn", guard)
+        self.assertIn("wallClock.enabled", guard)
         self.assertIn(
-            "active: centerPanelItem.nightstandWatchfaceActive", main
-        )
-        self.assertIn("z: 10", selector)
-        self.assertIn("void pressAndHold(qreal x, qreal y)", gesture_header)
-        self.assertIn("m_pressAndHoldTimer->stop()", gesture_source)
-        self.assertIn("totalDelta", gesture_source)
-        self.assertIn("onPressAndHold: desktop.openWatchfaceChooser()", main)
-        guard = main.split("function canOpenWatchfaceChooser()", 1)[1].split(
-            "function openWatchfaceChooser()", 1
-        )[0]
-        self.assertIn("desktop.visible && Lipstick.compositor.displayOn", guard)
-        self.assertIn("&& wallClock.enabled", guard)
-        self.assertNotIn("nightstand", guard)
-        self.assertNotIn("onNightstandChanged", main)
-        self.assertIn("enabled: !desktop.watchfaceChooserRequested", main)
-        self.assertIn("active: desktop.watchfaceChooserRequested", main)
+            "Desktop.showWatchfacePage = settingsPanel.showWatchfacePage", compositor)
+        # One page picks a face, whatever it is for and wherever it opens from.
+        self.assertEqual(
+            sorted(path.name for path in QML.rglob("*.qml")
+                   if re.search(r"\bWatchfaceSelector \{", self.read(path))),
+            ["WatchfacePage.qml"])
         self.assertIn(
-            'qrc:/qml/settings/WatchfaceChooser.qml', main
-        )
-        self.assertIn("function onDisplayOff() {\n            if (watchfaceChooserRequested)\n                cancelWatchfaceChooser()", main)
-        self.assertIn("watchfaceChooserActive", compositor)
-        self.assertIn("cancelWatchfaceChooser", compositor)
-        self.assertIn("openingWatchface", chooser)
-        self.assertIn("watchfacePage.watchface = openingWatchface", chooser)
-        self.assertIn("onSelectionCommitted: root.selected(source)", chooser)
-        self.assertIn("selectWatchface(source)", page)
-        self.assertIn("selectionCommitted(source)", selector)
-        self.assertIn('key: "/desktop/bolide/watchface"', page)
-        self.assertIn("settings/WatchfaceChooser.qml", resources)
-        self.assertIn(
-            "actualWatchfaceHoldOnlyCommitsAfterStationaryPress",
-            self.read(ROOT / "tests" / "tst_adaptiveui.cpp"),
-        )
-        self.assertIn(
-            "watchfaceChooserSelectAndCancelAreExplicit",
-            self.read(ROOT / "tests" / "tst_adaptiveui.cpp"),
-        )
+            "active: centerPanelItem.nightstandWatchfaceActive", home)
 
     def test_bluetooth_uses_the_async_model_not_the_blocking_status(self):
         # qml-asteroid's BluetoothStatus asks BlueZ synchronously on the GUI

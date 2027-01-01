@@ -31,7 +31,6 @@ import Nemo.Time 1.0
 
 Item {
     id: watchfaceSelector
-    property bool nightstand: false
     readonly property bool watchfacePreview: true
     signal selectionCommitted(string source)
     readonly property string previewRoot:

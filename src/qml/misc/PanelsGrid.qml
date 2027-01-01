@@ -32,7 +32,7 @@ import org.bolide.launcher 1.0
 
 GestureFilterArea {
     id: panelsGrid
-    pressAndHoldInterval: 5000
+    pressAndHoldInterval: 3000
     // The panel below the watchface is the launcher, most of which scroll. A
     // swipe down leaves it from the start of the list, or from the top edge
     // wherever the list is.

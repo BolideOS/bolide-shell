@@ -74,52 +74,30 @@ Item {
         }
     }
 
-    Connections {
-        target: settingsPanel
-        function onActiveChanged() {
-            if (settingsPanel.active
-                    && Desktop.desktop
-                    && Desktop.desktop.watchfaceChooserActive)
-                Desktop.desktop.cancelWatchfaceChooser()
-        }
-    }
-
     BorderGestureArea {
         id: gestureArea
         enabled: (comp ? comp.appActive : false)
                  || settingsPanel.active
-                 || (Desktop.desktop
-                     && Desktop.desktop.watchfaceChooserActive)
         z: 5
         anchors.fill: parent
         // A window that disables the system gestures (the ringing alarm) is
         // modal: swiping it away would close it without a snooze or dismiss
         // answer and the alarm would keep ringing.
         acceptsDown: settingsPanel.active
-                     || (Desktop.desktop
-                         && Desktop.desktop.watchfaceChooserActive)
                      || (comp && !comp.topmostWindowRequestsGesturesDisabled)
         acceptsRight: settingsPanel.active
-                      || (Desktop.desktop
-                          && Desktop.desktop.watchfaceChooserActive)
                       || (comp && !comp.topmostWindowRequestsGesturesDisabled)
 
         property real swipeThreshold: 0.15
         property bool startedOnInlinePanel: false
         property bool startedOnWorkouts: false
-        property bool startedOnWatchfaceChooser: false
 
         onGestureStarted: {
             swipeAnimation.stop()
             startedOnInlinePanel = settingsPanel.active
             startedOnWorkouts = settingsPanel.directWorkoutsActive
-            startedOnWatchfaceChooser = !!(
-                Desktop.desktop
-                && Desktop.desktop.watchfaceChooserActive)
             // Inline pages do not switch windows or reset the desktop grid.
-            if (!startedOnInlinePanel
-                    && !startedOnWatchfaceChooser
-                    && Desktop.desktop) {
+            if (!startedOnInlinePanel && Desktop.desktop) {
                 if (gesture == "down") {
                     Desktop.desktop.aboutToClose = true
                 } else if(gesture == "right") {
@@ -130,10 +108,7 @@ Item {
 
         onGestureFinished: {
             if ((gesture == "down" || gesture == "right") && progress >= swipeThreshold) {
-                if (startedOnWatchfaceChooser && Desktop.desktop) {
-                    Desktop.desktop.cancelWatchfaceChooser()
-                    cancelAnimation.start()
-                } else if (startedOnInlinePanel) {
+                if (startedOnInlinePanel) {
                     if (settingsPanel.active
                             && startedOnWorkouts === settingsPanel.directWorkoutsActive) {
                         if (gesture !== "right" || !settingsPanel.goBack())
@@ -268,6 +243,7 @@ Item {
             Desktop.showSettingsPage = function(key) {
                 settingsPanel.showPage(key)
             }
+            Desktop.showWatchfacePage = settingsPanel.showWatchfacePage
             Desktop.showWorkouts = function() {
                 console.warn("[SHELL] Opening inline workouts")
                 if (fitnessHost)

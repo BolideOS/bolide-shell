@@ -34,9 +34,12 @@ Item {
     property real showRequestedAtMs: 0
     property real preloadRequestedAtMs: 0
     property string pendingPage: ""
-    // A glance detail is opened straight from the glance list, so its first
-    // back goes to the list, not to a Settings menu it never came from.
-    property bool leaveOnFirstBack: false
+    property bool glanceDetailPage: false
+    property bool openedFromWatchface: false
+    // Opened straight from the glance list or the watchface, so the first back
+    // goes there, not to a Settings menu the page never came from.
+    readonly property bool leaveOnFirstBack:
+        glanceDetailPage || openedFromWatchface
 
     function prepareMainComponent() {
         if (preparedMainComponent)
@@ -96,7 +99,8 @@ Item {
         wakePreloadTimer.stop()
         hideAnim.stop()
         leaveWorkouts()
-        leaveOnFirstBack = false
+        glanceDetailPage = false
+        openedFromWatchface = false
         showRequestedAtMs = Date.now()
         if (settingsLoader.item) {
             // Reset to root menu so we don't resume on a sub-page
@@ -118,8 +122,13 @@ Item {
         }
         pendingPage = key
         show()
-        leaveOnFirstBack = /-detail$/.test(key)
+        glanceDetailPage = /-detail$/.test(key)
         openPendingPage()
+    }
+
+    function showWatchfacePage() {
+        showPage("watchface")
+        openedFromWatchface = true
     }
 
     function showWorkouts() {
@@ -226,7 +235,7 @@ Item {
     readonly property bool glanceDetailOpen:
         directWorkoutsActive
         ? !!fitnessHost && Object.keys(fitnessHost.activeGlance || {}).length > 0
-        : leaveOnFirstBack
+        : glanceDetailPage
 
     // A short screen-off keeps the open page: the panel times out after a few
     // seconds, which is quickly reached while reading or thinking. A glance
@@ -409,6 +418,10 @@ Item {
             function onBackRequested() {
                 if (!settingsPanel.directWorkoutsActive
                         && !settingsPanel.goBack())
+                    settingsPanel.hide()
+            }
+            function onWatchfaceChosen() {
+                if (settingsPanel.openedFromWatchface)
                     settingsPanel.hide()
             }
         }

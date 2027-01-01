@@ -21,7 +21,10 @@ MouseArea {
         n: 0, ne: 45, e: 90, se: 135, s: 180, sw: 225, w: 270, nw: 315
     })
 
-    opacity: enabled ? 1 : 0.35
+    // Readable on any colour.
+    readonly property color ink:
+        0.299 * (tint.r + tintTo.r) + 0.587 * (tint.g + tintTo.g)
+        + 0.114 * (tint.b + tintTo.b) > 0.9 ? "#101010" : "#FFFFFF"
 
     Rectangle {
         anchors.fill: parent
@@ -50,13 +53,15 @@ MouseArea {
         width: parent.width * 0.84
         visible: root.arrow === "" || root.arrow === "radial"
         text: root.text
-        color: "#101010"
+        color: root.ink
         font.pixelSize: UiScale.textPx(Dims.l(5))
         font.family: Theme.fontFamily
         font.bold: true
         fontSizeMode: Text.HorizontalFit
         minimumPixelSize: 12
         horizontalAlignment: Text.AlignHCenter
+        // A label shrunk to fit keeps the height it had.
+        verticalAlignment: Text.AlignVCenter
     }
     Icon {
         anchors.centerIn: parent
@@ -64,7 +69,7 @@ MouseArea {
         width: height
         visible: root.turns[root.arrow] !== undefined
         name: visible ? "ios-arrow-round-up" : ""
-        color: "#101010"
+        color: root.ink
         rotation: root.turns[root.arrow] || 0
     }
 }

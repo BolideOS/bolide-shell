@@ -173,11 +173,15 @@ Application {
     Component { id: nightstandLayer; NightstandPage {} }
     Component {
         id: nightstandWatchfaceLayer
-        NightstandWatchfacePage {}
+        WatchfacePage { configKey: "/desktop/bolide/nightstand/watchface" }
     }
+    // Shown while worn with the always-on display, which Low power is made for.
     Component {
         id: ambientWatchfaceLayer
-        AmbientWatchfacePage {}
+        WatchfacePage {
+            configKey: "/desktop/bolide/watchface/ambient"
+            defaultFace: "023-lowpower.qml"
+        }
     }
     Component { id: unitsLayer; UnitsPage {} }
     Component { id: calendarLayer; CalendarPage {} }
@@ -207,8 +211,24 @@ Application {
             }
         }
     }
-    Component { id: watchfaceLayer; WatchfacePage {} }
-    Component { id: faceColorLayer; FaceColorPage {} }
+    Component {
+        id: watchfaceLayer
+        WatchfacePage { onSelectionCommitted: app.watchfaceChosen() }
+    }
+    Component {
+        id: faceColorLayer
+        FaceColorPage { onColorRequested: app.pickColor(current, done) }
+    }
+    Component {
+        id: colorPickerLayer
+        ColorPickerPage {
+            property var done
+            onPicked: {
+                done(color)
+                app.backRequested()
+            }
+        }
+    }
     Component { id: launcherLayer; LauncherPage {} }
     Component { id: usbLayer; USBPage {} }
     Component { id: powerLayer; PowerPage {} }
@@ -418,6 +438,13 @@ Application {
 
     // The panel around Settings answers this: one page back, or close.
     signal backRequested()
+    signal watchfaceChosen()
+
+    function pickColor(current, done) {
+        if (!layerStack.pageCreationPending)
+            layerStack.push(colorPickerLayer,
+                            {"color": current, "done": done})
+    }
 
     function previewWallpaper(picker, source, deleting) {
         if (!layerStack.pageCreationPending)

@@ -16,8 +16,17 @@ Item {
     // White is what the faces draw anyway.
     readonly property bool plain: !gradient && Qt.colorEqual(first, "#FFFFFF")
 
-    function setFirst(color) { firstColor.value = color }
-    function setSecond(color) { secondColor.value = color }
+    function setFirst(color) {
+        // A gradient to the same colour is no gradient.
+        if (gradient && Qt.colorEqual(color, last))
+            secondColor.value = ""
+        firstColor.value = color
+    }
+    // "" takes the second colour away.
+    function setSecond(color) {
+        secondColor.value =
+            color && !Qt.colorEqual(color, first) ? color : ""
+    }
     function setDirection(direction) { gradientDirection.value = direction }
 
     ConfigurationValue {

@@ -26,23 +26,21 @@ import Nemo.Configuration 1.0
 import Nemo.Time 1.0
 import "../Wallpaper.js" as Wallpaper
 
+// Picks a watchface: the regular one, or the one of another mode that keeps its
+// choice under configKey.
 Item {
     id: watchfacePage
+    property string configKey: "/desktop/bolide/watchface"
+    property string defaultFace: "000-default-digital.qml"
     property alias displayAmbient: compositor.displayAmbient
     property string assetPath: "file:///usr/share/bolide-launcher/"
     property alias watchface: watchfaceSource.value
-    property real topInset: 0
-    property real bottomInset: 0
     signal selectionCommitted(string source)
-
-    function selectWatchface(source) {
-        selector.selectSource(source)
-    }
 
     ConfigurationValue {
         id: watchfaceSource
-        key: "/desktop/bolide/watchface"
-        defaultValue: assetPath + "watchfaces/000-default-digital.qml"
+        key: watchfacePage.configKey
+        defaultValue: assetPath + "watchfaces/" + watchfacePage.defaultFace
     }
 
     ConfigurationValue {
@@ -63,10 +61,7 @@ Item {
     }
 
     WatchfaceSelector {
-        id: selector
         anchors.fill: parent
-        anchors.topMargin: watchfacePage.topInset
-        anchors.bottomMargin: watchfacePage.bottomInset
         onSelectionCommitted: watchfacePage.selectionCommitted(source)
     }
 }

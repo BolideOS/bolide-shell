@@ -140,7 +140,7 @@ void GestureFilterArea::mousePressEvent(QMouseEvent *event) {
 }
 
 void GestureFilterArea::mouseMoveEvent(QMouseEvent *event) {
-    if (!isEnabled() || !m_pressed) {
+    if (!isEnabled() || !m_pressed || m_holdEmitted) {
         stopHoldTimer("move without press");
         QQuickItem::mouseMoveEvent(event);
         return;

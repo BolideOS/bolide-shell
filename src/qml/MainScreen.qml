@@ -72,10 +72,6 @@ Item {
 
     property var compositor: Lipstick.compositor
 
-    property bool watchfaceChooserRequested: false
-    readonly property bool watchfaceChooserActive:
-        watchfaceChooserRequested
-
     property bool brightnessRequested: false
     property var brightnessWakes: []
 
@@ -90,46 +86,10 @@ Item {
      */
     property alias nightstand: nightstandMode.active
 
-    function canOpenWatchfaceChooser() {
-        return !watchfaceChooserRequested
-            && desktop.visible && Lipstick.compositor.displayOn
-            && wallClock.enabled
-            && !displayAmbient
-            && grid.currentHorizontalPos === 0
-            && grid.currentVerticalPos === 0
-    }
-
-    function openWatchfaceChooser() {
-        if (!canOpenWatchfaceChooser()) {
-            console.warn("[HOLD] chooser blocked: requested=" + watchfaceChooserRequested
-                         + " visible=" + desktop.visible
-                         + " displayOn=" + Lipstick.compositor.displayOn
-                         + " wallClock=" + wallClock.enabled
-                         + " ambient=" + displayAmbient
-                         + " pos=" + grid.currentHorizontalPos + "," + grid.currentVerticalPos)
-            return false
-        }
-        console.warn("[HOLD] chooser opened")
-        watchfaceChooserRequested = true
-        return true
-    }
-
-    function finishWatchfaceChooser() {
-        watchfaceChooserRequested = false
-        grid.moveTo(0, 0)
-    }
-
-    function cancelWatchfaceChooser() {
-        if (!watchfaceChooserRequested)
-            return false
-        if (watchfaceChooserLoader.status === Loader.Ready
-                && watchfaceChooserLoader.item) {
-            watchfaceChooserLoader.item.cancel()
-        } else {
-            finishWatchfaceChooser()
-        }
-        return true
-    }
+    readonly property bool watchfaceHoldable:
+        visible && Lipstick.compositor.displayOn && wallClock.enabled
+        && !displayAmbient
+        && grid.currentHorizontalPos === 0 && grid.currentVerticalPos === 0
 
     // Undoes a darker level that was never swiped away.
     function abandonBrightness() {
@@ -153,22 +113,16 @@ Item {
     }
 
     onAboutToCloseChanged: {
-        if (watchfaceChooserRequested)
-            cancelWatchfaceChooser()
         abandonBrightness()
         grid.moveTo(0, 0)
     }
     onAboutToMinimizeChanged: {
-        if (watchfaceChooserRequested)
-            cancelWatchfaceChooser()
         abandonBrightness()
         grid.moveTo(0, 0)
     }
     onDisplayAmbientChanged: {
         if (!displayAmbient)
             return
-        if (watchfaceChooserRequested)
-            cancelWatchfaceChooser()
         abandonBrightness()
         screenCover.visible = false
     }
@@ -1025,8 +979,7 @@ Item {
         Item {
             id: centerPanelItem
             readonly property bool watchfaceVisible:
-                !desktop.watchfaceChooserRequested
-                && grid.currentHorizontalPos === 0
+                grid.currentHorizontalPos === 0
                 && grid.currentVerticalPos === 0
             property bool nightstandWatchfaceActive: nightstandMode.active && nightstandUseCustomWatchface.value && watchfaceNightstandSource.value != watchFaceSource.value
             property bool ambientWatchfaceActive: displayAmbient && !nightstandWatchfaceActive && ambientUseCustomWatchface.value && watchfaceAmbientSource.value != watchFaceSource.value
@@ -1371,10 +1324,9 @@ Item {
     PanelsGrid {
         id: grid 
         anchors.fill: parent
-        enabled: !desktop.watchfaceChooserRequested
-            && !desktop.brightnessRequested
-        pressAndHoldEnabled: desktop.canOpenWatchfaceChooser()
-        onPressAndHold: desktop.openWatchfaceChooser()
+        enabled: !desktop.brightnessRequested
+        pressAndHoldEnabled: desktop.watchfaceHoldable
+        onPressAndHold: Desktop.showWatchfacePage()
         onTouchPressed: if (!displayAmbient) Desktop.touchBoost()
         Component.onCompleted: {
             addPanel(0, 0, centerPanel)
@@ -1427,42 +1379,6 @@ Item {
                 bgCenterColor = Qt.binding(function() { return defaultCenterColor })
                 bgOuterColor = Qt.binding(function() { return defaultOuterColor })
                 if (!displayAmbient) wallpaperDarkener.opacity = Math.abs(normalizedVerOffset)*0.4
-            }
-        }
-    }
-
-    Loader {
-        id: watchfaceChooserLoader
-        objectName: "watchfaceChooserLoader"
-        anchors.fill: parent
-        z: 50
-        active: desktop.watchfaceChooserRequested
-        asynchronous: true
-        source: active
-            ? "qrc:/qml/settings/WatchfaceChooser.qml" : ""
-        onLoaded: {
-            if (item)
-                item.openingWatchface = watchFaceSource.value
-        }
-        onStatusChanged: {
-            if (status === Loader.Error) {
-                console.warn(
-                    "[SHELL] Failed to load watch-face chooser: "
-                    + source)
-                desktop.finishWatchfaceChooser()
-            }
-        }
-
-        Connections {
-            target: watchfaceChooserLoader.item
-            ignoreUnknownSignals: true
-            function onSelected(source) {
-                if (source)
-                    watchFaceSource.value = source
-                desktop.finishWatchfaceChooser()
-            }
-            function onCanceled() {
-                desktop.finishWatchfaceChooser()
             }
         }
     }
@@ -1539,8 +1455,6 @@ Item {
     Connections {
         target: Lipstick.compositor
         function onDisplayOff() {
-            if (watchfaceChooserRequested)
-                cancelWatchfaceChooser()
             lockscreenDelay.start()
         }
      }
