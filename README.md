@@ -176,7 +176,7 @@ Today's stored value can remain visible in ambient mode without a refresh.
 
 Watch faces draw no background of their own, so the wallpaper shows through
 them; choose Pure black as the wallpaper for a black screen. The LCD faces
-033 and 034 are the exception while awake: they are a lit panel. A thin
+033 to 035 are the exception while awake: they are a lit panel. A thin
 dark outline keeps text legible over a picture. Ambient mode is always
 black. The picker shows a face's name from `qml/FaceNames.js`, or its file name
 without the number.
@@ -352,13 +352,16 @@ Later faces use the same model:
 - Dual Dial (`034-dual-dial.qml`): a grey LCD in a metal body with date, week
   number, time and week, steps and heart rate, and dials for battery and active
   hours beside the weather.
+- Winter LCD (`035-winter-lcd.qml`): a Christmas LCD with the battery as fir
+  trees, the days left until 25 December, weather and date, the time wearing a
+  Santa hat, steps and heart rate.
 
-031 to 034 write every number in LCD segments, with the unlit ones faint behind;
+031 to 035 write every number in LCD segments, with the unlit ones faint behind;
 `artwork/lcd-font` makes the fonts. The weather is that of the Weather glance,
 with the same expiry, and the moon phase follows from the date. In ambient mode
-033 and 034 drop the lit panel and show only the time and date on black. A face
-colour tints their LCD. The picker previews and the ambient, unknown-data and
-round-screen behaviour are covered by `tst_watchfaces`:
+033 to 035 drop the lit panel and show only the time and date on black. A face
+colour tints the LCD of 033 to 035. The picker previews and the ambient,
+unknown-data and round-screen behaviour are covered by `tst_watchfaces`:
 
 ```sh
 cmake -S tests -B build-tests && cmake --build build-tests --target tst_watchfaces

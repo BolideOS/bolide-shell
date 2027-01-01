@@ -129,6 +129,15 @@ function moonPhase(ms) {
 
 // ---- calendar ----
 
+// Days left until the next 25 December, 0 on the day itself.
+function daysUntilChristmas(date) {
+    var month = date.getMonth()
+    var day = date.getDate()
+    var year = date.getFullYear()
+    var next = Date.UTC(year + (month === 11 && day > 25 ? 1 : 0), 11, 25)
+    return Math.round((next - Date.UTC(year, month, day)) / (24 * HOUR_MS))
+}
+
 // ISO 8601 week: it starts on Monday and belongs to the year of its Thursday.
 function isoWeek(date) {
     var day = new Date(Date.UTC(date.getFullYear(), date.getMonth(),

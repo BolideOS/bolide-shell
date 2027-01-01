@@ -158,6 +158,19 @@ TestCase {
         verify(Math.min(off, 1 - off) < 0.035, phase)
     }
 
+    function test_days_until_christmas_data() {
+        return [
+            { tag: "eve", date: new Date(2026, 11, 24, 23, 59), days: 1 },
+            { tag: "day", date: new Date(2026, 11, 25, 0, 0), days: 0 },
+            { tag: "after", date: new Date(2026, 11, 26, 12, 0), days: 364 },
+            { tag: "before a leap year", date: new Date(2027, 11, 31), days: 360 },
+            { tag: "new year", date: new Date(2026, 0, 1), days: 358 }
+        ]
+    }
+    function test_days_until_christmas(data) {
+        compare(FaceData.daysUntilChristmas(data.date), data.days)
+    }
+
     function test_week_number() {
         compare(FaceData.isoWeek(new Date(2025, 11, 29)), 1)
         compare(FaceData.isoWeek(new Date(2027, 0, 3)), 53)

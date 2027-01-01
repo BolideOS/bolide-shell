@@ -39,7 +39,7 @@ Item {
 
         function faces() {
             return ["030-colossus", "031-amber", "032-amber-duo",
-                    "033-sunset-lcd", "034-dual-dial"]
+                    "033-sunset-lcd", "034-dual-dial", "035-winter-lcd"]
                 .map(function(face) { return { tag: face } })
         }
 
@@ -74,7 +74,8 @@ Item {
             "031-amber": "amberTime",
             "032-amber-duo": "amberTime",
             "033-sunset-lcd": "sunsetTime",
-            "034-dual-dial": "dualDialTime"
+            "034-dual-dial": "dualDialTime",
+            "035-winter-lcd": "winterTime"
         })
 
         function shownTime(face) {
@@ -108,7 +109,9 @@ Item {
                     "sunsetSteps", "sunsetWeather", "sunsetGoal"] },
                 { tag: "034-dual-dial", dashes: ["dualDialSteps", "dualDialHeart",
                     "dualDialBatteryValue", "dualDialActiveValue",
-                    "dualDialHigh", "dualDialLow"] }
+                    "dualDialHigh", "dualDialLow"] },
+                { tag: "035-winter-lcd", dashes: ["winterBattery", "winterSteps",
+                    "winterHeart", "winterInfo"] }
             ]
         }
         function test_unknown_is_not_made_up(data) {
@@ -129,7 +132,9 @@ Item {
                 { tag: "033-sunset-lcd", battery: "sunsetBattery",
                   heart: "sunsetHeart", steps: "sunsetSteps" },
                 { tag: "034-dual-dial", battery: "dualDialBatteryValue",
-                  heart: "dualDialHeart", steps: "dualDialSteps" }
+                  heart: "dualDialHeart", steps: "dualDialSteps" },
+                { tag: "035-winter-lcd", battery: "winterBattery",
+                  heart: "winterHeart", steps: "winterSteps" }
             ]
         }
         function test_preview_uses_samples(data) {

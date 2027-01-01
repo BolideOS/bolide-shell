@@ -23,7 +23,8 @@ var names = {
     "019-digital-msdos": "MS-DOS",
     "022-gshock-lcd": "G-Shock",
     "023-lowpower": "Low Power",
-    "033-sunset-lcd": "Sunset LCD"
+    "033-sunset-lcd": "Sunset LCD",
+    "035-winter-lcd": "Winter LCD"
 }
 
 function label(fileName) {
