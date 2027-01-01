@@ -158,4 +158,16 @@ TestCase {
         verify(Math.min(off, 1 - off) < 0.035, phase)
     }
 
+    function test_day_and_month_follow_the_locale_order() {
+        var date = new Date(2025, 2, 4)
+        compare(FaceData.dayMonth(date, "M/d/yy"), "03-04")
+        compare(FaceData.dayMonth(date, "dd.MM.yy"), "04-03")
+    }
+
+    function test_segment_words() {
+        compare(FaceData.lcdWord("d\u00e9c."), "DEC")
+        compare(FaceData.lcdWord("Merry Christmas"), "MERRY CHRISTMAS")
+        // Segments have no such letters, so it stays a word to print.
+        compare(FaceData.lcdWord("\u0441\u0431"), "\u0421\u0411")
+    }
 }

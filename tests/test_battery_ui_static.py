@@ -1599,7 +1599,8 @@ class BatteryUiStaticTests(unittest.TestCase):
             self.assertRegex(body.split("call(", 1)[0], r"if \(!awake")
 
         faces = ("024-portrait-clock", "025-rings", "026-aurora", "027-meridian", "028-dashboard",
-                 "029-horizon", "030-colossus", "031-amber", "032-amber-duo")
+                 "029-horizon", "030-colossus", "031-amber", "032-amber-duo",
+                 "033-sunset-lcd")
         sources = {face: self.read(ROOT / "src" / "watchfaces" / f"{face}.qml")
                    for face in faces}
         parts = {name: self.read(QML / "faces" / f"{name}.qml") for name in shared}

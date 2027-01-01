@@ -175,8 +175,9 @@ missing, invalid or unavailable data is shown as `--`, never a fabricated zero.
 Today's stored value can remain visible in ambient mode without a refresh.
 
 Watch faces draw no background of their own, so the wallpaper shows through
-every one of them; choose Pure black as the wallpaper for a black screen. A thin
-dark outline keeps their text legible over a picture. Ambient mode is always
+them; choose Pure black as the wallpaper for a black screen. The LCD face
+033 is the exception while awake: it is a lit panel. A thin
+dark outline keeps text legible over a picture. Ambient mode is always
 black. The picker shows a face's name from `qml/FaceNames.js`, or its file name
 without the number.
 
@@ -345,12 +346,16 @@ Later faces use the same model:
   moon phase, the week, the date, today's low and the active hours.
 - Amber Duo (`032-amber-duo.qml`): the same panel in orange and white. Of two
   face colours, the first takes the time, date and needles, the second the rest.
+- Sunset LCD (`033-sunset-lcd.qml`): an orange back-lit LCD with slanted digits
+  for date, battery, time, heart rate, weekday, steps and weather, and a dial
+  for the step goal.
 
-031 and 032 write every number in LCD segments, with the unlit ones faint behind;
+031 to 033 write every number in LCD segments, with the unlit ones faint behind;
 `artwork/lcd-font` makes the fonts. The weather is that of the Weather glance,
-with the same expiry, and the moon phase follows from the date. The picker
-previews and the ambient, unknown-data and round-screen behaviour are covered
-by `tst_watchfaces`:
+with the same expiry, and the moon phase follows from the date. In ambient mode
+033 drops the lit panel and shows only the time and date on black. A face colour
+tints the LCD of 033. The picker previews and the ambient, unknown-data and
+round-screen behaviour are covered by `tst_watchfaces`:
 
 ```sh
 cmake -S tests -B build-tests && cmake --build build-tests --target tst_watchfaces

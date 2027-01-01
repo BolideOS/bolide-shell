@@ -127,6 +127,25 @@ function moonPhase(ms) {
     return age - Math.floor(age)
 }
 
+// ---- calendar ----
+
+// Day and month as numbers, in the order of the locale's date format.
+function dayMonth(date, format) {
+    var day = pad2(date.getDate())
+    var month = pad2(date.getMonth() + 1)
+    return format.indexOf("M") < format.indexOf("d")
+        ? month + "-" + day : day + "-" + month
+}
+
+// A word of the locale for the segment fonts: capitals without accents, or as
+// it is when the segments cannot spell it.
+function lcdWord(text) {
+    var word = text.normalize("NFD").replace(/[\u0300-\u036f.]/g, "")
+        .toUpperCase()
+    return /^[A-Z0-9 ]*$/.test(word)
+        ? word : text.replace(/\./g, "").toUpperCase()
+}
+
 // ---- Aurora: the sky colours through the day ----
 
 // [minute of the day, top, bottom, glow A, glow B]; the last entry closes the

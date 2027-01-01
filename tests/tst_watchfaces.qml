@@ -38,7 +38,8 @@ Item {
         when: windowShown
 
         function faces() {
-            return ["030-colossus", "031-amber", "032-amber-duo"]
+            return ["030-colossus", "031-amber", "032-amber-duo",
+                    "033-sunset-lcd"]
                 .map(function(face) { return { tag: face } })
         }
 
@@ -71,7 +72,8 @@ Item {
         // The item that holds the time, on the faces that do not draw digits.
         readonly property var timeItems: ({
             "031-amber": "amberTime",
-            "032-amber-duo": "amberTime"
+            "032-amber-duo": "amberTime",
+            "033-sunset-lcd": "sunsetTime"
         })
 
         function shownTime(face) {
@@ -100,7 +102,9 @@ Item {
         function test_unknown_is_not_made_up_data() {
             return [
                 { tag: "031-amber", dashes: ["batteryValue", "heartValue",
-                    "amberSteps", "amberTemperature", "amberLow", "amberActive"] }
+                    "amberSteps", "amberTemperature", "amberLow", "amberActive"] },
+                { tag: "033-sunset-lcd", dashes: ["sunsetBattery", "sunsetHeart",
+                    "sunsetSteps", "sunsetWeather", "sunsetGoal"] }
             ]
         }
         function test_unknown_is_not_made_up(data) {
@@ -117,7 +121,9 @@ Item {
         function test_preview_uses_samples_data() {
             return [
                 { tag: "031-amber", battery: "batteryValue",
-                  heart: "heartValue", steps: "amberSteps" }
+                  heart: "heartValue", steps: "amberSteps" },
+                { tag: "033-sunset-lcd", battery: "sunsetBattery",
+                  heart: "sunsetHeart", steps: "sunsetSteps" }
             ]
         }
         function test_preview_uses_samples(data) {
