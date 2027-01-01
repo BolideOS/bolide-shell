@@ -38,7 +38,7 @@ Item {
         when: windowShown
 
         function faces() {
-            return ["030-colossus", "031-amber"]
+            return ["030-colossus", "031-amber", "032-amber-duo"]
                 .map(function(face) { return { tag: face } })
         }
 
@@ -70,7 +70,8 @@ Item {
 
         // The item that holds the time, on the faces that do not draw digits.
         readonly property var timeItems: ({
-            "031-amber": "amberTime"
+            "031-amber": "amberTime",
+            "032-amber-duo": "amberTime"
         })
 
         function shownTime(face) {

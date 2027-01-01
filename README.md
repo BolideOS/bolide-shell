@@ -343,8 +343,10 @@ Later faces use the same model:
 - Amber (`031-amber.qml`): an instrument panel over the wallpaper, with battery
   and heart-rate needles, weather, steps against the goal, the time beside the
   moon phase, the week, the date, today's low and the active hours.
+- Amber Duo (`032-amber-duo.qml`): the same panel in orange and white. Of two
+  face colours, the first takes the time, date and needles, the second the rest.
 
-031 writes every number in LCD segments, with the unlit ones faint behind;
+031 and 032 write every number in LCD segments, with the unlit ones faint behind;
 `artwork/lcd-font` makes the fonts. The weather is that of the Weather glance,
 with the same expiry, and the moon phase follows from the date. The picker
 previews and the ambient, unknown-data and round-screen behaviour are covered

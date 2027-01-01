@@ -1024,7 +1024,13 @@ Item {
             Item {
                 objectName: "watchfaceStage"
                 anchors.fill: parent
+                // A face with ownColours applies the shared colours itself.
+                readonly property Item shownFace:
+                    nightstandWatchfaceActive ? nightstandWatchfaceLoader.item
+                    : ambientWatchfaceActive ? ambientWatchfaceLoader.item
+                    : watchfaceLoader.item
                 layer.enabled: !faceColors.plain
+                    && !(shownFace && shownFace.ownColours === true)
                 layer.effect: FaceTint {
                     tint: faceColors.first
                     tintTo: faceColors.last
