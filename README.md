@@ -298,7 +298,7 @@ the background (bounded to once a minute) even though it is not visible yet;
 the setting defaults to off and has no effect on anyone who does not enable
 it.
 
-Five faces share one data model (`qml/faces/FaceModel.qml`, with its pure
+Six faces share one data model (`qml/faces/FaceModel.qml`, with its pure
 functions in `FaceData.js` and its text in `FaceText.qml`):
 
 - Rings (`025-rings.qml`): three rings for steps against the goal of the Steps
@@ -310,7 +310,10 @@ functions in `FaceData.js` and its text in `FaceText.qml`):
 - Portrait Clock (`024-portrait-clock.qml`), described above;
 - Dashboard (`028-dashboard.qml`): the time over a chart of the lowest and
   highest heart rate of each half hour in the last 12 hours, with small dials
-  for steps, battery and weather.
+  for steps, battery and weather;
+- Horizon (`029-horizon.qml`): the time at the top and one small line with date,
+  steps and battery at the bottom, for wallpapers with their subject in the
+  middle. `artwork/horizon-digits` makes its digits.
 
 They change once a minute, and have no seconds, timer
 or animation. `GetHealthSummary` and, for Rings and Dashboard, one

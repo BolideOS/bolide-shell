@@ -1595,7 +1595,8 @@ class BatteryUiStaticTests(unittest.TestCase):
             body = model.split(f"function {function}()", 1)[1]
             self.assertRegex(body.split("call(", 1)[0], r"if \(!awake")
 
-        faces = ("024-portrait-clock", "025-rings", "026-aurora", "027-meridian", "028-dashboard")
+        faces = ("024-portrait-clock", "025-rings", "026-aurora", "027-meridian", "028-dashboard",
+                 "029-horizon")
         sources = {face: self.read(ROOT / "src" / "watchfaces" / f"{face}.qml")
                    for face in faces}
         for face, source in {**sources, "model": model}.items():
