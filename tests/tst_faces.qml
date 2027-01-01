@@ -4,7 +4,8 @@ import Nemo.DBus 2.0
 import "../src/qml/faces"
 import "../src/qml/faces/FaceData.js" as FaceData
 
-// Data and geometry of the watchfaces 025 to 029. Run with:
+// Data and geometry of the watchfaces from 025 on; tst_watchfaces loads the
+// faces from 030 themselves. Run with:
 //   QT_QPA_PLATFORM=offscreen qmltestrunner \
 //       -import tests/mock-qml-powerui -input tests/tst_faces.qml
 TestCase {
@@ -139,4 +140,5 @@ TestCase {
                          180, 1e-6)
         }
     }
+
 }

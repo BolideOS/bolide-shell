@@ -225,3 +225,17 @@ add_test(NAME tst_adaptiveui
     COMMAND tst_adaptiveui)
 set_tests_properties(tst_adaptiveui PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+# The watchfaces that load parts from the shell's resources.
+find_package(Qt5 COMPONENTS QuickTest REQUIRED)
+add_executable(tst_watchfaces
+    tst_watchfaces.cpp
+    ../src/resources.qrc)
+set_target_properties(tst_watchfaces PROPERTIES AUTORCC ON)
+target_link_libraries(tst_watchfaces PRIVATE Qt5::Quick Qt5::QuickTest)
+add_test(NAME tst_watchfaces
+    COMMAND tst_watchfaces
+        -input ${CMAKE_CURRENT_SOURCE_DIR}/tst_watchfaces.qml
+        -import ${CMAKE_CURRENT_SOURCE_DIR}/mock-qml-powerui)
+set_tests_properties(tst_watchfaces PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen")

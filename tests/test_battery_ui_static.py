@@ -1593,7 +1593,7 @@ class BatteryUiStaticTests(unittest.TestCase):
             self.assertRegex(body.split("call(", 1)[0], r"if \(!awake")
 
         faces = ("024-portrait-clock", "025-rings", "026-aurora", "027-meridian", "028-dashboard",
-                 "029-horizon")
+                 "029-horizon", "030-colossus")
         sources = {face: self.read(ROOT / "src" / "watchfaces" / f"{face}.qml")
                    for face in faces}
         for face, source in {**sources, "model": model}.items():
@@ -1644,6 +1644,9 @@ class BatteryUiStaticTests(unittest.TestCase):
                 # GlanceStyle and GlanceCard.
                 self.assertIn("import org.bolide.shellui 1.0", source, path)
                 self.assertIn("GlanceStyle", source, path)
+                continue
+            if path.name == "030-colossus.qml":
+                # Its digits are sized to the screen, not to the text scale.
                 continue
             if "Faces.FaceText {" in source:
                 # FaceText scales; other text here is fitted to its box.

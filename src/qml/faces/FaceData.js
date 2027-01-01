@@ -1,6 +1,6 @@
 .pragma library
 
-// Pure data helpers of the watchfaces 025 to 029 (used by FaceModel.qml and
+// Pure data helpers of the watchfaces from 025 on (used by FaceModel.qml and
 // the faces). Covered by tests/tst_faces.qml.
 
 var HOUR_MS = 3600000

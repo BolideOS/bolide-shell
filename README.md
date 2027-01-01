@@ -335,6 +335,20 @@ be hand-deployed. Their tests:
 QT_QPA_PLATFORM=offscreen qmltestrunner -import tests/mock-qml-powerui -input tests/tst_faces.qml
 ```
 
+Later faces use the same model:
+
+- Colossus (`030-colossus.qml`): the hour over the minute in digits that fill
+  the screen, with the wallpaper around and inside them. Ambient mode shows
+  them hollow. `artwork/colossus-digits` makes the digits.
+
+The ambient and round-screen behaviour is covered by
+`tst_watchfaces`:
+
+```sh
+cmake -S tests -B build-tests && cmake --build build-tests --target tst_watchfaces
+QT_QPA_PLATFORM=offscreen ctest --test-dir build-tests -R watchfaces --output-on-failure
+```
+
 Settings > Personalization > Theme recolours Settings and its pages: Classic, Deep Blue, Ember,
 Arctic, Neon Dusk (violet with pink and cyan) and Graphite (greys with orange).
 A theme never changes the wallpaper. The wallpapers Neon Dusk and Graphite Waves
