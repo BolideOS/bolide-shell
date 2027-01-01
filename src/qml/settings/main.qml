@@ -185,7 +185,9 @@ Application {
         id: wallpaperLayer
         WallpaperPage {
             id: wallpaperPage
-            onPreviewRequested: app.previewWallpaper(wallpaperPage, source)
+            onPreviewRequested:
+                app.previewWallpaper(wallpaperPage, source, false)
+            onDeleteRequested: app.previewWallpaper(wallpaperPage, source, true)
         }
     }
     Component {
@@ -196,6 +198,12 @@ Application {
                 picker.select(source)
                 layerStack.pop(layerStack.currentLayer)
                 app.backRequested()
+            }
+            onDeleteAccepted: {
+                if (picker.remove(source))
+                    app.backRequested()
+                else
+                    deleteFailed = true
             }
         }
     }
@@ -411,10 +419,11 @@ Application {
     // The panel around Settings answers this: one page back, or close.
     signal backRequested()
 
-    function previewWallpaper(picker, source) {
+    function previewWallpaper(picker, source, deleting) {
         if (!layerStack.pageCreationPending)
             layerStack.push(wallpaperPreviewLayer,
-                            {"picker": picker, "source": source})
+                            {"picker": picker, "source": source,
+                             "deleting": deleting})
     }
 
     // openPage(key) keeps its original single-argument signature so existing

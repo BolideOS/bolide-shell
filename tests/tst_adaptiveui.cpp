@@ -21,6 +21,7 @@
 #include <memory>
 
 #include "fontcatalog.h"
+#include "wallpaperstore.h"
 #include "gesturefilterarea.h"
 
 class MockConfigurationValue : public QObject
@@ -624,7 +625,10 @@ class MockFileInfo : public QObject
     Q_OBJECT
 
 public:
-    Q_INVOKABLE bool exists(const QString &) const { return false; }
+    Q_INVOKABLE bool exists(const QString &path) const
+    {
+        return QFile::exists(QUrl(path).toLocalFile());
+    }
 };
 
 class MockDeviceSpecs : public QObject
@@ -1165,6 +1169,7 @@ private slots:
     void aSidewaysSwipeGoesBackAndNeverPicks_data();
     void aSidewaysSwipeGoesBackAndNeverPicks();
     void wallpaperChangesOnlyAfterSet();
+    void aHeldWallpaperIsDeletedOnlyAfterDelete();
     void wallpaperPickerOpensAtTheCurrentPicture();
     void aHeldDragHandleDoesNotGoBack();
     void listsStillScrollAndTapByTouch();
@@ -5801,6 +5806,111 @@ void TestAdaptiveUi::wallpaperChangesOnlyAfterSet()
     QVERIFY(panel->property("active").toBool());
 }
 
+void TestAdaptiveUi::aHeldWallpaperIsDeletedOnlyAfterDelete()
+{
+    m_window->resize(320, 360);
+    QTemporaryDir directory;
+    const QDir folder(directory.path());
+    const QDir shipped(QStringLiteral(SHELL_WALLPAPERS_DIR "/full"));
+    for (const QString &size : {QStringLiteral("full"), QStringLiteral("160")}) {
+        folder.mkdir(size);
+        for (const QString &name : shipped.entryList({"*.jpg", "*.qml"}, QDir::Files))
+            QVERIFY(QFile::copy(shipped.filePath(name), folder.filePath(size + '/' + name)));
+    }
+    const QString assets = QUrl::fromLocalFile(directory.path() + '/').toString();
+    MockConfigurationValue wallpaper;
+    wallpaper.setKey(QStringLiteral("/desktop/bolide/background-filename"));
+    const QVariant previous = wallpaper.value();
+    const auto restore = qScopeGuard([&] { wallpaper.setValue(previous); });
+    const QString lotus = assets + QStringLiteral("full/012-lotus-tide.jpg");
+    wallpaper.setValue(lotus);
+
+    const auto panel = openSettingsPanel(m_engine, m_window, QStringLiteral("wallpaper"));
+    QVERIFY(panel);
+    QTRY_COMPARE(panel->property("x").toReal(), 0.0);
+    QTRY_VERIFY(currentSettingsPage(panel.get()));
+    QPointer<QObject> picker = currentSettingsPage(panel.get());
+    picker->setProperty("assetPath", assets);
+    auto *grid = picker->findChild<QQuickItem *>(QStringLiteral("wallpaperGrid"));
+    QVERIFY(grid);
+    auto *touch = QTest::createTouchDevice();
+    const auto tile = [&](const char *name) {
+        return findVisualItem(grid, QLatin1String("wallpaperChoice-") + QLatin1String(name));
+    };
+    const auto hold = [&](const char *name) {
+        // The picture is off the screen until the picker has moved to it.
+        if (!QTest::qWaitFor([&] {
+                return tile(name) && centreOf(tile(name)).y() > 0
+                    && centreOf(tile(name)).y() < 360;
+            }, 5000))
+            return false;
+        const QPoint point = centreOf(tile(name));
+        QTest::touchEvent(m_window, touch).press(0, point, m_window);
+        const bool asked = QTest::qWaitFor([&] {
+            auto *page = currentSettingsPage(panel.get());
+            return page && page->property("deleting").toBool();
+        }, 3000);
+        QTest::touchEvent(m_window, touch).release(0, point, m_window);
+        QTest::qWait(100);
+        return asked && currentSettingsPage(panel.get())->property("deleting").toBool();
+    };
+    const auto tap = [&](const char *name) {
+        auto *question = qobject_cast<QQuickItem *>(currentSettingsPage(panel.get()));
+        const QPoint point = centreOf(question->findChild<QQuickItem *>(QLatin1String(name)));
+        QTest::touchEvent(m_window, touch).press(0, point, m_window);
+        QTest::touchEvent(m_window, touch).release(0, point, m_window);
+    };
+    const auto files = [&](const char *name) {
+        int count = 0;
+        for (const char *size : {"full/", "160/"})
+            for (const char *suffix : {".jpg", ".qml"})
+                count += folder.exists(QLatin1String(size) + QLatin1String(name)
+                                       + QLatin1String(suffix));
+        return count;
+    };
+
+    QVERIFY(hold("013-azure-serpent"));
+    tap("wallpaperPreviewCancel");
+    QTRY_COMPARE(currentSettingsPage(panel.get()), picker.data());
+    QCOMPARE(files("013-azure-serpent"), 2);
+
+    // A picture that isn't in use: the wallpaper and the place stay.
+    const qreal position = grid->property("contentY").toReal()
+        - grid->property("originY").toReal();
+    QVERIFY(hold("013-azure-serpent"));
+    tap("wallpaperPreviewDelete");
+    QTRY_COMPARE(currentSettingsPage(panel.get()), picker.data());
+    QTRY_VERIFY(!tile("013-azure-serpent"));
+    QCOMPARE(files("013-azure-serpent"), 0);
+    QCOMPARE(files("012-lotus-tide"), 2);
+    QCOMPARE(wallpaper.value().toString(), lotus);
+    QTest::qWait(100);
+    QCOMPARE(grid->property("contentY").toReal() - grid->property("originY").toReal(), position);
+
+    // The one in use gives way to the standard picture, and that one to black.
+    QVERIFY(hold("012-lotus-tide"));
+    tap("wallpaperPreviewDelete");
+    const QString standard = assets + QStringLiteral("full/000-flatmesh.jpg");
+    QTRY_COMPARE(wallpaper.value().toString(), standard);
+    QTRY_VERIFY(!tile("012-lotus-tide"));
+    QTest::qWait(100);
+    grid->setProperty("contentY", grid->property("originY"));
+    QCOMPARE(files("000-flatmesh"), 4);
+    QVERIFY(hold("000-flatmesh"));
+    tap("wallpaperPreviewDelete");
+    QTRY_COMPARE(wallpaper.value().toString(), QStringLiteral("solid:#000000"));
+    QCOMPARE(files("000-flatmesh"), 0);
+
+    // Only files of the folder itself can be named.
+    WallpaperStore store;
+    QFile outside(folder.filePath("011-star-gate.jpg"));
+    QVERIFY(outside.open(QIODevice::WriteOnly));
+    QVERIFY(!store.remove(QUrl(assets), QStringLiteral("../011-star-gate.jpg")));
+    QVERIFY(!store.remove(QUrl(assets), QString()));
+    QVERIFY(outside.exists());
+    QCOMPARE(files("011-star-gate"), 2);
+}
+
 void TestAdaptiveUi::aHeldDragHandleDoesNotGoBack()
 {
     // The handle holds its touch from the press, so the swipe never takes it.
@@ -6195,11 +6305,13 @@ void TestAdaptiveUi::bundledWallpapersCanBeSelected()
                     QStringLiteral("*.svg")}, QDir::Files, QDir::Name)
         .indexOf(filename + QStringLiteral(".jpg"));
     QVERIFY(index >= 0);
-    // The grid only creates delegates near the viewport, so scroll to the row first.
+    // The grid only creates delegates near the viewport, so scroll to the row
+    // first; again if the picker moves to its current picture after that.
     QTRY_VERIFY(grid->property("cellHeight").toReal() > 0);
-    grid->setProperty("contentY", (index / 2) * grid->property("cellHeight").toReal());
-    QTRY_VERIFY((choice = findVisualItem(
-        picker.get(), QStringLiteral("wallpaperChoice-") + filename)));
+    QTRY_VERIFY(grid->setProperty("contentY",
+                                  (index / 2) * grid->property("cellHeight").toReal())
+                && (choice = findVisualItem(
+                        picker.get(), QStringLiteral("wallpaperChoice-") + filename)));
     grid->setProperty("contentY", choice->y());
     QTest::qWait(50);
     const QPoint click = choice->mapToScene(
@@ -7534,6 +7646,8 @@ void registerAdaptiveTypes()
         });
     qmlRegisterType<FontCatalog>(
         "org.bolide.settings", 1, 0, "FontCatalog");
+    qmlRegisterType<WallpaperStore>(
+        "org.bolide.settings", 1, 0, "WallpaperStore");
     qmlRegisterType<MockSysInfo>(
         "org.bolide.settings", 1, 0, "SysInfo");
     qmlRegisterType<MockVolumeControl>(

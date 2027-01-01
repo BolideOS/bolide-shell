@@ -218,7 +218,10 @@ your own pictures on the watch.
 
 Settings > Personalization > Wallpaper opens at the current picture. A tap on a picture shows it
 full screen; only Set stores it, and then the picker closes. Cancel or a swipe
-right leaves the wallpaper as it was. A swipe right from anywhere on a Settings
+right leaves the wallpaper as it was. Holding a picture asks whether to delete
+it from the watch. If it was in use, the standard wallpaper takes its place, or
+black without that one. A picture that came with the system is back after the
+next flash. A swipe right from anywhere on a Settings
 page goes back, not only one from the left edge.
 
 Brighter backgrounds light more OLED pixels and use more display power than

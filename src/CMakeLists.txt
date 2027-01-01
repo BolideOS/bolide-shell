@@ -37,6 +37,7 @@ set(SETTINGS_SRC
 	${SETTINGS_SRC_DIR}/powerdqnameddisplaytransport.cpp
 	${SETTINGS_SRC_DIR}/powerddisplayadapter.cpp
 	${SETTINGS_SRC_DIR}/fontcatalog.cpp
+	${SETTINGS_SRC_DIR}/wallpaperstore.cpp
 	${SETTINGS_SRC_DIR}/powerdaudiolease.cpp
 	${SETTINGS_SRC_DIR}/volumepreview.cpp
 	${SETTINGS_SRC_DIR}/volumecontrolcore.cpp
@@ -51,6 +52,7 @@ set(SETTINGS_HEADERS
 	${SETTINGS_SRC_DIR}/powerdqnameddisplaytransport.h
 	${SETTINGS_SRC_DIR}/powerddisplayadapter.h
 	${SETTINGS_SRC_DIR}/fontcatalog.h
+	${SETTINGS_SRC_DIR}/wallpaperstore.h
 	${SETTINGS_SRC_DIR}/powerdaudiolease.h
 	${SETTINGS_SRC_DIR}/volumepreview.h
 	${SETTINGS_SRC_DIR}/volumecontrolcore.h

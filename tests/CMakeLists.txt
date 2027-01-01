@@ -195,6 +195,8 @@ add_executable(tst_adaptiveui
     tst_adaptiveui.cpp
     ../src/fontcatalog.cpp
     ../src/fontcatalog.h
+    ../src/wallpaperstore.cpp
+    ../src/wallpaperstore.h
     ../src/gesturefilterarea.cpp
     ../src/gesturefilterarea.h
     ../src/resources.qrc)

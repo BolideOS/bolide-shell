@@ -23,6 +23,7 @@ import Qt.labs.folderlistmodel 2.1
 import Nemo.Configuration 1.0
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
+import org.bolide.settings 1.0
 import org.bolide.theme 1.0
 import org.bolide.shellui 1.0
 import "../Wallpaper.js" as Wallpaper
@@ -42,11 +43,30 @@ Item {
         {name: qsTr("Charcoal"), color: "#252525"}
     ]
 
-    // A tap only asks for a preview; the page that shows it calls select().
+    // A tap only asks for a preview, a long press for a question; the page that
+    // shows them calls select() or remove().
     signal previewRequested(string source)
+    signal deleteRequested(string source)
 
     function select(source) {
         wallpaperSource.value = source
+    }
+
+    function remove(source) {
+        var position = grid.contentY - grid.originY
+        if (!store.remove(assetPath, source.substring(source.lastIndexOf("/") + 1)))
+            return false
+        grid.keptPosition = position
+        // A picture and its scene are one wallpaper.
+        if (withoutSuffix(wallpaperSource.value) === withoutSuffix(source)) {
+            var standard = Wallpaper.defaultSource(assetPath)
+            select(FileInfo.exists(standard) ? standard : Wallpaper.pureBlack)
+        }
+        return true
+    }
+
+    function withoutSuffix(source) {
+        return String(source).replace(/\.[^.\/]*$/, "")
     }
 
     function sourceFor(fileName, fileBaseName) {
@@ -56,6 +76,12 @@ Item {
     }
 
     function showSelected() {
+        if (grid.keptPosition >= 0) {
+            grid.forceLayout()
+            grid.contentY = grid.originY + Math.max(0, Math.min(
+                grid.keptPosition, grid.contentHeight - grid.height))
+            return
+        }
         if (pureBlack) {
             grid.positionViewAtBeginning()
             return
@@ -80,6 +106,8 @@ Item {
         defaultValue: Wallpaper.defaultSource(assetPath)
     }
 
+    WallpaperStore { id: store }
+
     FolderListModel {
         id: qmlWallpapersModel
 
@@ -91,6 +119,9 @@ Item {
     GridView {
         id: grid
         objectName: "wallpaperGrid"
+
+        // Where the list was when a picture was deleted.
+        property real keptPosition: -1
 
         cellWidth: width / 2
         cellHeight: Math.max(Dims.h(36), UiScale.controlPx(88))
@@ -273,6 +304,8 @@ Item {
                 MouseArea {
                     anchors.fill: parent
                     onClicked: root.previewRequested(
+                        root.sourceFor(fileName, fileBaseName))
+                    onPressAndHold: root.deleteRequested(
                         root.sourceFor(fileName, fileBaseName))
                 }
 
