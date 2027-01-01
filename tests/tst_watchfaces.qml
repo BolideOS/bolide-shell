@@ -38,7 +38,7 @@ Item {
         when: windowShown
 
         function faces() {
-            return ["030-colossus"]
+            return ["030-colossus", "031-amber"]
                 .map(function(face) { return { tag: face } })
         }
 
@@ -69,7 +69,9 @@ Item {
         }
 
         // The item that holds the time, on the faces that do not draw digits.
-        readonly property var timeItems: ({})
+        readonly property var timeItems: ({
+            "031-amber": "amberTime"
+        })
 
         function shownTime(face) {
             if (face in timeItems)
@@ -91,6 +93,94 @@ Item {
             compare(shownTime(data.tag), "11:58")
             root.use12H.value = false
             compare(shownTime(data.tag), "23:58")
+        }
+
+        // powerd answers nothing, there is no forecast and no battery reading.
+        function test_unknown_is_not_made_up_data() {
+            return [
+                { tag: "031-amber", dashes: ["batteryValue", "heartValue",
+                    "amberSteps", "amberTemperature", "amberLow", "amberActive"] }
+            ]
+        }
+        function test_unknown_is_not_made_up(data) {
+            root.watchfacePreview = false
+            root.powerdDisplay.batteryKnown = false
+            load(data.tag, 320, 360, false)
+            verify(MockBus.callsTo("GetHealthSummary").length > 0)
+            for (var i = 0; i < data.dashes.length; ++i) {
+                var text = read(data.dashes[i])
+                verify(text.indexOf("--") >= 0, data.dashes[i] + ": " + text)
+            }
+        }
+
+        function test_preview_uses_samples_data() {
+            return [
+                { tag: "031-amber", battery: "batteryValue",
+                  heart: "heartValue", steps: "amberSteps" }
+            ]
+        }
+        function test_preview_uses_samples(data) {
+            load(data.tag, 320, 360, false)
+            verify(read(data.battery).indexOf("78") === 0, read(data.battery))
+            compare(read(data.heart), "72")
+            compare(read(data.steps), "5480")
+            compare(MockBus.callsTo("GetHealthSummary").length, 0)
+        }
+
+        // Each text item that is drawn, with the corners of what it draws.
+        function corners(item, found) {
+            for (var i = 0; i < item.children.length; ++i) {
+                var child = item.children[i]
+                if (!child.visible || child.opacity === 0)
+                    continue
+                if (child.text === undefined) {
+                    corners(child, found)
+                } else if (child.text !== "") {
+                    var width = child.width, left = 0
+                    if (child.contentWidth !== undefined && child.contentWidth < width) {
+                        left = child.horizontalAlignment === Text.AlignHCenter
+                            ? (width - child.contentWidth) / 2
+                            : child.horizontalAlignment === Text.AlignRight
+                            ? width - child.contentWidth : 0
+                        width = child.contentWidth
+                    }
+                    for (var n = 0; n < 4; ++n)
+                        found.push({ text: child.text, at: child.mapToItem(loader,
+                            left + (n % 2) * width,
+                            Math.floor(n / 2) * child.height) })
+                }
+            }
+            return found
+        }
+
+        function test_text_stays_on_the_screen_data() {
+            var cases = []
+            var screens = [[454, 454, true], [360, 360, true], [320, 360, false]]
+            faces().slice(1).forEach(function(face) {
+                screens.forEach(function(screen) {
+                    cases.push({ tag: face.tag + " " + screen[0] + "x" + screen[1],
+                        face: face.tag, width: screen[0], height: screen[1],
+                        round: screen[2] })
+                })
+            })
+            return cases
+        }
+        function test_text_stays_on_the_screen(data) {
+            root.use12H.value = true
+            load(data.face, data.width, data.height, data.round)
+            var found = corners(loader.item, [])
+            verify(found.length > 0)
+            var radius = data.width / 2
+            for (var i = 0; i < found.length; ++i) {
+                var at = found[i].at
+                var where = found[i].text + " at " + Math.round(at.x) + ","
+                    + Math.round(at.y)
+                if (data.round)
+                    verify(Math.hypot(at.x - radius, at.y - radius) <= radius + 2, where)
+                else
+                    verify(at.x >= -1 && at.y >= -1 && at.x <= data.width + 1
+                           && at.y <= data.height + 1, where)
+            }
         }
 
         // The digits have round corners, so look at the pixels, not the boxes.

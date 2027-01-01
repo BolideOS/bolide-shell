@@ -340,9 +340,15 @@ Later faces use the same model:
 - Colossus (`030-colossus.qml`): the hour over the minute in digits that fill
   the screen, with the wallpaper around and inside them. Ambient mode shows
   them hollow. `artwork/colossus-digits` makes the digits.
+- Amber (`031-amber.qml`): an instrument panel over the wallpaper, with battery
+  and heart-rate needles, weather, steps against the goal, the time beside the
+  moon phase, the week, the date, today's low and the active hours.
 
-The ambient and round-screen behaviour is covered by
-`tst_watchfaces`:
+031 writes every number in LCD segments, with the unlit ones faint behind;
+`artwork/lcd-font` makes the fonts. The weather is that of the Weather glance,
+with the same expiry, and the moon phase follows from the date. The picker
+previews and the ambient, unknown-data and round-screen behaviour are covered
+by `tst_watchfaces`:
 
 ```sh
 cmake -S tests -B build-tests && cmake --build build-tests --target tst_watchfaces

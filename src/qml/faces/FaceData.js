@@ -108,6 +108,25 @@ function degrees(kelvin, fahrenheit) {
     return Math.round(fahrenheit ? celsius * 9 / 5 + 32 : celsius) + "\u00b0"
 }
 
+// OpenWeatherMap condition code -> icon of the segment fonts.
+function weatherGlyph(code) {
+    return String.fromCharCode(code < 300 ? 0xE90E : code < 600 ? 0xE90C
+        : code < 700 ? 0xE90D : code < 800 ? 0xE90F : code === 800 ? 0xE909
+        : code < 803 ? 0xE90A : 0xE90B)
+}
+
+// ---- the moon ----
+
+var SYNODIC_DAYS = 29.530588853
+// A new moon to count from: 6 January 2000, 18:14 UTC.
+var NEW_MOON_MS = 947182440000
+
+// How far the lunation is at `ms`: 0 new, 0.5 full, towards 1 new again.
+function moonPhase(ms) {
+    var age = (ms - NEW_MOON_MS) / (SYNODIC_DAYS * 24 * HOUR_MS)
+    return age - Math.floor(age)
+}
+
 // ---- Aurora: the sky colours through the day ----
 
 // [minute of the day, top, bottom, glow A, glow B]; the last entry closes the

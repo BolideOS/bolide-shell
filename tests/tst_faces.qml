@@ -141,4 +141,21 @@ TestCase {
         }
     }
 
+    // New and full moons from the almanac; the average month is off by hours.
+    function test_moon_phase_data() {
+        return [
+            { tag: "new", ms: Date.UTC(2024, 0, 11, 11, 57), phase: 0 },
+            { tag: "eclipse", ms: Date.UTC(2024, 3, 8, 18, 21), phase: 0 },
+            { tag: "full", ms: Date.UTC(2025, 2, 14, 6, 55), phase: 0.5 },
+            { tag: "autumn full", ms: Date.UTC(2025, 9, 7, 3, 47), phase: 0.5 },
+            { tag: "before 2000", ms: Date.UTC(1999, 7, 11, 11, 8), phase: 0 }
+        ]
+    }
+    function test_moon_phase(data) {
+        var phase = FaceData.moonPhase(data.ms)
+        verify(phase >= 0 && phase < 1, phase)
+        var off = Math.abs(phase - data.phase)
+        verify(Math.min(off, 1 - off) < 0.035, phase)
+    }
+
 }

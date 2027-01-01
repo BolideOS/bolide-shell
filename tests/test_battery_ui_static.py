@@ -1581,9 +1581,15 @@ class BatteryUiStaticTests(unittest.TestCase):
 
     def test_data_faces_are_idle_free_and_packaged(self):
         qrc = self.read(ROOT / "src" / "resources.qrc")
-        for name in ("FaceData.js", "FaceModel.qml", "FaceText.qml"):
+        shared = ("AmberLayout", "FaceWeather", "LcdText", "NeedleGauge")
+        for name in ("FaceData.js", "FaceModel.qml", "FaceText.qml",
+                     *(f"{name}.qml" for name in shared)):
             self.assertIn(f'<file alias="faces/{name}">qml/faces/{name}</file>', qrc)
             self.assertTrue((QML / "faces" / name).is_file())
+        for font in ("segment-lcd", "segment-lcd-small", "segment-lcd-slant",
+                     "segment-lcd-slant-small"):
+            self.assertIn(f'<file alias="faces/fonts/{font}.ttf">'
+                          f'qml/faces/fonts/{font}.ttf</file>', qrc)
         model = self.read(QML / "faces" / "FaceModel.qml")
         self.assertRegex(model, r"awake: ready && visible && !previewMode && !ambient")
         # Every request goes through call(), after the awake guard.
@@ -1593,10 +1599,11 @@ class BatteryUiStaticTests(unittest.TestCase):
             self.assertRegex(body.split("call(", 1)[0], r"if \(!awake")
 
         faces = ("024-portrait-clock", "025-rings", "026-aurora", "027-meridian", "028-dashboard",
-                 "029-horizon", "030-colossus")
+                 "029-horizon", "030-colossus", "031-amber")
         sources = {face: self.read(ROOT / "src" / "watchfaces" / f"{face}.qml")
                    for face in faces}
-        for face, source in {**sources, "model": model}.items():
+        parts = {name: self.read(QML / "faces" / f"{name}.qml") for name in shared}
+        for face, source in {**sources, **parts, "model": model}.items():
             for banned in ("Timer", "Animation", "Behavior", "DBusInterface {"):
                 if face != "model" or banned != "DBusInterface {":
                     self.assertNotIn(banned, source, face)
@@ -1605,6 +1612,9 @@ class BatteryUiStaticTests(unittest.TestCase):
             # powerd answers an unknown metric with an empty list, not an error.
             self.assertIn(re.search(r'history: "(\w*)"', source + 'history: ""')[1],
                           ("", "steps", "hr"), face)
+            # The two Amber faces leave ambient mode to their shared layout.
+            if "Faces.AmberLayout {" in source:
+                source = parts["AmberLayout"]
             self.assertIn("ambient", source, face)
             for size in (112, 128, 144, 160, 182):
                 self.assertTrue((ROOT / "src" / "watchfaces-preview" / str(size)
@@ -1648,7 +1658,8 @@ class BatteryUiStaticTests(unittest.TestCase):
             if path.name == "030-colossus.qml":
                 # Its digits are sized to the screen, not to the text scale.
                 continue
-            if "Faces.FaceText {" in source:
+            if any(f"Faces.{name} {{" in source
+                   for name in ("FaceText", "LcdText", "AmberLayout")):
                 # FaceText scales; other text here is fitted to its box.
                 self.assertNotIn("font.pixelSize: Dims", source, path)
                 continue
