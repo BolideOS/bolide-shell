@@ -15,6 +15,7 @@ import QtQuick.Window 2.1
 import org.nemomobile.lipstick 0.1
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
+import org.bolide.ui 1.0
 import "desktop.js" as Desktop
 import "compositor"
 
@@ -76,8 +77,9 @@ Item {
 
     BorderGestureArea {
         id: gestureArea
-        enabled: (comp ? comp.appActive : false)
-                 || settingsPanel.active
+        // A keyboard has keys at the edges, and is left with its Cancel.
+        enabled: ((comp ? comp.appActive : false) || settingsPanel.active)
+                 && !KeyboardState.open
         z: 5
         anchors.fill: parent
         // A window that disables the system gestures (the ringing alarm) is

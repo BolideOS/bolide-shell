@@ -7,20 +7,20 @@ import org.asteroid.utils 1.0
 import org.bolide.settings 1.0
 import org.bolide.shellui 1.0
 import org.bolide.theme 1.0
+import org.bolide.ui 1.0 as Ui
 import "../glances/SunGlance.js" as SunGlance
 
 // Chooses the town the watch is in, which sets its time zone and the place
-// that sunrise and sunset are computed for. Towns are typed on the nine big
-// keys of a phone, one tap per letter.
+// that sunrise and sunset are computed for. Tapping the box on top opens the
+// keyboard, which offers the best two towns for what is typed; Done lists more.
 Item {
     id: root
     objectName: "townPicker"
 
     signal chosen(var town)
 
-    // The keys typed so far, as the digits of a phone.
+    // What the list is searched for. Empty lists the towns of the time zone.
     property string typed: ""
-    property bool padShown: true
     property var towns: []
     readonly property bool roundScreen: DeviceSpecs.hasRoundScreen
     readonly property string fontFamily: UiScale.fontFamily || "Roboto Condensed"
@@ -34,19 +34,15 @@ Item {
             - Dims.w(4)
     }
 
-    function type(digit) {
-        typed += digit
-        refresh()
+    function fullName(town) {
+        return town.otherName ? town.name + " (" + town.otherName + ")"
+                              : town.name
     }
 
-    function erase() {
-        typed = typed.slice(0, -1)
-        refresh()
-    }
-
-    function clear() {
-        typed = ""
-        refresh()
+    function openKeyboard() {
+        keyboard.active = true
+        keyboard.item.begin(typed)
+        keyboard.item.visible = true
     }
 
     function here(near) {
@@ -71,9 +67,7 @@ Item {
         // Changing the rows in place is much faster than making new ones.
         for (var i = 0; i < found.length; ++i) {
             var row = {
-                "name": found[i].otherName
-                    ? found[i].name + " (" + found[i].otherName + ")"
-                    : found[i].name,
+                "name": fullName(found[i]),
                 "region": found[i].region,
                 "offset": found[i].offset,
                 "current": !typed && i === 0 && !!townName.value
@@ -158,13 +152,27 @@ Item {
 
     ListModel { id: rows }
 
+    // The top edge belongs to the swipe that closes the page, so there is
+    // nothing to tap in it.
+    Text {
+        id: title
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: Dims.h(root.roundScreen ? 3 : 1)
+        height: Dims.h(10) - y
+        text: qsTr("Time zone")
+        color: Theme.textSecondary
+        font.family: root.fontFamily
+        font.pixelSize: Math.min(UiScale.textPx(Dims.l(5)), height * 0.84)
+        verticalAlignment: Text.AlignVCenter
+    }
+
     Rectangle {
         id: box
         objectName: "townBox"
-        y: Dims.h(root.roundScreen ? 7 : 1)
+        y: root.height * 0.11
         anchors.horizontalCenter: parent.horizontalCenter
         width: root.widthAt(y)
-        height: Dims.h(13)
+        height: root.height * 0.14
         radius: height / 2
         color: boxArea.pressed ? Theme.buttonActiveBackground
                                : Theme.buttonInactiveBackground
@@ -191,25 +199,17 @@ Item {
                 rightMargin: Dims.w(4)
                 verticalCenter: parent.verticalCenter
             }
-            text: {
-                if (!root.typed)
-                    return qsTr("Your town")
-                return root.towns.length ? root.towns[0].typed
-                                         : root.typed.replace(/./g, "?")
-            }
+            text: root.typed || qsTr("Your town")
             color: root.typed ? Theme.textPrimary : Theme.textSecondary
             font.family: root.fontFamily
-            font.pixelSize: Math.min(UiScale.textPx(Dims.l(4)), box.height * 0.66)
-            fontSizeMode: Text.HorizontalFit
-            minimumPixelSize: font.pixelSize * 0.6
-            // The end is what was typed last.
-            elide: Text.ElideLeft
+            font.pixelSize: Math.min(UiScale.textPx(Dims.l(5)), box.height * 0.66)
+            elide: Text.ElideRight
         }
 
         MouseArea {
             id: boxArea
             anchors.fill: parent
-            onClicked: root.padShown = true
+            onClicked: root.openKeyboard()
         }
     }
 
@@ -219,15 +219,17 @@ Item {
         anchors {
             top: box.bottom
             topMargin: Dims.h(1)
-            bottom: root.padShown ? pad.top : parent.bottom
-            bottomMargin: Dims.h(1)
+            bottom: parent.bottom
             horizontalCenter: parent.horizontalCenter
         }
         width: Math.min(root.widthAt(y), parent.width - Dims.w(2))
         clip: true
         model: rows
-        // Room for the results needs the keys out of the way.
-        onMovementStarted: root.padShown = false
+        // The last town can be scrolled to where a round screen is wide.
+        footer: Item {
+            width: 1
+            height: root.roundScreen ? Dims.h(22) : Dims.h(2)
+        }
 
         delegate: Item {
             objectName: "townRow"
@@ -306,84 +308,36 @@ Item {
         horizontalAlignment: Text.AlignHCenter
     }
 
-    Column {
-        id: pad
-        objectName: "townPad"
-        anchors {
-            bottom: parent.bottom
-            bottomMargin: Dims.h(root.roundScreen ? 10 : 1)
-            horizontalCenter: parent.horizontalCenter
-        }
-        visible: root.padShown
+    Loader {
+        id: keyboard
+        anchors.fill: parent
+        z: 1
+        active: false
+        sourceComponent: Ui.Keyboard {
+            id: board
 
-        Repeater {
-            model: [["", "abc", "def"], ["ghi", "jkl", "mno"],
-                    ["pqrs", "tuv", "wxyz"]]
+            // The towns behind `choices`.
+            property var found: []
 
-            Row {
-                id: padRow
-                readonly property int row: index
-                readonly property real keyHeight: Dims.h(15)
-                readonly property real topEdge: root.height
-                    - pad.anchors.bottomMargin - (3 - row) * keyHeight
-                // As wide as the screen where it is narrowest.
-                readonly property real keyWidth: Math.min(
-                    root.widthAt(topEdge), root.widthAt(topEdge + keyHeight)) / 3
-
-                anchors.horizontalCenter: parent.horizontalCenter
-
-                Repeater {
-                    model: modelData
-
-                    Item {
-                        readonly property bool erases: modelData === ""
-
-                        objectName: "townKey" + (erases ? "Erase" : modelData)
-                        width: padRow.keyWidth
-                        height: padRow.keyHeight
-
-                        Rectangle {
-                            anchors {
-                                fill: parent
-                                margins: Dims.l(0.6)
-                            }
-                            radius: Dims.l(3)
-                            color: keyArea.pressed ? Theme.buttonActiveBackground
-                                                   : Theme.buttonInactiveBackground
-                        }
-                        Icon {
-                            anchors.centerIn: parent
-                            visible: parent.erases
-                            width: parent.height * 0.6
-                            height: width
-                            name: "ios-backspace-outline"
-                            color: Theme.textPrimary
-                        }
-                        Text {
-                            anchors.centerIn: parent
-                            text: modelData
-                            color: Theme.textPrimary
-                            font.family: root.fontFamily
-                            font.pixelSize: Math.min(parent.height * 0.52,
-                                                     parent.width * 0.4)
-                        }
-                        MouseArea {
-                            id: keyArea
-                            anchors.fill: parent
-                            onClicked: {
-                                if (parent.erases)
-                                    root.erase()
-                                else
-                                    root.type(String(padRow.row * 3 + index + 1))
-                            }
-                            onPressAndHold: {
-                                if (parent.erases)
-                                    root.clear()
-                            }
-                        }
-                    }
-                }
+            visible: false
+            mode: "search"
+            placeholder: qsTr("Your town")
+            noChoiceText: qsTr("No such town")
+            accent: Theme.textAccent
+            canAccept: text === "" || found.length > 0
+            onTextChanged: {
+                found = search.search(text, 2)
+                choices = found.map(function(town) {
+                    return { "text": root.fullName(town), "detail": town.region }
+                })
             }
+            onChosen: root.choose(found[index])
+            onAccepted: {
+                root.typed = text.trim()
+                root.refresh()
+                visible = false
+            }
+            onCancelled: visible = false
         }
     }
 }

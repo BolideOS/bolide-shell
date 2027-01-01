@@ -7,8 +7,8 @@
 #include <QVariantList>
 #include <QVector>
 
-// Finds towns in towns.tsv, typed on the nine keys of a phone: abc is one
-// key, def the next. Spaces and accents don't matter.
+// Finds towns in towns.tsv by the letters typed so far. Spaces, capitals and
+// accents don't matter.
 class TownSearch : public QObject
 {
     Q_OBJECT
@@ -18,9 +18,8 @@ public:
     using QObject::QObject;
 
     // The best matches, as { name, otherName, region, zone, latitude,
-    // longitude, offset, typed }: offset is the zone's distance from UTC in
-    // seconds now, typed the part of the name that matches.
-    // TEXT is letters, or the digits of their keys.
+    // longitude, offset }: offset is the zone's distance from UTC in seconds
+    // now.
     Q_INVOKABLE QVariantList search(const QString &text, int limit);
 
     // The biggest towns of a zone.
@@ -29,25 +28,20 @@ public:
 private:
     struct Region {
         QByteArray name;
-        // Its names as in the file, and as phone keys.
+        // Its names in small letters.
         QList<QByteArray> letters;
-        QList<QByteArray> keys;
     };
     struct Town {
         int line;
-        int keys;
+        int letters;
         int people;
         quint16 region;
         quint16 zone;
     };
-    // The typed keys are LENGTH letters from TYPED, then letters from MORE.
     struct Hit {
         double score;
         int town;
         int name;
-        const char *typed;
-        int length;
-        const char *more;
     };
     struct Query;
 
@@ -58,7 +52,7 @@ private:
                      const Query &, int) const,
                  double topWeight, Query *query) const;
     void add(const Hit &hit, Query *query) const;
-    QVariantMap result(int town, int name, const QByteArray &typed) const;
+    QVariantMap result(int town, int name) const;
 
     QString m_source = QStringLiteral("/usr/share/bolide-shell/towns.tsv");
     QFile m_file;
@@ -67,8 +61,8 @@ private:
     QVector<Region> m_regions;
     // Biggest first, and one more that marks the end.
     QVector<Town> m_towns;
-    // The phone keys of all names, each after a line break.
-    QByteArray m_keys;
+    // All names in small letters, each after a line break.
+    QByteArray m_letters;
 };
 
 #endif

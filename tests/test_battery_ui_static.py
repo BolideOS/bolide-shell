@@ -214,18 +214,14 @@ class BatteryUiStaticTests(unittest.TestCase):
             self.read(SETTINGS / "NightstandPage.qml"),
         )
 
-    def test_wifi_dialog_uses_asteroid_text_field_api(self):
-        # org.asteroid.controls TextField is a FocusScope, not a Qt Quick
-        # Controls TextField: it has no accepted signal or font group, and a
-        # bad binding makes the whole Settings menu fail to load.
-        dialog = self.read(SETTINGS / "WiFiConnectionDialog.qml")
-        field = dialog.split("TextField {", 1)[1].split(
-            "Component.onCompleted", 1)[0]
-        self.assertIn("fontPixelSize:", field)
-        self.assertIn("fontFamily: UiScale.fontFamily ||", field)
-        self.assertIn("onEnterKeyClicked: root.submit()", field)
-        self.assertNotIn("font.pixelSize", field)
-        self.assertNotIn("onAccepted", field)
+    def test_text_is_typed_on_the_shared_keyboard(self):
+        for path in sorted((ROOT / "src").rglob("*.qml")):
+            source = self.read(path)
+            for other in ("TextField {", "TextInput {", "HandWritingKeyboard",
+                          "QtQuick.VirtualKeyboard"):
+                self.assertNotIn(other, source, path)
+        compositor = self.read(ROOT / "src" / "qml" / "compositor.qml")
+        self.assertIn("&& !KeyboardState.open", compositor)
 
     def test_fitness_is_embedded_once_through_runtime_host(self):
         main = self.read(ROOT / "src" / "main.cpp")

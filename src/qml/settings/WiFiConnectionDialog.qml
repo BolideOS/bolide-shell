@@ -29,12 +29,12 @@
  */
 
 import QtQuick 2.9
-import QtQuick.VirtualKeyboard 2.4
 import Connman 0.2
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
 import org.bolide.theme 1.0
 import org.bolide.shellui 1.0
+import org.bolide.ui 1.0 as Ui
 
 Item {
     id: root
@@ -44,6 +44,8 @@ Item {
     property string servicePath: ""
     property bool connectOnOpen: false
     property string errorText: ""
+    // The field that is typed on the keyboard.
+    property int editing: -1
 
     readonly property real sideMargin: Dims.w(12)
     readonly property bool inputRequested: fieldsModel.count > 0
@@ -56,7 +58,13 @@ Item {
         path: root.servicePath
     }
 
-    ListModel { id: fieldsModel }
+    ListModel {
+        id: fieldsModel
+        onCountChanged: {
+            if (count === 0)
+                keyboard.active = false
+        }
+    }
 
     function fieldLabel(name) {
         switch (name) {
@@ -86,11 +94,28 @@ Item {
                 continue
             fieldsModel.append({
                 fieldName: name,
-                initialValue: name === "Passphrase" && previous ? previous : ""
+                value: name === "Passphrase" && previous ? previous : ""
             })
         }
-        if (fieldsModel.count > 0)
-            root.errorText = ""
+        if (fieldsModel.count === 0)
+            return
+        root.errorText = ""
+        // Nothing else can be done than to type the password.
+        if (fieldsModel.count === 1)
+            root.edit(0)
+    }
+
+    function edit(index) {
+        root.editing = index
+        keyboard.active = true
+        keyboard.item.begin(fieldsModel.get(index).value)
+    }
+
+    function typed(text) {
+        fieldsModel.setProperty(root.editing, "value", text)
+        keyboard.active = false
+        if (fieldsModel.count === 1)
+            root.submit()
     }
 
     function startConnect() {
@@ -101,17 +126,16 @@ Item {
 
     function submit() {
         var reply = {}
-        for (var i = 0; i < fieldsRepeater.count; ++i) {
-            var row = fieldsRepeater.itemAt(i)
-            if (row && row.value !== "")
-                reply[row.fieldName] = row.value
+        for (var i = 0; i < fieldsModel.count; ++i) {
+            var field = fieldsModel.get(i)
+            if (field.value !== "")
+                reply[field.fieldName] = field.value
         }
         if (Object.keys(reply).length === 0) {
             //% "Enter the password first"
             root.errorText = qsTr("Enter the password first")
             return
         }
-        Qt.inputMethod.hide()
         root.errorText = ""
         if (root.agent)
             root.agent.sendUserReply(reply)
@@ -119,7 +143,6 @@ Item {
     }
 
     function leave() {
-        Qt.inputMethod.hide()
         if (root.pop)
             root.pop()
     }
@@ -165,7 +188,6 @@ Item {
             if (service.connected) {
                 fieldsModel.clear()
                 root.errorText = ""
-                Qt.inputMethod.hide()
             }
         }
     }
@@ -174,17 +196,11 @@ Item {
         id: flick
         anchors.fill: parent
         contentWidth: width
-        contentHeight: content.height + (inputPanel.active ? Dims.h(100) : Dims.h(14))
+        contentHeight: content.height + Dims.h(14)
         boundsBehavior: Flickable.DragOverBounds
         flickableDirection: Flickable.VerticalFlick
         clip: true
 
-        // Keep the field being typed in above the on-screen keyboard.
-        function reveal(item) {
-            var y = item.mapToItem(content, 0, 0).y
-            contentY = Math.max(0, Math.min(y - UiScale.controlPx(56),
-                                            contentHeight - height))
-        }
         Column {
             id: content
             width: parent.width
@@ -227,11 +243,8 @@ Item {
             }
 
             Repeater {
-                id: fieldsRepeater
                 model: fieldsModel
                 delegate: Column {
-                    property string fieldName: model.fieldName
-                    property alias value: input.text
                     x: root.sideMargin
                     width: content.width - 2 * root.sideMargin
                     spacing: Dims.h(1)
@@ -242,24 +255,32 @@ Item {
                         font.pixelSize: UiScale.textPx(Dims.l(4))
                         text: root.fieldLabel(model.fieldName)
                     }
-                    TextField {
-                        id: input
+                    Rectangle {
+                        objectName: "wifiField_" + model.fieldName
                         width: parent.width
-                        fontPixelSize: UiScale.textPx(Dims.l(5))
-                        fontFamily: UiScale.fontFamily || "Roboto Condensed"
-                        inputMethodHints: Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase
-                        enterKeyAction: EnterKeyAction.Go
-                        onEnterKeyClicked: root.submit()
-                        onActiveFocusChanged: {
-                            if (activeFocus)
-                                revealTimer.restart()
+                        height: UiScale.controlPx(56)
+                        radius: height / 4
+                        color: fieldArea.pressed ? Theme.buttonActiveBackground
+                                                 : Theme.buttonInactiveBackground
+
+                        Text {
+                            anchors {
+                                fill: parent
+                                leftMargin: Dims.w(3)
+                                rightMargin: Dims.w(3)
+                            }
+                            text: model.value
+                            color: Theme.textPrimary
+                            font.family: UiScale.fontFamily || "Roboto Condensed"
+                            font.pixelSize: UiScale.textPx(Dims.l(5))
+                            verticalAlignment: Text.AlignVCenter
+                            elide: Text.ElideRight
                         }
-                        Timer {
-                            id: revealTimer
-                            interval: 120
-                            onTriggered: flick.reveal(input.parent)
+                        MouseArea {
+                            id: fieldArea
+                            anchors.fill: parent
+                            onClicked: root.edit(index)
                         }
-                        Component.onCompleted: text = model.initialValue
                     }
                 }
             }
@@ -326,14 +347,22 @@ Item {
         text: root.displayName
     }
 
-    InputPanel {
-        id: inputPanel
-        z: 99
-        visible: active
-        anchors.left: parent.left
-        anchors.top: parent.top
-        height: Dims.h(100)
-        width: Dims.w(100)
-        externalLanguageSwitchEnabled: false
+    Loader {
+        id: keyboard
+        anchors.fill: parent
+        active: false
+        sourceComponent: Ui.Keyboard {
+            readonly property bool only: fieldsModel.count === 1
+
+            mode: "password"
+            // A WPA key has 64 characters at most, a user name may be longer.
+            maxLength: 250
+            placeholder: root.fieldLabel(fieldsModel.get(root.editing).fieldName)
+            accent: Theme.textAccent
+            doneText: only ? qsTr("Connect") : qsTr("Done")
+            canAccept: !only || text !== ""
+            onAccepted: root.typed(text)
+            onCancelled: keyboard.active = false
+        }
     }
 }
