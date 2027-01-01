@@ -12,7 +12,8 @@ import "../glances/SunGlance.js" as SunGlance
 
 // Chooses the town the watch is in, which sets its time zone and the place
 // that sunrise and sunset are computed for. Tapping the box on top opens the
-// keyboard, which offers the best two towns for what is typed; Done lists more.
+// keyboard, which offers the best two towns for what is typed. Closing it lists
+// more; a spoken town does that by itself.
 Item {
     id: root
     objectName: "townPicker"
@@ -324,9 +325,9 @@ Item {
             placeholder: qsTr("Your town")
             noChoiceText: qsTr("No such town")
             accent: Theme.textAccent
-            canAccept: text === "" || found.length > 0
             onTextChanged: {
-                found = search.search(text, 2)
+                // The third only tells that there are more.
+                found = search.search(text, 3)
                 choices = found.map(function(town) {
                     return { "text": root.fullName(town), "detail": town.region }
                 })
