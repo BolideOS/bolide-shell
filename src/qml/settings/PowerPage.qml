@@ -80,6 +80,7 @@ Item {
         path: "/org/freedesktop/login1"
         iface: "org.freedesktop.login1.Manager"
         function command(num) {
+            console.error("Power page, chosen item:", num);
             switch(num) {
                 case 0:
                     call("PowerOff",[false]);
