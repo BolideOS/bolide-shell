@@ -565,6 +565,24 @@ BlueZ `hci0` adapter once the stack appears.
   idle speaker drops with the audio stack. Non-audio devices never wake it.
   Both pages are ported from upstream AsteroidOS (GPL-3.0 headers kept).
 
+### Phone sync page
+
+`settings/PhoneSyncPage.qml` (route `phonesync`, Settings > Connections > Phone
+sync, also linked from the Bluetooth page) is the only place for syncing with
+the phone. Connections shows the current choice under it: "Every 6 h",
+"Instant", "Off" or "Paused: airplane mode".
+
+- `PhoneSyncSection.qml` is its content: **Sync now** (`SyncNow`), how the last
+  sync went, **How often** (`SyncScheduleEditPage.qml`; only times have a start
+  time) and which phone apps are set up. Without a paired phone the button is
+  **Pair a phone**.
+- `PhonePairPage.qml` says what to do on the phone while powerd lets a new one
+  in (`PairPhone`, 5 minutes or until an app has synced), and then how it went.
+  In airplane mode it offers to turn that off first.
+- `PhoneSyncState.qml` follows powerd (`GetPhoneSyncState`, `PhoneSyncChanged`,
+  `GetRadioSyncSchedule`) for both. It exists only while it is shown, so an
+  instant sync does not wake the shell.
+
 ### Power management page
 
 `settings/PowerManagementPage.qml` (route `powermanagement`, also reachable
@@ -584,13 +602,8 @@ open it; without it every group is shown:
   each radio, edited via `SyncScheduleEditPage.qml` and the new
   `RadioOffScheduleEditPage.qml` (same clock/interval UI, pointed at the off
   schedule's D-Bus calls).
-- **Scheduled sync** — the original "Scheduled sync" page's behaviour,
-  unchanged, just relocated into this page as its own section (the old
-  standalone menu entry and `syncschedule` route now land here, scrolled to
-  this section). Below it is **Sync now** (`PhoneSyncSection.qml`,
-  `SyncNow`/`GetPhoneSyncState`/`PhoneSyncChanged`): powerd turns Bluetooth on,
-  waits for the phone and turns it off again. A new phone is paired in that
-  window too.
+- **Scheduled sync** — how often Wi-Fi comes on, and a link to the Phone sync
+  page for Bluetooth. The `syncschedule` route lands here.
 - **BAND mode** (`BandScheduleSection.qml`), top to bottom: a status line, a
   short explanation, the "On a schedule" switch, two large buttons ("Starts
   HH:MM", "Ends HH:MM") that open `BandScheduleEditPage.qml` (the same
