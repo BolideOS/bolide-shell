@@ -74,8 +74,9 @@ function clock(ms, use12h) {
 }
 
 function emptyPage() {
-    return M.emptyPage("sun", "sun", "SUN", "No location set",
-                       "The phone companion sets the location")
+    return M.withAction(
+        M.emptyPage("sun", "sun", "SUN", "No town set", "Tap to choose yours"),
+        "town")
 }
 
 // Three lines, each with two times side by side: rise and set, then the
@@ -125,7 +126,7 @@ function footerText(sky, th) {
         Math.round((flatDusk - sky.terrainDusk) / 60000)) + " sooner. Tap to change."
 }
 
-// ctx: { nowMs, use12h, lat, lon, elevationM, horizonDeg }
+// ctx: { nowMs, use12h, lat, lon, elevationM, horizonDeg, town }
 function dayPage(offset, ctx) {
     if (!SunGlance.validLocation(ctx.lat, ctx.lon))
         return emptyPage()
@@ -149,8 +150,9 @@ function dayPage(offset, ctx) {
     })
     // The ridge is named on the caption: the footer is the first line to go
     // when the page is short of room.
-    var caption = th.skylineDeg > 0
-        ? "SUN \u00B7 RIDGE " + Math.round(th.skylineDeg) + "\u00B0" : "SUN"
+    var caption = ctx.town ? ctx.town.toUpperCase() : "SUN"
+    if (th.skylineDeg > 0)
+        caption += " \u00B7 RIDGE " + Math.round(th.skylineDeg) + "\u00B0"
     return M.withAction(
         M.page("sun-" + offset, "sun", caption, null, body,
                footerText(sky, th)),

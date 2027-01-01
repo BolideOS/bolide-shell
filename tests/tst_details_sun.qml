@@ -167,10 +167,15 @@ TestCase {
         compare(time(page, "Sunset"), GlanceData.formatTime(t.sunset, false))
     }
 
-    function test_the_ridge_is_named_on_the_caption() {
+    function test_the_town_and_the_ridge_are_named_on_the_caption() {
         compare(Sun.pageAt(Sun.initialIndex, ctx({})).caption, "SUN")
         compare(Sun.pageAt(Sun.initialIndex, ctx({ "horizonDeg": 10 })).caption,
                 "SUN \u00B7 RIDGE 10\u00B0")
+        compare(Sun.pageAt(Sun.initialIndex, ctx({ "town": "Seattle" })).caption,
+                "SEATTLE")
+        compare(Sun.pageAt(Sun.initialIndex,
+                           ctx({ "town": "Seattle", "horizonDeg": 10 })).caption,
+                "SEATTLE \u00B7 RIDGE 10\u00B0")
     }
 
     function test_the_dial_runs_from_night_through_day_and_back() {
@@ -263,15 +268,15 @@ TestCase {
         compare(time(page, "Day length"), "--")
     }
 
-    function test_without_a_location_the_page_says_so_and_has_no_action() {
+    function test_without_a_location_the_page_offers_to_choose_a_town() {
         var unset = Sun.pageAt(Sun.initialIndex,
                                ctx({ "lat": 1000, "lon": 1000 }))
         compare(unset.body.kind, "text")
-        compare(unset.body.text, "No location set")
-        verify(unset.action === undefined)
+        compare(unset.body.text, "No town set")
+        compare(unset.action, "town")
         compare(Model.validate(unset).length, 0)
         var nan = Sun.pageAt(Sun.initialIndex, ctx({ "lat": NaN }))
-        compare(nan.body.text, "No location set")
+        compare(nan.body.text, "No town set")
         for (var i = 0; i < Sun.pageCount; i++)
             compare(Sun.pageAt(i, ctx({ "lat": 1000, "lon": 1000 })).body.kind,
                     "text")

@@ -3,7 +3,8 @@ import org.bolide.theme 1.0
 import org.bolide.shellui 1.0
 
 // A list of settings pages: the first page of Settings and each group on it.
-// `entries` holds {title, iconName, pageKey}. One MouseArea handles taps,
+// `entries` holds {title, iconName, pageKey} and maybe subtitle, a function
+// that returns the small text below the title. One MouseArea handles taps,
 // drags and the sideways swipe back, so a swipe never opens a row.
 SnapListView {
     id: menu
@@ -18,6 +19,10 @@ SnapListView {
     delegate: CompactListItem {
         title: modelData.title
         iconName: modelData.iconName
+        subtitle: {
+            var entry = menu.entries[index]
+            return entry && entry.subtitle ? entry.subtitle() : ""
+        }
         highlight: ListView.isCurrentItem
         onClicked: {
             menu.currentIndex = index

@@ -109,6 +109,20 @@ source's change signals. There are no timers or polling, and nothing runs at
 startup or on the wake path. Hidden (removed) glances get no card; the Fitness
 runtime still publishes all of its glances.
 
+## Time zone and town
+
+Settings > Time & language > Time zone is a search for the town you are in
+(`TownPicker.qml`), typed on nine big phone keys with one tap per letter. The
+letters may be anywhere in the name, other names and states work ("bombay",
+"portland or"), and one wrong, missing or swapped letter is forgiven. The town
+sets the time zone through timed, so alarms follow it, and the place the Sun
+glance computes sunrise and sunset for.
+
+`TownSearch` (`src/townsearch.cpp`) reads `towns/towns.tsv`: 170,000 towns from
+[GeoNames](https://www.geonames.org) (CC BY 4.0), made by
+`towns/generate_towns.py`. The file is only opened when the page is, and never
+touches the network.
+
 ## Battery and health settings
 
 The shell's Health page is a client of `bolide-powerd`; it does not own a

@@ -159,7 +159,7 @@ TestCase {
     function test_the_card_without_a_location_or_a_source_says_so() {
         var m = card({ "state": "nolocation" })
         compare(m.noData, true)
-        compare(m.textLeft, "No location")
+        compare(m.textLeft, "No town set")
         compare(m.title, "Sun")
         var loading = card(null)
         compare(loading.noData, true)

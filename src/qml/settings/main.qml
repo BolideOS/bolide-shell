@@ -40,6 +40,12 @@ Application {
     property color bgOuterColor: Theme.appOuterColor
 
     ConfigurationValue {
+        id: townName
+        key: "/org/bolideos/location/name"
+        defaultValue: ""
+    }
+
+    ConfigurationValue {
         id: wallpaperSource
         key: "/desktop/bolide/background-filename"
         defaultValue: Wallpaper.defaultSource(Wallpaper.shellRoot)
@@ -628,7 +634,8 @@ Application {
         "timelanguage": {title: qsTr("Time & language"), entries: [
             {title: qsTr("Time"), iconName: "ios-clock-outline", pageKey: "time"},
             {title: qsTr("Date"), iconName: "ios-date-outline", pageKey: "date"},
-            {title: qsTr("Time zone"), iconName: "ios-globe-outline", pageKey: "timezone"},
+            {title: qsTr("Time zone"), iconName: "ios-globe-outline", pageKey: "timezone",
+             subtitle: function() { return townName.value }},
             {title: qsTr("Calendar"), iconName: "ios-calendar-outline", pageKey: "calendar"},
             {title: qsTr("Units"), iconName: "ios-units-outline", pageKey: "units"},
             {title: qsTr("Language"), iconName: "ios-earth-outline", pageKey: "language"}

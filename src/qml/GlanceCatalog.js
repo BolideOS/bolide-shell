@@ -257,7 +257,7 @@ var system = {
     "sun": {
         "title": "Sun", "layout": "sun", "icon": "ios-sunny-outline",
         "accent": "sun", "source": "sun", "target": "detail",
-        "detail": "sun-detail", "noDataText": "No location"
+        "detail": "sun-detail", "noDataText": "No town set"
     },
     "weather": {
         "title": "Weather", "layout": "value-pair",

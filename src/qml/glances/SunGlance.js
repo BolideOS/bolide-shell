@@ -7,8 +7,8 @@
  * Pure data in, data out; the clock and the location are arguments. The sun
  * comes from Solar.js (NOAA / Meeus), so no network and no sensor is used.
  *
- * Location contract (dconf, read by GlanceSourceSun.qml and SunDetail.qml;
- * written by the user or, later, pushed by the phone companion):
+ * Location contract (dconf, read by GlanceSourceSun.qml and SunDetail.qml,
+ * written by TownPicker.qml, which also keeps the town's name and region):
  *   /org/bolideos/location/latitude      degrees north, 1000 = not set
  *   /org/bolideos/location/longitude     degrees east,  1000 = not set
  *   /org/bolideos/location/elevation-m   observer height above the horizon

@@ -18,7 +18,8 @@
  *                     `action`. It may return where to go:
  *                       {detailKey, record}  a second detail stacked on this
  *                                            one (back returns here)
- *                       {page: "workouts"}   the Workouts page
+ *                       {page: "workouts"}   the Workouts page, or any
+ *                                            settings page by its key
  *   record            optional; what a stacked detail is about
  *
  * There is no timer here and nothing runs after the page is closed.
@@ -65,6 +66,8 @@ Item {
             // The same way in as the Start Workout glance.
             if (typeof fitnessHost !== "undefined" && fitnessHost)
                 fitnessHost.requestWorkoutsPage()
+        } else if (next.page) {
+            app.openPage(next.page)
         } else if (next.detailKey && root.parent && root.parent.push) {
             // The settings layer stack keeps this page (and its position)
             // underneath; the back swipe pops the stacked one.

@@ -21,6 +21,7 @@
 #include <memory>
 
 #include "fontcatalog.h"
+#include "townsearch.h"
 #include "wallpaperstore.h"
 #include "gesturefilterarea.h"
 
@@ -275,11 +276,26 @@ private:
 class MockDateTimeSettings : public QObject
 {
     Q_OBJECT
+    Q_PROPERTY(QString timezone READ timezone WRITE setTimezone NOTIFY timezoneChanged)
 
 public:
     Q_INVOKABLE void setTime(int, int) {}
     Q_INVOKABLE void setDate(const QDateTime &) {}
+
+    // The watch has one time zone, whoever asks.
+    static QString s_timezone;
+    QString timezone() const { return s_timezone; }
+    void setTimezone(const QString &timezone)
+    {
+        s_timezone = timezone;
+        emit timezoneChanged();
+    }
+
+signals:
+    void timezoneChanged();
 };
+
+QString MockDateTimeSettings::s_timezone = QStringLiteral("America/Los_Angeles");
 
 class MockLanguageModel : public QAbstractListModel
 {
@@ -1129,6 +1145,8 @@ private slots:
     void weatherDetailOpensHourlyDaysAndAirPages();
     void sunDetailStepsThroughDaysAndTapSetsTheRidge();
     void sunDetailWithoutLocationExplainsWhatIsMissing();
+    void aTownTypedOnTheKeysSetsTheZoneAndTheSun_data();
+    void aTownTypedOnTheKeysSetsTheZoneAndTheSun();
     void vo2DetailPagesSidewaysThroughPredictionsAndHikes();
     void vo2DetailWithoutARecordSaysSo();
     void trainingDetailPagesVerticallyThroughLoadAndRecovery();
@@ -3948,13 +3966,112 @@ void TestAdaptiveUi::sunDetailWithoutLocationExplainsWhatIsMissing()
     bool found = false;
     for (QQuickItem *text : textItems(pager)) {
         if (text->isVisible() && text->property("text").toString()
-                == QStringLiteral("No location set"))
+                == QStringLiteral("No town set"))
             found = true;
     }
     QVERIFY(found);
     VERIFY_NO_COLLISIONS(pager);
     QVERIFY(QMetaObject::invokeMethod(m_settingsRoot, "backToMainMenu"));
     QTRY_VERIFY(!stack->property("currentLayer").value<QObject *>());
+}
+
+void TestAdaptiveUi::aTownTypedOnTheKeysSetsTheZoneAndTheSun_data()
+{
+    QTest::addColumn<bool>("round");
+    QTest::newRow("square") << false;
+    QTest::newRow("round") << true;
+}
+
+void TestAdaptiveUi::aTownTypedOnTheKeysSetsTheZoneAndTheSun()
+{
+    QFETCH(bool, round);
+    applyScale(QStringLiteral("extra-large"), QStringLiteral("extra-large"));
+    s_deviceSpecs->setHasRoundScreen(round);
+    auto *stack = m_settingsRoot->findChild<QQuickItem *>(
+        QStringLiteral("settingsLayerStack"));
+    const auto top = [stack] {
+        return stack->property("currentLayer").value<QQuickItem *>();
+    };
+    const auto setting = [](const char *name) {
+        auto value = std::make_unique<MockConfigurationValue>();
+        value->setKey(QStringLiteral("/org/bolideos/location/")
+                      + QLatin1String(name));
+        return value;
+    };
+    const auto name = setting("name"), region = setting("region"),
+               latitude = setting("latitude"), longitude = setting("longitude");
+    name->setValue(QString());
+    region->setValue(QString());
+    latitude->setValue(1000);
+    longitude->setValue(1000);
+    MockDateTimeSettings zone;
+    zone.setTimezone(QStringLiteral("Europe/London"));
+
+    // The Sun without a place leads to the towns.
+    QVERIFY(QMetaObject::invokeMethod(
+        m_settingsRoot, "openPage",
+        Q_ARG(QVariant, QStringLiteral("sun-detail"))));
+    QTRY_VERIFY(top());
+    QQuickItem *sun = top();
+    QTRY_VERIFY(namedItem(sun, QStringLiteral("detailBody")));
+    QVERIFY(QMetaObject::invokeMethod(
+        sun, "perform", Q_ARG(QVariant, QStringLiteral("town"))));
+    QTRY_VERIFY(top() != sun);
+    auto *towns = top()->findChild<TownSearch *>();
+    QVERIFY(towns);
+    towns->setProperty("source", QStringLiteral(TOWNS_TSV));
+
+    const auto tap = [this](QQuickItem *item) {
+        QTest::mouseClick(m_settingsWindow, Qt::LeftButton, {},
+            item->mapToScene(QPointF(item->width() / 2, item->height() / 2))
+                .toPoint());
+    };
+    const auto key = [&](const char *letters) {
+        auto *item = namedItem(top(), QStringLiteral("townKey")
+                                          + QLatin1String(letters));
+        QVERIFY(item);
+        QVERIFY(item->width() >= (round ? 52 : 100) && item->height() >= 44);
+        tap(item);
+    };
+    auto *box = namedItem(top(), QStringLiteral("townBoxText"));
+    QTRY_VERIFY(top()->findChild<QObject *>(QStringLiteral("townPicker"))
+                    ->property("towns").toList().size() > 0);
+    saveShot(*m_settingsWindow, QStringLiteral("towns-first-%1").arg(round));
+    for (const char *letters : { "pqrs", "def", "abc", "tuv", "abc", "Erase" })
+        key(letters);
+    QTRY_COMPARE(box->property("text").toString(), QStringLiteral("Seat"));
+    VERIFY_NO_COLLISIONS(namedItem(top(), QStringLiteral("townPad")));
+    saveShot(*m_settingsWindow, QStringLiteral("towns-typed-%1").arg(round));
+    tap(namedItem(top(), QStringLiteral("townRow")));
+
+    QCOMPARE(zone.timezone(), QStringLiteral("America/Los_Angeles"));
+    QCOMPARE(name->value().toString(), QStringLiteral("Seattle"));
+    QCOMPARE(region->value().toString(), QStringLiteral("Washington, United States"));
+    QCOMPARE(qRound(latitude->value().toDouble()), 48);
+    QCOMPARE(qRound(longitude->value().toDouble()), -122);
+    // Back where it was asked for, with the Sun of that town.
+    QTRY_COMPARE(top(), sun);
+    QTRY_VERIFY(namedItem(sun, QStringLiteral("detailDial")));
+    saveShot(*m_settingsWindow, QStringLiteral("towns-sun-%1").arg(round));
+
+    // The town is what the page offers first the next time.
+    QVERIFY(QMetaObject::invokeMethod(
+        m_settingsRoot, "openPage",
+        Q_ARG(QVariant, QStringLiteral("timezone"))));
+    QTRY_VERIFY(top() != sun);
+    top()->findChild<TownSearch *>()->setProperty(
+        "source", QStringLiteral(TOWNS_TSV));
+    auto *picker = namedItem(top(), QStringLiteral("townPicker"));
+    QTRY_VERIFY(picker->property("towns").toList().size() > 5);
+    QCOMPARE(picker->property("towns").toList().at(0).toMap()
+                 .value(QStringLiteral("name")).toString(),
+             QStringLiteral("Seattle"));
+
+    s_deviceSpecs->setHasRoundScreen(false);
+    latitude->setValue(1000);
+    longitude->setValue(1000);
+    name->setValue(QString());
+    QVERIFY(QMetaObject::invokeMethod(m_settingsRoot, "backToMainMenu"));
 }
 
 void TestAdaptiveUi::everySettingsRouteLoadsAndReopens()
@@ -7711,6 +7828,7 @@ void registerAdaptiveTypes()
         "org.bolide.settings", 1, 0, "FontCatalog");
     qmlRegisterType<WallpaperStore>(
         "org.bolide.settings", 1, 0, "WallpaperStore");
+    qmlRegisterType<TownSearch>("org.bolide.settings", 1, 0, "TownSearch");
     qmlRegisterType<MockSysInfo>(
         "org.bolide.settings", 1, 0, "SysInfo");
     qmlRegisterType<MockVolumeControl>(

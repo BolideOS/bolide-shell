@@ -56,6 +56,19 @@ add_test(NAME tst_fontcatalog
 set_tests_properties(tst_fontcatalog PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+add_executable(tst_townsearch
+    tst_townsearch.cpp
+    ../src/townsearch.cpp
+    ../src/townsearch.h)
+target_include_directories(tst_townsearch PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/../src)
+target_link_libraries(tst_townsearch PRIVATE
+    Qt5::Core Qt5::Test)
+target_compile_definitions(tst_townsearch PRIVATE
+    TOWNS_TSV="${CMAKE_CURRENT_SOURCE_DIR}/../towns/towns.tsv")
+add_test(NAME tst_townsearch
+    COMMAND tst_townsearch)
+
 add_executable(tst_glanceregistry
     tst_glanceregistry.cpp
     ../src/glanceregistry.cpp
@@ -197,6 +210,8 @@ add_executable(tst_adaptiveui
     ../src/fontcatalog.h
     ../src/wallpaperstore.cpp
     ../src/wallpaperstore.h
+    ../src/townsearch.cpp
+    ../src/townsearch.h
     ../src/gesturefilterarea.cpp
     ../src/gesturefilterarea.h
     ../src/resources.qrc)
@@ -209,6 +224,7 @@ target_compile_definitions(tst_adaptiveui PRIVATE
     ADAPTIVE_QML_TEST="${CMAKE_CURRENT_SOURCE_DIR}/tst_adaptive_ui.qml"
     STRIDE_WATCHFACE_QML="${CMAKE_CURRENT_SOURCE_DIR}/../src/watchfaces/020-stride.qml"
     LOWPOWER_WATCHFACE_QML="${CMAKE_CURRENT_SOURCE_DIR}/../src/watchfaces/023-lowpower.qml"
+    TOWNS_TSV="${CMAKE_CURRENT_SOURCE_DIR}/../towns/towns.tsv"
     SHELL_WALLPAPERS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../wallpapers"
     MOCK_FITNESS_VIEW="${CMAKE_CURRENT_SOURCE_DIR}/mock_fitness_view.qml"
     SETTINGS_MAIN_QML="${CMAKE_CURRENT_SOURCE_DIR}/../src/qml/settings/main.qml"

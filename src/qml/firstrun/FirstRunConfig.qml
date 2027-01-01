@@ -34,7 +34,7 @@ import Nemo.Time 1.0
 import org.nemomobile.systemsettings 1.0
 import Nemo.Configuration 1.0
 import "desktop.js" as Desktop
-import Nemo.DBus 2.0
+import "settings"
 
 FlatMesh {
     id: config
@@ -54,8 +54,7 @@ FlatMesh {
 
     states: [
         State { name: "LANGUAGE" },
-        State { name: "TIMEZONE_REGION" },
-        State { name: "TIMEZONE_CITY" },
+        State { name: "TOWN" },
         State { name: "TIME" },
         State { name: "DATE" }
     ]
@@ -115,15 +114,17 @@ FlatMesh {
             delegate: SpinnerDelegate { text: index == 0 ? "AM" : "PM" }
         }
 
-        Component.onCompleted: {
-            var hour = wallClock.time.getHours();
+        function show(hour, minute) {
             if(use12H.value) {
                 amPmLV.currentIndex = hour / 12;
                 hour = hour % 12;
             }
             hourLV.currentIndex = hour;
-            minuteLV.currentIndex = wallClock.time.getMinutes();
+            minuteLV.currentIndex = minute;
         }
+
+        Component.onCompleted: show(wallClock.time.getHours(),
+                                    wallClock.time.getMinutes())
     }
 
     Row {
@@ -161,103 +162,46 @@ FlatMesh {
             delegate: SpinnerDelegate { text: index+2000 }
         }
 
+        function show(year, month, day) {
+            dayLV.currentIndex = day-1;
+            monthLV.currentIndex = month;
+            yearLV.currentIndex = year-2000;
+        }
+
         Component.onCompleted: {
             var d = new Date();
-            dayLV.currentIndex = d.getDate()-1;
-            monthLV.currentIndex = d.getMonth();
-            yearLV.currentIndex = d.getFullYear()-2000;
+            show(d.getFullYear(), d.getMonth(), d.getDate())
         }
     }
 
-    property var timezoneList: []
-    property string pendingRegion: ""
-    property string currentTz: ""
-
-    onTimezoneListChanged: buildRegionModel()
-
-    function buildRegionModel() {
-        var allowlist = ["Africa", "America", "Antarctica", "Arctic", "Asia", "Atlantic", "Australia", "Europe", "Indian", "Pacific"]
-        regionModel.clear()
-        for (var i = 0; i < allowlist.length; i++) {
-            regionModel.append({ "name": allowlist[i], "visualName": allowlist[i], "isLeaf": false, "fullPath": "" })
-        }
-        regionModel.append({ "name": "Zulu", "visualName": "Zulu", "isLeaf": true, "fullPath": "Zulu" })
-        regionLV.positionViewAtIndex(5, ListView.SnapPosition)
-    }
-
-    function buildCityModel(region) {
-        cityModel.clear()
-        var prefix = region + "/"
-        var selectIdx = 0
-        var count = 0
-        for (var i = 0; i < timezoneList.length; i++) {
-            var tz = timezoneList[i]
-            if (tz.indexOf(prefix) === 0) {
-                var sub = tz.substring(prefix.length).replace(/_/g, " ")
-                cityModel.append({ "fullPath": tz, "visualName": sub })
-                if (tz === config.currentTz)
-                    selectIdx = count
-                count++
+    Loader {
+        anchors.fill: parent
+        active: config.state == "TOWN"
+        sourceComponent: TownPicker {
+            onChosen: {
+                //% "Time"
+                title.text = qsTr("Time") + localeManager.changesObserver
+                // The new time zone takes a moment to arrive.
+                var there = new Date(Date.now() + town.offset * 1000)
+                timeSelector.show(there.getUTCHours(), there.getUTCMinutes())
+                dateSelector.show(there.getUTCFullYear(), there.getUTCMonth(),
+                                  there.getUTCDate())
+                config.state = "TIME"
             }
         }
-        cityLV.positionViewAtIndex(selectIdx, ListView.SnapPosition)
-    }
-
-    DBusInterface {
-        id: timedateDbus
-        bus: DBus.SystemBus
-        service: "org.freedesktop.timedate1"
-        path: "/org/freedesktop/timedate1"
-        iface: "org.freedesktop.timedate1"
-    }
-
-    ListModel {
-        id: regionModel
-        Component.onCompleted: {
-            config.currentTz = timedateDbus.getProperty("Timezone")
-            timedateDbus.call("ListTimezones", undefined, function(m) {
-                config.timezoneList = m
-            })
-        }
-    }
-
-    ListModel { id: cityModel }
-
-    Spinner {
-        id: regionLV
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.top: title.bottom
-        height: Dims.h(60)
-        model: regionModel
-        visible: config.state == "TIMEZONE_REGION"
-        enabled: visible
-
-        delegate: SpinnerDelegate { text: visualName }
-    }
-
-    Spinner {
-        id: cityLV
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.top: title.bottom
-        height: Dims.h(60)
-        model: cityModel
-        visible: config.state == "TIMEZONE_CITY"
-        enabled: visible
-
-        delegate: SpinnerDelegate { text: visualName }
     }
 
     PageHeader {
         id: title
         //% "Language"
         text: qsTr("Language") + localeManager.changesObserver
+        visible: config.state != "TOWN"
     }
 
     IconButton {
         id: nextButton
         iconName: "ios-arrow-dropright"
+        visible: config.state != "TOWN"
         anchors { 
             bottom: parent.bottom
             horizontalCenter: parent.horizontalCenter
@@ -269,46 +213,8 @@ FlatMesh {
                     var locale = langSettings.locale(langLV.currentIndex)
                     langSettings.setSystemLocale(locale, LanguageModel.UpdateWithoutReboot)
                     localeManager.selectLocale(locale)
-                    
-                    //% "Time zone"
-                    title.text = qsTr("Time zone") + localeManager.changesObserver
-                    
-                    config.state = "TIMEZONE_REGION";
-                    break;
-                case "TIMEZONE_REGION":
-                    var selectedEntry = regionModel.get(regionLV.currentIndex)
-                    if (selectedEntry.isLeaf) {
-                        timedateDbus.typedCall("SetTimezone", [
-                            { "type": "s", "value": selectedEntry.fullPath },
-                            { "type": "b", "value": false }
-                        ],
-                        function(result) { console.log("FirstRunConfig: time zone set to", selectedEntry.fullPath) },
-                        function(error, message) { console.log("FirstRunConfig: SetTimezone failed:", error, message) })
 
-                        //% "Time"
-                        title.text = qsTr("Time") + localeManager.changesObserver
-
-                        config.state = "TIME";
-                    } else {
-                        config.pendingRegion = selectedEntry.name
-                        buildCityModel(config.pendingRegion)
-                        title.text = qsTr("Time zone") + localeManager.changesObserver
-                        config.state = "TIMEZONE_CITY";
-                    }
-                    break;
-                case "TIMEZONE_CITY":
-                    var tzName = cityModel.get(cityLV.currentIndex).fullPath
-                    timedateDbus.typedCall("SetTimezone", [
-                        { "type": "s", "value": tzName },
-                        { "type": "b", "value": false }
-                    ],
-                    function(result) { console.log("FirstRunConfig: time zone set to", tzName) },
-                    function(error, message) { console.log("FirstRunConfig: SetTimezone failed:", error, message) })
-
-                    //% "Time"
-                    title.text = qsTr("Time") + localeManager.changesObserver
-
-                    config.state = "TIME";
+                    config.state = "TOWN";
                     break;
                 case "TIME":
                     var hour = hourLV.currentIndex;

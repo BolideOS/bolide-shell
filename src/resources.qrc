@@ -121,6 +121,7 @@
         <file alias="settings/TimePage.qml">qml/settings/TimePage.qml</file>
         <file alias="settings/DatePage.qml">qml/settings/DatePage.qml</file>
         <file alias="settings/TimezonePage.qml">qml/settings/TimezonePage.qml</file>
+        <file alias="settings/TownPicker.qml">qml/settings/TownPicker.qml</file>
         <file alias="settings/BluetoothPage.qml">qml/settings/BluetoothPage.qml</file>
         <file alias="settings/SyncSchedule.js">qml/settings/SyncSchedule.js</file>
         <file alias="settings/PowerManagementUi.js">qml/settings/PowerManagementUi.js</file>

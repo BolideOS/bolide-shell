@@ -31,7 +31,8 @@ Item {
             "lat": Number(latitude.value),
             "lon": Number(longitude.value),
             "elevationM": Number(elevation.value),
-            "horizonDeg": Number(horizon.value)
+            "horizonDeg": Number(horizon.value),
+            "town": townName.value
         })
     }
     readonly property int pageCount: Sun.pageCount
@@ -46,8 +47,11 @@ Item {
         nowMs = Date.now()
     }
 
-    // A tap on a page: the next skyline preset (0 is the open horizon).
+    // A tap on a page: the next skyline preset (0 is the open horizon), or
+    // the choice of a town while there is none.
     function perform(action) {
+        if (action === "town")
+            return { "page": "timezone" }
         if (action === "horizon")
             horizon.value = Sun.nextHorizon(Number(horizon.value))
     }
@@ -68,6 +72,12 @@ Item {
         id: longitude
         key: "/org/bolideos/location/longitude"
         defaultValue: SunGlance.notSet
+    }
+
+    ConfigurationValue {
+        id: townName
+        key: "/org/bolideos/location/name"
+        defaultValue: ""
     }
 
     ConfigurationValue {
