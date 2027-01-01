@@ -129,6 +129,13 @@ static void servePowerd()
           R"("charge_limit_enabled":true,"charge_limit_percent":90}})");
     reply("GetBatteryPrediction",
           R"({"charging":false,"hours_remaining":52})");
+    reply("GetPhoneSyncState",
+          R"({"active":false,"paused":false,"airplane":true,)"
+          R"("phone_known":true,"apps":["link"],"name":"ticwatch",)"
+          R"("last_result":"incomplete"})");
+    reply("GetRadioSyncSchedule",
+          R"({"bluetooth":{"interval_minutes":-1,"start_minute":0},)"
+          R"("wifi":{"interval_minutes":720,"start_minute":0}})");
     reply("GetWorkoutProfiles",
           R"({"outdoor_run":"health_outdoor","outdoor_walk":"health_indoor","indoor_run":"health_indoor",)"
           R"("treadmill":"health_indoor","hike":"hike_balanced",)"
@@ -4121,7 +4128,7 @@ void TestAdaptiveUi::everySettingsRouteLoadsAndReopens()
     QVERIFY(stack);
     const QStringList routes = {
         "quickpanel", "swipepages", "time", "date", "timezone", "language",
-        "bluetooth", "display", "sound", "nightstand",
+        "bluetooth", "phonesync", "display", "sound", "nightstand",
         "nightstandwatchface", "units", "calendar", "glances",
         "wallpaper", "watchface", "launcher", "usb", "power",
         "powermanager", "workoutpower", "health", "weather-detail", "sun-detail", "vo2-detail",
@@ -5232,7 +5239,7 @@ void TestAdaptiveUi::settingsTextStaysInsideTheViewportAtShellScale()
     const QString shotDir = qEnvironmentVariable("BOLIDE_SHOT_DIR");
     const QStringList routes = {
         "", "quickpanel", "time", "date", "timezone", "language",
-        "bluetooth", "display", "sound", "nightstand", "units",
+        "bluetooth", "phonesync", "display", "sound", "nightstand", "units",
         "calendar", "glances", "wallpaper", "watchface", "launcher", "usb",
         "power", "powermanager", "health", "about", "theme",
         "swipepages", "workoutpower"
@@ -5257,7 +5264,8 @@ void TestAdaptiveUi::settingsTextStaysInsideTheViewportAtShellScale()
         if (shotDir.isEmpty())
             return;
         for (const char *name : {"batteryManagerScroll", "powerManagementFlickable",
-                                 "workoutPowerFlickable", "workoutChoiceFlickable"}) {
+                                 "workoutPowerFlickable", "workoutChoiceFlickable",
+                                 "phoneSyncFlickable", "phonePairFlickable"}) {
             QList<QQuickItem *> found;
             collectNamedItems(scene, QLatin1String(name), &found);
             for (QQuickItem *scroll : found) {
@@ -5310,6 +5318,11 @@ void TestAdaptiveUi::settingsTextStaysInsideTheViewportAtShellScale()
         const QList<std::tuple<QString, QString, QVariantMap, QString>> views = {
             {"full-mode", "powermanager", {{"view", "modes"}}, ""},
             {"band", "powermanagement", {{"highlightSection", "sleep"}}, ""},
+            {"radios", "syncschedule", {}, ""},
+            {"connections", "connections", {}, ""},
+            {"phone-sync", "phonesync", {}, ""},
+            {"phone-sync-edit", "phonesync", {}, "phoneSyncHowOften"},
+            {"phone-pair", "phonesync", {}, "phonePairAnother"},
             {"workouts", "workoutpower", {}, ""},
             {"workout-choice", "workoutpower", {}, "workoutRow_outdoor_run"},
         };
@@ -5323,6 +5336,13 @@ void TestAdaptiveUi::settingsTextStaysInsideTheViewportAtShellScale()
                 QVERIFY2(row, qPrintable(tap));
                 QVERIFY(QMetaObject::invokeMethod(row, "clicked"));
                 QTest::qWait(400);
+            }
+            if (name == QLatin1String("connections")) {
+                QStringList texts;
+                for (QQuickItem *text : textItems(scene))
+                    texts << text->property("text").toString();
+                QVERIFY(texts.contains(
+                    QStringLiteral("Paused: airplane mode")));
             }
             check(size + QLatin1Char('/') + name);
             checkScrolled(size + QLatin1Char('/') + name);

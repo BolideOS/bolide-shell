@@ -5,4 +5,6 @@ Item {
     property Component delegate
     property int currentIndex: 0
     property bool showSeparator: false
+
+    function positionViewAtIndex(index, mode) {}
 }

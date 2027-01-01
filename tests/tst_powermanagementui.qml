@@ -51,6 +51,12 @@ TestCase {
     }
 
     QtObject {
+        id: app
+        property var opened: []
+        function openPage(key) { opened.push(key) }
+    }
+
+    QtObject {
         id: powerdDisplay
         property bool serviceAvailable: true
         property bool stateKnown: true
@@ -67,6 +73,10 @@ TestCase {
     Component { id: sectionComponent; BandScheduleSection { width: 360 } }
     Component { id: editPageComponent; BandScheduleEditPage {} }
     Component { id: pageComponent; PowerManagementPage { width: 360; height: 900 } }
+    Component { id: phonePageComponent; PhoneSyncPage { width: 320; height: 360 } }
+    Component { id: pairPageComponent; PhonePairPage { width: 320; height: 360 } }
+    Component { id: phoneStateComponent; PhoneSyncState {} }
+    Component { id: syncEditComponent; SyncScheduleEditPage { width: 320; height: 360 } }
     Component { id: startPageComponent; BandStartPage { width: 360; height: 400 } }
     Component { id: workoutPageComponent; WorkoutPowerPage { width: 360; height: 900 } }
 
@@ -146,6 +156,7 @@ TestCase {
         MockBus.reset()
         layerStack.pushed = []
         layerStack.popped = []
+        app.opened = []
     }
 
     // ---- BAND mode helpers -------------------------------------------
@@ -749,7 +760,7 @@ TestCase {
         compare(find(page, "sleepSectionGroup").visible, false)
     }
 
-    // ---- Sync now -------------------------------------------------------
+    // ---- Phone sync -----------------------------------------------------
 
     function servePhone(state) {
         MockBus.handle("GetPhoneSyncState", function() {
@@ -758,15 +769,15 @@ TestCase {
     }
 
     function test_sync_now_is_hidden_on_an_older_powerd() {
-        var page = createTemporaryObject(pageComponent, pageHost)
+        var page = createTemporaryObject(phonePageComponent, pageHost)
         compare(find(page, "phoneSyncSection").visible, false)
     }
 
     function test_sync_now_shows_what_happens() {
-        servePhone({active: false, last_result: ""})
+        servePhone({active: false, phone_known: true, last_result: ""})
         var answer = "started"
         MockBus.handle("SyncNow", function() { return answer })
-        var page = createTemporaryObject(pageComponent, pageHost)
+        var page = createTemporaryObject(phonePageComponent, pageHost)
         var button = find(page, "phoneSyncButton")
         var status = find(page, "phoneSyncStatus")
         compare(find(page, "phoneSyncSection").visible, true)
@@ -774,12 +785,12 @@ TestCase {
 
         button.clicked()
         compare(MockBus.callsTo("SyncNow").length, 1)
-        servePhone({active: true, last_result: ""})
+        servePhone({active: true, phone_known: true, last_result: ""})
         MockBus.emitSignal("PhoneSyncChanged")
         compare(button.enabled, false)
         verify(status.text.indexOf("Syncing") === 0)
 
-        servePhone({active: false, last_result: "synced",
+        servePhone({active: false, phone_known: true, last_result: "synced",
                     last_synced_ms: localEpoch(0, 9, 5) * 1000})
         MockBus.emitSignal("PhoneSyncChanged")
         compare(button.enabled, true)
@@ -789,18 +800,203 @@ TestCase {
         button.clicked()
         compare(status.text, "Airplane mode is on.")
         // The next state does not hide why it did not start.
-        servePhone({active: false, last_result: "failed"})
+        servePhone({active: false, phone_known: true, last_result: "failed"})
         MockBus.emitSignal("PhoneSyncChanged")
         compare(status.text, "Airplane mode is on.")
     }
 
     function test_sync_now_status_wraps_inside_the_page() {
-        servePhone({active: false, last_result: ""})
-        var page = createTemporaryObject(pageComponent, pageHost)
+        servePhone({active: false, phone_known: true, last_result: ""})
+        var page = createTemporaryObject(phonePageComponent, pageHost)
         var status = find(page, "phoneSyncStatus")
         verify(status.lineCount > 1)
         verify(status.contentWidth <= status.width)
         verify(status.height >= status.contentHeight)
+    }
+
+    function serveSchedule(minutes) {
+        var stored = {bluetooth: {interval_minutes: minutes, start_minute: 480},
+                      wifi: {interval_minutes: 0, start_minute: 0}}
+        MockBus.handle("GetRadioSyncSchedule", function() {
+            return JSON.stringify(stored)
+        })
+        MockBus.handle("SetRadioSyncSchedule", function(args) {
+            stored[args[0].value] = {interval_minutes: args[1].value,
+                                     start_minute: args[2].value}
+            return true
+        })
+    }
+
+    function test_phone_sync_choice_data() {
+        return [
+            {tag: "off", minutes: 0, row: "Off", summary: "Off"},
+            {tag: "6 h", minutes: 360, row: "Every 6 h, from 08:00",
+             summary: "Every 6 h"},
+            {tag: "8 h, no longer offered", minutes: 480,
+             row: "Every 8 h, from 08:00", summary: "Every 8 h"},
+            {tag: "instant", minutes: -1, row: "Instant", summary: "Instant"},
+            {tag: "airplane", minutes: 360, airplane: true,
+             row: "Every 6 h, from 08:00", summary: "Paused: airplane mode",
+             status: "Syncing is paused because airplane mode is on."},
+            {tag: "off in airplane mode", minutes: 0, airplane: true,
+             row: "Off", summary: "Off"},
+            {tag: "Bluetooth off", minutes: -1, paused: true, row: "Instant",
+             summary: "Paused: Bluetooth is off",
+             status: "Syncing is paused. Turn Bluetooth on to go on."}
+        ]
+    }
+
+    function test_phone_sync_choice(data) {
+        servePhone({active: false, phone_known: true, last_result: "failed",
+                    airplane: !!data.airplane, paused: !!data.paused})
+        serveSchedule(data.minutes)
+        var page = createTemporaryObject(phonePageComponent, pageHost)
+        compare(find(page, "phoneSyncHowOften").subtitle, data.row)
+        compare(find(page, "phoneSyncInstantNote").visible, data.minutes < 0)
+        compare(find(page, "phoneSyncStatus").text,
+                data.status || "The last sync failed.")
+        var state = createTemporaryObject(phoneStateComponent, pageHost)
+        compare(state.summary, data.summary)
+    }
+
+    function test_phone_sync_page_follows_the_choice() {
+        servePhone({active: false, phone_known: true, last_result: ""})
+        serveSchedule(0)
+        var page = createTemporaryObject(phonePageComponent, pageHost)
+        find(page, "phoneSyncHowOften").clicked()
+        var edit = layerStack.current
+        compare(edit.radio, "bluetooth")
+        compare(edit.choices, [0, 30, 60, 120, 240, 360, 720, 1440, -1])
+        compare(find(edit, "syncHourSpinner").enabled, false)
+        find(edit, "syncIntervalSpinner").currentIndex = 8
+        compare(find(edit, "syncInstantNote").visible, true)
+        compare(find(edit, "syncHourSpinner").opacity, 0)
+        find(edit, "syncScheduleConfirm").clicked()
+        compare(MockBus.callsTo("SetRadioSyncSchedule")[0].args.map(
+            function(arg) { return arg.value }), ["bluetooth", -1, 480])
+        MockBus.emitSignal("RadioSyncScheduleChanged")
+        compare(find(page, "phoneSyncHowOften").subtitle, "Instant")
+    }
+
+    function test_edit_page_keeps_a_stored_8_h() {
+        serveSchedule(480)
+        layerStack.push(syncEditComponent, {radio: "bluetooth"})
+        var edit = layerStack.current
+        compare(edit.minutes, 480)
+        compare(find(edit, "syncHourSpinner").currentIndex, 8)
+        compare(find(edit, "syncHourSpinner").opacity, 1)
+        find(edit, "syncScheduleConfirm").clicked()
+        compare(MockBus.callsTo("SetRadioSyncSchedule")[0].args[1].value, 480)
+    }
+
+    function test_wifi_has_no_instant() {
+        serveSchedule(0)
+        layerStack.push(syncEditComponent, {radio: "wifi"})
+        compare(layerStack.current.choices,
+                [0, 30, 60, 120, 240, 360, 720, 1440])
+    }
+
+    function test_radios_page_links_to_phone_sync() {
+        serveSchedule(360)
+        var page = createTemporaryObject(
+            pageComponent, pageHost, {"highlightSection": "sync"})
+        compare(find(page, "phoneSyncSection"), null)
+        compare(find(page, "wifiSyncScheduleButton").text, "Wi-Fi: Off")
+        find(page, "phoneSyncLink").clicked()
+        compare(app.opened, ["phonesync"])
+    }
+
+    function test_without_a_phone_the_button_pairs() {
+        servePhone({active: false, phone_known: false, last_result: ""})
+        var page = createTemporaryObject(phonePageComponent, pageHost)
+        var button = find(page, "phoneSyncButton")
+        compare(button.text, "Pair a phone")
+        compare(find(page, "phonePairAnother").visible, false)
+        compare(find(page, "phoneSyncStatus").text, "No phone is paired yet.")
+        button.clicked()
+        compare(layerStack.current.objectName, "phonePairPage")
+        compare(MockBus.callsTo("SyncNow").length, 0)
+        compare(MockBus.callsTo("PairPhone").length, 1)
+    }
+
+    function test_apps_and_another_phone() {
+        servePhone({active: false, phone_known: true, last_result: "synced",
+                    last_synced_ms: 0, apps: ["microcore"]})
+        var page = createTemporaryObject(phonePageComponent, pageHost)
+        compare(find(page, "phoneSyncButton").text, "Sync now")
+        compare(find(page, "phoneSyncApps").text,
+                "SilentPulse: not set up\nMicrocore: connected")
+        find(page, "phonePairAnother").clicked()
+        compare(layerStack.current.objectName, "phonePairPage")
+    }
+
+    function pairState(overrides) {
+        var state = {active: false, pairing: false, airplane: false,
+                     name: "ticwatch", phone_known: false, apps: [],
+                     last_result: "failed"}
+        for (var key in overrides)
+            state[key] = overrides[key]
+        servePhone(state)
+        MockBus.emitSignal("PhoneSyncChanged")
+    }
+
+    function test_pairing_from_start_to_result() {
+        pairState({})
+        MockBus.handle("PairPhone", function() {
+            pairState({active: true, pairing: true})
+            return "started"
+        })
+        var page = createTemporaryObject(pairPageComponent, pageHost)
+        var text = find(page, "phonePairText")
+        var again = find(page, "phonePairAgainButton")
+        compare(find(page, "phonePairOpen").visible, true)
+        verify(text.text.indexOf("choose ticwatch") > 0)
+        compare(again.visible, false)
+
+        pairState({last_result: "no_phone"})
+        compare(find(page, "phonePairOpen").visible, false)
+        verify(text.text.indexOf("No phone connected.") === 0)
+        compare(again.text, "Try again")
+        again.clicked()
+        compare(MockBus.callsTo("PairPhone").length, 2)
+        compare(find(page, "phonePairOpen").visible, true)
+        compare(again.visible, false)
+
+        pairState({last_result: "synced", phone_known: true, apps: ["link"]})
+        compare(text.text, "Your phone is connected.")
+        verify(find(page, "phonePairApps").text.indexOf(
+            "Microcore needs its own setup once") > 0)
+        compare(again.text, "Set up Microcore")
+        pairState({last_result: "synced", phone_known: true,
+                   apps: ["link", "microcore"]})
+        compare(again.visible, false)
+    }
+
+    function test_pairing_in_airplane_mode_asks_first() {
+        var airplane = true
+        MockBus.handle("PairPhone", function() {
+            return airplane ? "airplane" : "started"
+        })
+        pairState({airplane: true})
+        var page = createTemporaryObject(pairPageComponent, pageHost)
+        var button = find(page, "phonePairAirplaneButton")
+        verify(find(page, "phonePairText").text.indexOf("Airplane mode") === 0)
+        compare(button.visible, true)
+        var calls = MockBus.callsTo("PairPhone").length
+        button.clicked()
+        airplane = false
+        pairState({})
+        compare(MockBus.callsTo("PairPhone").length, calls + 1)
+        compare(button.visible, false)
+    }
+
+    function test_pairing_that_cannot_start_says_so() {
+        pairState({})
+        MockBus.handle("PairPhone", function() { return "failed" })
+        var page = createTemporaryObject(pairPageComponent, pageHost)
+        verify(find(page, "phonePairText").text.indexOf(
+            "Bluetooth did not turn on.") === 0)
+        compare(find(page, "phonePairAgainButton").visible, true)
     }
 
     // ---- Workout power profiles -----------------------------------------

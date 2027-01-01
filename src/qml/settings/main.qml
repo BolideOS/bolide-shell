@@ -173,7 +173,7 @@ Application {
     Component { id: languageLayer; LanguagePage {} }
     Component { id: bluetoothLayer; BluetoothPage {} }
     Component { id: wifiLayer; WiFiPage {} }
-    Component { id: syncScheduleLayer; SyncSchedulePage {} }
+    Component { id: phoneSyncLayer; PhoneSyncPage {} }
     Component { id: displayLayer; DisplayPage {} }
     Component { id: soundLayer; SoundPage {} }
     Component { id: nightstandLayer; NightstandPage {} }
@@ -484,6 +484,7 @@ Application {
             "language": languageLayer,
             "bluetooth": bluetoothLayer,
             "wifi": wifiLayer,
+            "phonesync": phoneSyncLayer,
             // Scheduled sync lives under Battery > Radios & sync; this key
             // is kept so existing callers still land on that section.
             "syncschedule": powerManagementLayer,
@@ -600,6 +601,16 @@ Application {
         menuGroupEntry("system", "ios-settings-outline")
     ]
 
+    // Only while Connections is open, so that nothing wakes up for it later.
+    Loader {
+        id: phoneSync
+        active: layerStack.layers.some(function(layer) {
+            return !!layer.group
+                && layer.group.title === app.menuGroups.connections.title
+        })
+        sourceComponent: PhoneSyncState {}
+    }
+
     function menuGroupEntry(key, iconName) {
         return {title: menuGroups[key].title, iconName: iconName, pageKey: key}
     }
@@ -629,6 +640,10 @@ Application {
             {title: qsTr("Wi-Fi"), iconName: "ios-wifi-outline", pageKey: "wifi"}
         ] : []).concat([
             {title: qsTr("Bluetooth"), iconName: "ios-bluetooth-outline", pageKey: "bluetooth"},
+            {title: qsTr("Phone sync"), iconName: "ios-sync", pageKey: "phonesync",
+             subtitle: function() {
+                return phoneSync.item ? phoneSync.item.summary : ""
+             }},
             {title: qsTr("USB"), iconName: "ios-usb", pageKey: "usb"}
         ])},
         "timelanguage": {title: qsTr("Time & language"), entries: [

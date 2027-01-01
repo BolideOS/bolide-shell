@@ -72,17 +72,13 @@ Item {
     // ─── Scheduled sync ("on") state ───────────────────────────────────
     property var syncSchedules: ({})
 
-    function syncRowTitle(radio) {
-        var entry = syncSchedules[radio]
-        var minutes = entry ? entry.interval_minutes : 0
+    function wifiSyncTitle() {
+        var entry = syncSchedules.wifi
         //% "Off"
         var offText = qsTr("Off")
-        var name = radio === "bluetooth"
-            //% "Bluetooth"
-            ? qsTr("Bluetooth")
-            //% "Wi-Fi"
-            : qsTr("Wi-Fi")
-        return name + ": " + SyncSchedule.intervalText(minutes, offText)
+        //% "Wi-Fi"
+        return qsTr("Wi-Fi") + ": " + SyncSchedule.intervalText(
+            entry ? entry.interval_minutes : 0, offText)
     }
 
     // ─── Radio "off" schedule state ────────────────────────────────────
@@ -490,7 +486,17 @@ Item {
                     font.weight: Font.DemiBold
                 }
 
+                CompactListItem {
+                    objectName: "phoneSyncLink"
+                    width: parent.width
+                    height: Math.max(UiScale.controlPx(64), implicitHeight)
+                    iconName: "ios-sync"
+                    title: qsTr("Phone sync")
+                    onClicked: app.openPage("phonesync")
+                }
+
                 AdaptiveLabel {
+                    visible: DeviceSpecs.hasWlan
                     width: parent.width * 0.9
                     anchors.horizontalCenter: parent.horizontalCenter
                     horizontalAlignment: Text.AlignHCenter
@@ -504,26 +510,13 @@ Item {
                 }
 
                 AdaptiveActionButton {
-                    objectName: "bluetoothSyncScheduleButton"
-                    width: parent.width
-                    height: Math.max(rowHeight, implicitHeight)
-                    text: root.syncRowTitle("bluetooth")
-                    icon: "ios-bluetooth-outline"
-                    onClicked: layerStack.push(syncEditLayer, {radio: "bluetooth"})
-                }
-
-                AdaptiveActionButton {
                     objectName: "wifiSyncScheduleButton"
                     width: parent.width
                     visible: DeviceSpecs.hasWlan
                     height: Math.max(rowHeight, implicitHeight)
-                    text: root.syncRowTitle("wifi")
+                    text: root.wifiSyncTitle()
                     icon: "ios-wifi-outline"
                     onClicked: layerStack.push(syncEditLayer, {radio: "wifi"})
-                }
-
-                PhoneSyncSection {
-                    width: parent.width
                 }
 
                 RowSeparator {}

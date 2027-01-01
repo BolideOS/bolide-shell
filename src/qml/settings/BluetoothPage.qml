@@ -263,6 +263,15 @@ Item {
 
             RowSeparator {}
 
+            CompactListItem {
+                objectName: "phoneSyncLink"
+                width: parent.width
+                height: Math.max(UiScale.controlPx(64), implicitHeight)
+                iconName: "ios-sync"
+                title: qsTr("Phone sync")
+                onClicked: app.openPage("phonesync")
+            }
+
             PowerManagementLinkRow {
                 width: parent.width
                 section: "bluetooth"

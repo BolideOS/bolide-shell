@@ -23,9 +23,10 @@ import org.bolide.shellui 1.0
 import Nemo.DBus 2.0
 import "SyncSchedule.js" as SyncSchedule
 
-// Edit one radio's schedule: how often (Off ... 24 h), then the time of day
-// the first sync starts. Later syncs follow at that interval, so "24 h" is
-// once a day at the chosen time. Start time is always 24 h.
+// Edit one radio's schedule: how often (Off ... 24 h, or Instant for
+// Bluetooth), then the time of day the first sync starts. Later syncs follow
+// at that interval, so "24 h" is once a day at the chosen time. Off and Instant
+// have no start time. It is always 24 h.
 Item {
     id: root
 
@@ -33,6 +34,9 @@ Item {
 
     //% "Off"
     readonly property string offText: qsTr("Off")
+    property var choices: SyncSchedule.syncChoices(radio, 0)
+    readonly property int minutes: choices[intervalLV.currentIndex]
+    readonly property bool timed: minutes > 0
 
     DBusInterface {
         id: powerd
@@ -55,7 +59,10 @@ Item {
                 }
                 if (!entry)
                     return
-                var index = SyncSchedule.indexOfInterval(entry.interval_minutes)
+                root.choices = SyncSchedule.syncChoices(
+                    root.radio, entry.interval_minutes)
+                var index = Math.max(
+                    0, root.choices.indexOf(entry.interval_minutes))
                 intervalLV.currentIndex = index
                 intervalLV.positionViewAtIndex(index, ListView.Center)
                 hourLV.currentIndex = Math.floor(entry.start_minute / 60)
@@ -64,11 +71,10 @@ Item {
         }
 
         function save() {
-            var minutes = SyncSchedule.intervals[intervalLV.currentIndex]
             var start = hourLV.currentIndex * 60 + minuteLV.currentIndex
             typedCall("SetRadioSyncSchedule",
                 [{"type": "s", "value": root.radio},
-                 {"type": "i", "value": minutes},
+                 {"type": "i", "value": root.minutes},
                  {"type": "i", "value": start}],
                 function(accepted) {
                     if (accepted)
@@ -95,11 +101,13 @@ Item {
 
         Spinner {
             id: intervalLV
+            objectName: "syncIntervalSpinner"
             height: parent.height
             width: parent.width * 0.4
-            model: SyncSchedule.intervals.length
+            model: root.choices.length
             delegate: SpinnerDelegate {
-                text: SyncSchedule.intervalText(SyncSchedule.intervals[index], root.offText)
+                text: SyncSchedule.intervalText(
+                    root.choices[index], root.offText, qsTr("Instant"))
                 font.pixelSize: UiScale.textPx(Dims.l(5))
                 font.family: Theme.fontFamily
             }
@@ -107,11 +115,13 @@ Item {
 
         CircularSpinner {
             id: hourLV
+            objectName: "syncHourSpinner"
             height: parent.height
             width: parent.width * 0.3
             model: 24
             showSeparator: true
-            opacity: intervalLV.currentIndex === 0 ? 0.35 : 1
+            opacity: root.timed ? 1 : 0
+            enabled: root.timed
             delegate: SpinnerDelegate {
                 text: ("0" + index).slice(-2)
                 font.pixelSize: UiScale.textPx(Dims.l(6))
@@ -124,12 +134,30 @@ Item {
             height: parent.height
             width: parent.width * 0.3
             model: 60
-            opacity: intervalLV.currentIndex === 0 ? 0.35 : 1
+            opacity: root.timed ? 1 : 0
+            enabled: root.timed
         }
+    }
+
+    AdaptiveLabel {
+        objectName: "syncInstantNote"
+        visible: root.minutes === SyncSchedule.instant
+        anchors {
+            right: selector.right
+            verticalCenter: selector.verticalCenter
+        }
+        width: selector.width * 0.56
+        horizontalAlignment: Text.AlignHCenter
+        wrapMode: Text.WordWrap
+        text: qsTr("Stays connected. Uses more battery.")
+        color: Theme.textSecondary
+        font.pixelSize: UiScale.textPx(Dims.l(4.5))
+        font.family: Theme.fontFamily
     }
 
     IconButton {
         id: confirmButton
+        objectName: "syncScheduleConfirm"
         width: UiScale.controlPx(44)
         height: width
         iconName: "ios-checkmark-circle-outline"
@@ -145,8 +173,7 @@ Item {
     PageTitle {
         id: title
         text: root.radio === "bluetooth"
-            //% "Bluetooth"
-            ? qsTr("Bluetooth")
+            ? qsTr("Phone sync")
             //% "Wi-Fi"
             : qsTr("Wi-Fi")
     }

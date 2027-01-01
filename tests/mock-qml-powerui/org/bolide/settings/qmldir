@@ -1,2 +1,3 @@
 module org.bolide.settings
+AirplaneControl 1.0 AirplaneControl.qml
 SettingsPlaceholder 1.0 SettingsPlaceholder.qml

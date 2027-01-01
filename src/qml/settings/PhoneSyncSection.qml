@@ -16,16 +16,15 @@
  */
 
 /*
- * "Sync now": powerd turns Bluetooth on, lets the phone sync and turns it off
- * again. The same window is where a phone is paired. Hidden with a powerd
- * that cannot do it.
+ * "Sync now", or "Pair a phone" while there is none, how the last sync went, how
+ * often there is one and which of the phone's apps are set up. Hidden with a powerd that cannot do it.
  */
 
 import QtQuick 2.9
 import org.asteroid.controls 1.0
 import org.bolide.theme 1.0
 import org.bolide.shellui 1.0
-import Nemo.DBus 2.0
+import "SyncSchedule.js" as SyncSchedule
 
 Column {
     id: root
@@ -33,21 +32,30 @@ Column {
     spacing: Dims.h(1)
     visible: phoneState !== null
 
-    // GetPhoneSyncState's {active, last_result, last_synced_ms, ...}.
-    property var phoneState: null
+    readonly property alias phoneState: sync.phone
     // What SyncNow said when it did not start.
     property string refusal: ""
+    readonly property bool paired: phoneState !== null
+        && phoneState.phone_known === true
     readonly property bool active: phoneState !== null && phoneState.active
 
     function statusText() {
         if (phoneState === null)
             return ""
+        if (phoneState.pairing)
+            return qsTr("Waiting for a phone to pair.")
         if (active)
             return qsTr("Syncing. Keep your phone close.")
         if (refusal === "airplane")
             return qsTr("Airplane mode is on.")
         if (refusal !== "")
             return qsTr("Bluetooth did not turn on.")
+        if (sync.airplane)
+            return qsTr("Syncing is paused because airplane mode is on.")
+        if (sync.paused)
+            return qsTr("Syncing is paused. Turn Bluetooth on to go on.")
+        if (!paired)
+            return qsTr("No phone is paired yet.")
         switch (phoneState.last_result) {
         case "synced":
             //: %1 is a date and time
@@ -60,56 +68,32 @@ Column {
         case "failed":
             return qsTr("The last sync failed.")
         }
-        return qsTr("Turns Bluetooth on for a few minutes, so your phone can sync or pair.")
+        return qsTr("Turns Bluetooth on for a few minutes, so your phone can sync.")
     }
 
-    DBusInterface {
-        id: powerd
-        bus: DBus.SystemBus
-        service: "org.bolideos.powerd"
-        path: "/org/bolideos/powerd"
-        iface: "org.bolideos.powerd.ProfileManager"
-        signalsEnabled: true
+    PhoneSyncState { id: sync }
 
-        function load() {
-            typedCall("GetPhoneSyncState", [], function(result) {
-                try {
-                    var state = JSON.parse(result)
-                    root.phoneState = "active" in state ? state : null
-                } catch (error) {
-                    console.log("Phone sync state invalid:", error)
-                }
-            }, function(error) {
-                console.log("Phone sync D-Bus error:", error)
-            })
-        }
-
-        function phoneSyncChanged() {
-            load()
-        }
-
-        function syncNow() {
-            root.refusal = ""
-            typedCall("SyncNow", [], function(result) {
-                if (result === "airplane" || result === "failed")
-                    root.refusal = result
-            }, function(error) {
-                console.log("Phone sync D-Bus error:", error)
-                root.refusal = "failed"
-            })
-        }
-
-        Component.onCompleted: load()
-    }
+    Component { id: editLayer; SyncScheduleEditPage {} }
+    Component { id: pairLayer; PhonePairPage {} }
 
     AdaptiveActionButton {
         objectName: "phoneSyncButton"
         width: parent.width
         height: Math.max(UiScale.controlPx(Dims.h(19)), implicitHeight)
-        enabled: !root.active
-        text: qsTr("Sync now")
-        icon: "ios-sync"
-        onClicked: powerd.syncNow()
+        enabled: !root.paired || !root.active
+        text: root.paired ? qsTr("Sync now") : qsTr("Pair a phone")
+        icon: root.paired ? "ios-sync" : "ios-bluetooth-outline"
+        onClicked: {
+            if (!root.paired) {
+                layerStack.push(pairLayer)
+                return
+            }
+            root.refusal = ""
+            sync.ask("SyncNow", function(result) {
+                if (result === "airplane" || result === "failed")
+                    root.refusal = result
+            })
+        }
     }
 
     AdaptiveLabel {
@@ -123,5 +107,60 @@ Column {
         font.pixelSize: UiScale.textPx(Dims.l(4))
         font.family: Theme.fontFamily
         opacity: 0.7
+    }
+
+    RowSeparator {}
+
+    CompactListItem {
+        objectName: "phoneSyncHowOften"
+        width: parent.width
+        height: Math.max(UiScale.controlPx(64), implicitHeight)
+        iconName: "ios-timer-outline"
+        title: qsTr("How often")
+        subtitle: sync.minutes > 0
+            //: %1 is like "Every 6 h", %2 a time like "08:00"
+            ? qsTr("%1, from %2").arg(sync.choiceText)
+                .arg(SyncSchedule.clockText(sync.schedule.start_minute))
+            : sync.choiceText
+        onClicked: layerStack.push(editLayer, {radio: "bluetooth"})
+    }
+
+    AdaptiveLabel {
+        objectName: "phoneSyncInstantNote"
+        visible: sync.minutes < 0
+        width: parent.width * 0.9
+        anchors.horizontalCenter: parent.horizontalCenter
+        horizontalAlignment: Text.AlignHCenter
+        wrapMode: Text.WordWrap
+        text: qsTr("Instant keeps your phone connected and uses more battery.")
+        color: Theme.textSecondary
+        font.pixelSize: UiScale.textPx(Dims.l(4))
+        font.family: Theme.fontFamily
+        opacity: 0.7
+    }
+
+    RowSeparator { visible: root.paired }
+
+    AdaptiveLabel {
+        objectName: "phoneSyncApps"
+        visible: root.paired && text !== ""
+        width: parent.width * 0.9
+        anchors.horizontalCenter: parent.horizontalCenter
+        horizontalAlignment: Text.AlignHCenter
+        wrapMode: Text.WordWrap
+        text: sync.appsText
+        color: Theme.textSecondary
+        font.pixelSize: UiScale.textPx(Dims.l(4.5))
+        font.family: Theme.fontFamily
+    }
+
+    AdaptiveActionButton {
+        objectName: "phonePairAnother"
+        visible: root.paired
+        width: parent.width
+        height: Math.max(UiScale.controlPx(Dims.h(19)), implicitHeight)
+        text: qsTr("Pair another phone")
+        icon: "ios-bluetooth-outline"
+        onClicked: layerStack.push(pairLayer)
     }
 }
