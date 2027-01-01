@@ -383,9 +383,10 @@ cmake -S tests -B build-tests && cmake --build build-tests --target tst_watchfac
 QT_QPA_PLATFORM=offscreen ctest --test-dir build-tests -R watchfaces --output-on-failure
 ```
 
-Settings > Personalization > Theme recolours Settings and its pages: Classic, Deep Blue, Ember,
-Arctic, Neon Dusk (violet with pink and cyan), Graphite (greys with orange) and
-Aurora (teal fading to night blue, mint accents, and a violet to teal pill with no border).
+Settings > Personalization > Theme recolours Settings, its pages and the apps: Classic,
+Deep Blue, Ember, Arctic, Neon Dusk (violet with pink and cyan), Graphite (greys with
+orange) and Aurora (teal fading to night blue, mint accents, and a violet to teal pill
+with no border). The themes live in `bolide-ui` (`org.bolide.theme`), which apps use too.
 A theme never changes the wallpaper. The wallpapers Neon Dusk, Graphite Waves and
 Aurora match the last three; `artwork/theme_wallpapers.py` draws them in every size.
 

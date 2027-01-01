@@ -220,11 +220,14 @@ target_include_directories(tst_adaptiveui PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/../src)
 target_link_libraries(tst_adaptiveui PRIVATE
     Qt5::Qml Qt5::Quick Qt5::Gui Qt5::Test)
-# The shared UI module, under the name it is installed by.
+# The shared UI and theme modules, under the names they are installed by.
 file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/qml/org/bolide)
 execute_process(COMMAND ${CMAKE_COMMAND} -E create_symlink
     ${CMAKE_CURRENT_SOURCE_DIR}/../../meta-bolide/recipes-bolide/bolide-ui/files
     ${CMAKE_CURRENT_BINARY_DIR}/qml/org/bolide/ui)
+execute_process(COMMAND ${CMAKE_COMMAND} -E create_symlink
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../meta-bolide/recipes-bolide/bolide-ui/theme
+    ${CMAKE_CURRENT_BINARY_DIR}/qml/org/bolide/theme)
 target_compile_definitions(tst_adaptiveui PRIVATE
     ADAPTIVE_QML_TEST="${CMAKE_CURRENT_SOURCE_DIR}/tst_adaptive_ui.qml"
     STRIDE_WATCHFACE_QML="${CMAKE_CURRENT_SOURCE_DIR}/../src/watchfaces/020-stride.qml"
@@ -239,7 +242,6 @@ target_compile_definitions(tst_adaptiveui PRIVATE
     SHELL_MOCK_QML_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../../bolide-settings/tests/mock-qml"
     SHELL_TEST_QML_DIR="${CMAKE_CURRENT_BINARY_DIR}/qml"
     SHELL_UI_SCALE_QML="${CMAKE_CURRENT_SOURCE_DIR}/../src/qml/settings/ShellUiScale.qml"
-    THEME_QML="${CMAKE_CURRENT_SOURCE_DIR}/../src/qml/settings/Theme.qml"
     GLANCE_STYLE_QML="${CMAKE_CURRENT_SOURCE_DIR}/../src/qml/GlanceStyle.qml")
 add_test(NAME tst_adaptiveui
     COMMAND tst_adaptiveui)

@@ -118,7 +118,6 @@
 
         <!-- Settings QML -->
         <file alias="settings/main.qml">qml/settings/main.qml</file>
-        <file alias="settings/Theme.qml">qml/settings/Theme.qml</file>
         <file alias="settings/ShellUiScale.qml">qml/settings/ShellUiScale.qml</file>
         <file alias="settings/SettingsMenu.qml">qml/settings/SettingsMenu.qml</file>
         <file alias="settings/ThemePage.qml">qml/settings/ThemePage.qml</file>

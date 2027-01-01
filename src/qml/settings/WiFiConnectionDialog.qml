@@ -358,7 +358,6 @@ Item {
             // A WPA key has 64 characters at most, a user name may be longer.
             maxLength: 250
             placeholder: root.fieldLabel(fieldsModel.get(root.editing).fieldName)
-            accent: Theme.textAccent
             doneText: only ? qsTr("Connect") : qsTr("Done")
             canAccept: !only || text !== ""
             onAccepted: root.typed(text)
