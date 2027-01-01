@@ -209,15 +209,15 @@ The Portrait Clock face (`024-portrait-clock.qml`) keeps the middle of the
 screen free for a wallpaper with a person in it: the time is along the bottom
 and steps, heart rate and battery are in one line at the top.
 
-Nineteen static backgrounds are bundled in the image: Prism Tide (vivid
+Twenty static backgrounds are bundled in the image: Prism Tide (vivid
 cyan/magenta), Solar Ember (orange/gold), Polar Night (dark teal/indigo) and
 Obsidian (near-black monochrome), plus Astral Vanguard and Celestial Ascension
 (original AI-generated cosmic 3D artwork), Celestial Promise (an original
 AI-generated composition with a small standing figure), and ten original
 AI-generated fantasy scenes: Sword Mist, Star Gate, Lotus Tide, Azure Serpent,
 Summit Dawn, Violet Storm, Crimson Pagoda, Ember Rings, Frost Phoenix and
-Spirit Sea, plus Neon Dusk and Graphite Waves, which match the themes of those
-names. They appear in the wallpaper picker. Each has a 512 px image and 140/160/180/200/227 px
+Spirit Sea, plus Neon Dusk, Graphite Waves and Aurora, which match the themes of
+those names. They appear in the wallpaper picker. Each has a 512 px image and 140/160/180/200/227 px
 picker thumbnails; the original artwork is preserved in `artwork/`
 (`stride-backgrounds.png`, `cosmic-backgrounds.png`, `celestial-promise.png`
 and one `<name>.png` per scene). The scenes keep a dark centre with the detail
@@ -350,9 +350,10 @@ QT_QPA_PLATFORM=offscreen qmltestrunner -import tests/mock-qml-powerui -input te
 ```
 
 Settings > Personalization > Theme recolours Settings and its pages: Classic, Deep Blue, Ember,
-Arctic, Neon Dusk (violet with pink and cyan) and Graphite (greys with orange).
-A theme never changes the wallpaper. The wallpapers Neon Dusk and Graphite Waves
-match the last two; `artwork/theme_wallpapers.py` draws them in every size.
+Arctic, Neon Dusk (violet with pink and cyan), Graphite (greys with orange) and
+Aurora (teal fading to night blue, mint accents, and a violet to teal pill with no border).
+A theme never changes the wallpaper. The wallpapers Neon Dusk, Graphite Waves and
+Aurora match the last three; `artwork/theme_wallpapers.py` draws them in every size.
 
 Profiles are not filtered by a shell-side list. Every profile returned by
 `GetProfiles`, including an installed `week` profile, is available in the

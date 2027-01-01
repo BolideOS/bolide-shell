@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Draws the wallpapers that match the Neon Dusk and Graphite themes.
+"""Draws the wallpapers that match the Neon Dusk, Graphite and Aurora
+themes.
 
 Usage: theme_wallpapers.py [WALLPAPERS_DIR]   (default: ../wallpapers)
 Needs numpy and Pillow. The random seeds are fixed, so the result is repeatable.
@@ -139,9 +140,66 @@ def graphite():
     return img
 
 
+def smooth(seed,n,lo,hi):
+    """A smooth random line across the picture."""
+    r=np.random.default_rng(seed); p=r.uniform(lo,hi,n+3)
+    x=np.linspace(1,n+1-1e-6,S); i=x.astype(int); t=x-i
+    a,b,c,d=p[i-1],p[i],p[i+1],p[np.minimum(i+2,n+2)]
+    return .5*(2*b+(c-a)*t+(2*a-5*b+4*c-d)*t*t+(3*b-a-3*c+d)*t**3)
+
+def aurora():
+    shore=int(S*.70)
+    Y=np.arange(S)[:,None]/S
+    X=np.linspace(0,1,S)[None,:]
+    sky=grad([(0,(3,4,22)),(.35,(5,14,44)),(.70,(8,46,62)),(1,(4,20,34))])
+    r=random.Random(8)
+    st=Image.new('RGB',(S,S)); d=ImageDraw.Draw(st)
+    for _ in range(230):
+        x=r.uniform(0,S); y=r.uniform(0,S*.62); s=r.choice([1.5,1.9,2.3,3.3]); v=int(r.uniform(70,220))
+        d.ellipse((x-s,y-s,x+s,y+s),fill=(int(v*.88),int(v*.95),v))
+    sky=sky+np.asarray(st,float)
+    # Curtains: bright along a wandering lower edge, fading upwards in rays.
+    light=np.zeros((S,S,3))
+    low=np.array([70,255,170.]); mid=np.array([24,170,200.]); top=np.array([176,60,255.])
+    for seed,base,swing,tall,k in ((5,.33,.12,.34,.75),(18,.55,.10,.50,1.9)):
+        edge=base+swing*(smooth(seed,5,-1,1)+.22*smooth(seed+1,17,-1,1))
+        rays=.50+.34*smooth(seed+2,46,-1,1)+.16*smooth(seed+3,150,-1,1)
+        reach=tall*(.75+.35*smooth(seed+4,9,-1,1))
+        power=k*np.clip(smooth(seed+5,6,-.15,1.35),.0,1.3)
+        up=(edge[None,:]-Y)/np.maximum(reach,.08)[None,:]
+        body=np.where(up>=0,np.exp(-2.1*np.clip(up,0,9)),np.exp(-np.abs(up/.16)**1.5))
+        body=body*(np.clip(rays,0,1.2)[None,:]*np.clip(.45+1.6*up,.45,1)+np.exp(-(up/.14)**2)*.30)*power[None,:]
+        u=np.clip(up,0,1.3)[...,None]
+        col=np.where(u<.45,low+(mid-low)*u/.45,mid+(top-mid)*np.clip((u-.45)/.45,0,1))
+        light+=body[...,None]*col
+    light=np.clip(light,0,255)
+    soft=np.asarray(glow(Image.fromarray(light.astype('uint8')),60,.9),float)
+    a=255*(1-np.exp(-(sky+light*.95+soft*.55)/190))
+    img=Image.fromarray(np.clip(a,0,255).astype('uint8'))
+    # Mountains, each with a rim lit from behind.
+    for seed,base,amp,fill,rim in ((21,.69,420,(8,32,50),(64,190,180)),(44,.705,260,(2,10,20),(24,96,104))):
+        p=ridge(seed,S*base,amp)
+        q=[(x,S*base-(S*base-y0)*(.35+.95*abs(x/S-.5)*2)) for x,y0 in p]
+        l=Image.new('RGB',(S,S)); ImageDraw.Draw(l).line(q,fill=rim,width=3,joint='curve')
+        ImageDraw.Draw(img).polygon(q+[(S,shore),(0,shore)],fill=fill)
+        img=add(img,glow(l,7,.9)); img=add(img,l.point(lambda v:int(v*.45)))
+    # The lake: the sky upside down, stretched and darker, with slow ripples.
+    a=np.asarray(img,float); n=S-shore
+    rows=np.clip(shore-1-np.arange(n)*1.45,0,S-1).astype(int)
+    m=Image.fromarray(a[rows].astype('uint8')).filter(ImageFilter.GaussianBlur(5))
+    m=np.asarray(m,float); t=np.linspace(0,1,n)
+    wave=(5+30*t)*np.sin(38*t**.55*2*math.pi+smooth(60,30,0,7)[:n])
+    m=np.stack([np.roll(m[i],int(wave[i]),0) for i in range(n)])
+    m=m*(.80-.50*t)[:,None,None]+np.array([1,5,9.])
+    a=a.copy(); a[shore:]=m
+    a[shore-2:shore+2]+=np.array([20,80,80.])*np.exp(-((X-.5)/.28)**2).T[None,:,:]
+    return Image.fromarray(np.clip(noise(a,1.3,9),0,255).astype('uint8'))
+
+
 if __name__ == "__main__":
     out = Path(sys.argv[1] if len(sys.argv) > 1 else Path(__file__).parent.parent / "wallpapers")
-    for name, draw in (("020-neon-dusk", neon), ("021-graphite-waves", graphite)):
+    for name, draw in (("020-neon-dusk", neon), ("021-graphite-waves", graphite),
+                       ("022-aurora", aurora)):
         image = draw().resize((512, 512), Image.LANCZOS)
         image.save(out / "full" / f"{name}.jpg", quality=88, optimize=True)
         for size in (140, 160, 180, 200, 227):

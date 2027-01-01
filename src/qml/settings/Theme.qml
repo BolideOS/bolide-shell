@@ -25,7 +25,7 @@ QtObject {
 
     // Available theme keys
     readonly property var themeNames: ["classic", "deepBlue", "ember", "arctic",
-                                      "neon", "graphite"]
+                                      "neon", "graphite", "aurora"]
 
     // ================================================================
     // STATIC: FONTS (same across all themes)
@@ -483,6 +483,61 @@ QtObject {
             "healthOk": "#FFC23D",
             "healthWarn": "#FF8A1F",
             "healthBad": "#FF453A"
+        },
+        "aurora": {
+            "appCenterColor": "#0B5560",
+            "appOuterColor": "#04041A",
+            "menuHighlightStyle": "rounded",
+            "menuRoundedRadius": 27,
+            "menuRoundedBorderWidth": 0,
+            "menuRoundedBorderColor": "transparent",
+            "textPrimary": "#F2FFFB",
+            "textSecondary": "#B3F2FFFB",
+            "textDisabled": "#59F2FFFB",
+            "textAccent": "#6BF5C0",
+            "menuHighlightColor": "#E65A3DC8",
+            "menuHighlightHold": 0.25,
+            "menuSelectedText": "#FFFFFF",
+            "menuUnselectedText": "#E4F7F4",
+            "menuBorderColor": "#66A58CFF",
+            "menuBorderHold": 0.3,
+            "separatorActive": "#6BF5C0",
+            "separatorInactive": "#55A58CFF",
+            "iconActive": "#6BF5C0",
+            "iconInactive": "#AAA9C7D6",
+            "iconDisabled": "#557F9CB0",
+            "buttonActiveBackground": "#E60C7A66",
+            "buttonActiveForeground": "#FFFFFF",
+            "buttonInactiveBackground": "#33C8B8FF",
+            "buttonInactiveForeground": "#B3F2FFFB",
+            "sliderFillColor": "#35D6A4",
+            "surfaceColor": "#0D2B3D",
+            "surfaceDimColor": "#071627",
+            "cardGradientOpacity": 0.90,
+            "graphBorderColor": "#88A58CFF",
+            "graphLineColor": "#6BF5C0",
+            "graphFillTop": "rgba(107,245,192,0.80)",
+            "graphFillHold": 0.30,
+            "graphFillMid": "rgba(70,170,210,0.45)",
+            "graphFillBottom": "rgba(130,90,255,0.10)",
+            "graphGrid": "rgba(165,140,255,0.35)",
+            "graphGlow": "rgba(107,245,192,0.50)",
+            "graphTitleFill": "rgba(107,245,192,1.0)",
+            "graphXAxisLabel": "rgba(190,225,230,0.90)",
+            "graphYAxisLabel": "rgba(190,225,230,0.90)",
+            "graphChargingTop": "rgba(165,140,255,0.80)",
+            "graphChargingMid": "rgba(165,140,255,0.38)",
+            "graphChargingBottom": "rgba(165,140,255,0.06)",
+            "graphNowLine": "rgba(255,255,255,0.70)",
+            "graphNowText": "rgba(255,255,255,0.90)",
+            "graphDayLabel": "rgba(242,255,251,0.75)",
+            "gradeLow": "#5BE8A6",
+            "gradeMid": "#FFD166",
+            "gradeHigh": "#FF5C8A",
+            "healthGood": "#5BE8A6",
+            "healthOk": "#FFD166",
+            "healthWarn": "#FF9F5A",
+            "healthBad": "#FF5C8A"
         }
     })
 
@@ -499,7 +554,7 @@ QtObject {
 
     function themeLabel(key) {
         var labels = { "classic": "Classic", "deepBlue": "Deep Blue", "ember": "Ember", "arctic": "Arctic",
-                       "neon": "Neon Dusk", "graphite": "Graphite" }
+                       "neon": "Neon Dusk", "graphite": "Graphite", "aurora": "Aurora" }
         return labels[key] || key
     }
 }

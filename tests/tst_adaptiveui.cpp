@@ -6370,7 +6370,8 @@ void TestAdaptiveUi::bundledWallpapersCanBeSelected_data()
                                 QStringLiteral("018-frost-phoenix"),
                                 QStringLiteral("019-spirit-sea"),
                                 QStringLiteral("020-neon-dusk"),
-                                QStringLiteral("021-graphite-waves")}) {
+                                QStringLiteral("021-graphite-waves"),
+                                QStringLiteral("022-aurora")}) {
         QTest::newRow(qPrintable(name + QStringLiteral("-round"))) << name << true;
         QTest::newRow(qPrintable(name + QStringLiteral("-rectangle"))) << name << false;
     }

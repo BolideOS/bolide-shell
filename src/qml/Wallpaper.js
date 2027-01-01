@@ -55,7 +55,7 @@ function isBundledImage(source, root) {
             .test(value)
         || /\/full\/(017-ember-rings|018-frost-phoenix|019-spirit-sea)\.jpg$/
             .test(value)
-        || /\/full\/(020-neon-dusk|021-graphite-waves)\.jpg$/.test(value)
+        || /\/full\/(020-neon-dusk|021-graphite-waves|022-aurora)\.jpg$/.test(value)
 }
 
 function solidColor(source) {

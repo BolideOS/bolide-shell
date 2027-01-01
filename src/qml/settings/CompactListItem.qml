@@ -6,7 +6,7 @@
  * - Font weight shifts: 300 (unselected) → 450 (selected)
  */
 
-import QtQuick 2.9
+import QtQuick 2.12
 import QtGraphicalEffects 1.0
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
@@ -178,10 +178,28 @@ Item {
     }
 
     // ========= ROUNDED STYLE (arctic) =========
+    // Without a border: a filled pill, two colours from left to right
+    Rectangle {
+        visible: Theme.menuHighlightStyle === "rounded" && Theme.menuRoundedBorderWidth === 0
+        anchors.fill: parent
+        anchors.margins: Dims.w(2)
+        radius: Theme.menuRoundedRadius
+        opacity: root.highlight || clickArea.containsPress ? 1.0 : 0.0
+        gradient: Gradient {
+            orientation: Gradient.Horizontal
+            GradientStop { position: 0.0; color: Theme.menuHighlightColor }
+            GradientStop { position: Theme.menuHighlightHold; color: Theme.menuHighlightColor }
+            GradientStop { position: 1.0; color: Theme.buttonActiveBackground }
+        }
+        Behavior on opacity {
+            NumberAnimation { duration: 150; easing.type: Easing.OutQuad }
+        }
+    }
+
     // Center-outward radial glow behind the rounded border
     RadialGradient {
         id: roundedGlow
-        visible: Theme.menuHighlightStyle === "rounded"
+        visible: Theme.menuHighlightStyle === "rounded" && Theme.menuRoundedBorderWidth > 0
         anchors.fill: parent
         anchors.margins: Dims.w(2)
         horizontalOffset: 0
