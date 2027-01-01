@@ -45,15 +45,19 @@ Column {
         if (phoneState.pairing)
             return qsTr("Waiting for a phone to pair.")
         if (active)
-            return qsTr("Syncing. Keep your phone close.")
+            return phoneState.starting ? qsTr("Turning Bluetooth on.")
+                : qsTr("Syncing. Keep your phone close.")
         if (refusal === "airplane")
             return qsTr("Airplane mode is on.")
         if (refusal !== "")
             return qsTr("Bluetooth did not turn on.")
-        if (sync.airplane)
-            return qsTr("Syncing is paused because airplane mode is on.")
-        if (sync.paused)
-            return qsTr("Syncing is paused. Turn Bluetooth on to go on.")
+        var paused = sync.pausedText(
+            qsTr("Syncing is paused because airplane mode is on."),
+            qsTr("Syncing is paused. Turn Bluetooth on to go on."),
+            qsTr("Syncing is paused until the watch is charged."),
+            qsTr("Syncing did not work. Tap Sync now to try again."))
+        if (paused !== "")
+            return paused
         if (!paired)
             return qsTr("No phone is paired yet.")
         switch (phoneState.last_result) {

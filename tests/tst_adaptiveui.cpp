@@ -130,7 +130,7 @@ static void servePowerd()
     reply("GetBatteryPrediction",
           R"({"charging":false,"hours_remaining":52})");
     reply("GetPhoneSyncState",
-          R"({"active":false,"paused":false,"airplane":true,)"
+          R"({"active":false,"paused":"airplane","airplane":true,)"
           R"("phone_known":true,"apps":["link"],"name":"ticwatch",)"
           R"("last_result":"incomplete"})");
     reply("GetRadioSyncSchedule",
@@ -5259,10 +5259,8 @@ void TestAdaptiveUi::settingsTextStaysInsideTheViewportAtShellScale()
         if (!m_settingsWindow->grabWindow().save(file))
             qWarning("could not save %s", qPrintable(file));
     };
-    // Screenshots of the rest of a scrolling power page.
+    // The rest of a scrolling power page.
     const auto checkScrolled = [&](const QString &where) {
-        if (shotDir.isEmpty())
-            return;
         for (const char *name : {"batteryManagerScroll", "powerManagementFlickable",
                                  "workoutPowerFlickable", "workoutChoiceFlickable",
                                  "phoneSyncFlickable", "phonePairFlickable"}) {

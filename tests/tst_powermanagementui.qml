@@ -58,6 +58,7 @@ TestCase {
 
     QtObject {
         id: powerdDisplay
+        property bool displayOn: true
         property bool serviceAvailable: true
         property bool stateKnown: true
         property bool inputPolicySupported: true
@@ -840,15 +841,23 @@ TestCase {
              status: "Syncing is paused because airplane mode is on."},
             {tag: "off in airplane mode", minutes: 0, airplane: true,
              row: "Off", summary: "Off"},
-            {tag: "Bluetooth off", minutes: -1, paused: true, row: "Instant",
-             summary: "Paused: Bluetooth is off",
-             status: "Syncing is paused. Turn Bluetooth on to go on."}
+            {tag: "Bluetooth off", minutes: -1, paused: "bluetooth_off",
+             row: "Instant", summary: "Paused: Bluetooth is off",
+             status: "Syncing is paused. Turn Bluetooth on to go on."},
+            {tag: "low battery", minutes: -1, paused: "low_battery",
+             row: "Instant", summary: "Paused: battery is low",
+             status: "Syncing is paused until the watch is charged."},
+            {tag: "gave up", minutes: -1, paused: "failed",
+             row: "Instant", summary: "Paused: it did not work",
+             status: "Syncing did not work. Tap Sync now to try again."},
+            {tag: "BAND", minutes: -1, paused: "band", row: "Instant",
+             summary: "Instant"}
         ]
     }
 
     function test_phone_sync_choice(data) {
         servePhone({active: false, phone_known: true, last_result: "failed",
-                    airplane: !!data.airplane, paused: !!data.paused})
+                    airplane: !!data.airplane, paused: data.paused || ""})
         serveSchedule(data.minutes)
         var page = createTemporaryObject(phonePageComponent, pageHost)
         compare(find(page, "phoneSyncHowOften").subtitle, data.row)
@@ -876,6 +885,29 @@ TestCase {
             function(arg) { return arg.value }), ["bluetooth", -1, 480])
         MockBus.emitSignal("RadioSyncScheduleChanged")
         compare(find(page, "phoneSyncHowOften").subtitle, "Instant")
+    }
+
+    function test_schedule_that_is_not_saved_says_so_data() {
+        return [{tag: "refused", fails: false}, {tag: "no answer", fails: true}]
+    }
+
+    function test_schedule_that_is_not_saved_says_so(data) {
+        serveSchedule(0)
+        if (data.fails)
+            MockBus.fail("SetRadioSyncSchedule", "NoReply")
+        else
+            MockBus.handle("SetRadioSyncSchedule", function() { return false })
+        layerStack.push(syncEditComponent, {radio: "bluetooth"})
+        var edit = layerStack.current
+        var error = find(edit, "syncScheduleError")
+        compare(error.visible, false)
+        find(edit, "syncScheduleConfirm").clicked()
+        compare(layerStack.current, edit)
+        compare(error.visible, true)
+        verify(error.y + error.height <= find(edit, "syncScheduleConfirm").y)
+        serveSchedule(0)
+        find(edit, "syncScheduleConfirm").clicked()
+        compare(layerStack.current, null)
     }
 
     function test_edit_page_keeps_a_stored_8_h() {
@@ -943,14 +975,18 @@ TestCase {
     function test_pairing_from_start_to_result() {
         pairState({})
         MockBus.handle("PairPhone", function() {
-            pairState({active: true, pairing: true})
+            pairState({active: true, pairing: true, starting: true})
             return "started"
         })
         var page = createTemporaryObject(pairPageComponent, pageHost)
         var text = find(page, "phonePairText")
         var again = find(page, "phonePairAgainButton")
+        compare(find(page, "phonePairOpen").text, "Turning Bluetooth on")
+        pairState({active: true, pairing: true})
         compare(find(page, "phonePairOpen").visible, true)
+        verify(find(page, "phonePairOpen").text.indexOf("Waiting") === 0)
         verify(text.text.indexOf("choose ticwatch") > 0)
+        verify(text.text.indexOf("another phone") < 0)
         compare(again.visible, false)
 
         pairState({last_result: "no_phone"})
@@ -970,6 +1006,23 @@ TestCase {
         pairState({last_result: "synced", phone_known: true,
                    apps: ["link", "microcore"]})
         compare(again.visible, false)
+    }
+
+    function test_leaving_the_page_ends_pairing_data() {
+        return [{tag: "left", on: true, calls: 1},
+                {tag: "screen went off", on: false, calls: 0}]
+    }
+
+    function test_leaving_the_page_ends_pairing(data) {
+        pairState({active: true, pairing: true, phone_known: true})
+        var page = createTemporaryObject(pairPageComponent, pageHost)
+        verify(find(page, "phonePairText").text.indexOf("another phone") > 0)
+        compare(MockBus.callsTo("CancelPairPhone").length, 0)
+        powerdDisplay.displayOn = data.on
+        page.destroy()
+        wait(0)
+        powerdDisplay.displayOn = true
+        compare(MockBus.callsTo("CancelPairPhone").length, data.calls)
     }
 
     function test_pairing_in_airplane_mode_asks_first() {

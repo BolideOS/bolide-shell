@@ -37,6 +37,7 @@ Item {
     property var choices: SyncSchedule.syncChoices(radio, 0)
     readonly property int minutes: choices[intervalLV.currentIndex]
     readonly property bool timed: minutes > 0
+    property bool notSaved: false
 
     DBusInterface {
         id: powerd
@@ -47,6 +48,11 @@ Item {
 
         function handleError(error) {
             console.log("Sync schedule edit D-Bus error:", error)
+        }
+
+        function refuse(error) {
+            handleError(error)
+            root.notSaved = true
         }
 
         function load() {
@@ -71,6 +77,7 @@ Item {
         }
 
         function save() {
+            root.notSaved = false
             var start = hourLV.currentIndex * 60 + minuteLV.currentIndex
             typedCall("SetRadioSyncSchedule",
                 [{"type": "s", "value": root.radio},
@@ -80,8 +87,8 @@ Item {
                     if (accepted)
                         layerStack.pop(root)
                     else
-                        console.log("Sync schedule rejected by powerd")
-                }, handleError)
+                        refuse("rejected by powerd")
+                }, refuse)
         }
 
         Component.onCompleted: load()
@@ -95,7 +102,7 @@ Item {
             right: parent.right
             rightMargin: DeviceSpecs.hasRoundScreen ? Dims.w(5) : 0
             top: title.bottom
-            bottom: confirmButton.top
+            bottom: error.visible ? error.top : confirmButton.top
             bottomMargin: Dims.h(3)
         }
 
@@ -151,6 +158,23 @@ Item {
         wrapMode: Text.WordWrap
         text: qsTr("Stays connected. Uses more battery.")
         color: Theme.textSecondary
+        font.pixelSize: UiScale.textPx(Dims.l(4.5))
+        font.family: Theme.fontFamily
+    }
+
+    AdaptiveLabel {
+        id: error
+        objectName: "syncScheduleError"
+        visible: root.notSaved
+        anchors {
+            bottom: confirmButton.top
+            horizontalCenter: parent.horizontalCenter
+        }
+        width: parent.width * 0.8
+        horizontalAlignment: Text.AlignHCenter
+        wrapMode: Text.WordWrap
+        text: qsTr("Not saved. Try again.")
+        color: Theme.textAccent
         font.pixelSize: UiScale.textPx(Dims.l(4.5))
         font.family: Theme.fontFamily
     }

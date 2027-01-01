@@ -33,18 +33,18 @@ Item {
     property var schedule: ({interval_minutes: 0, start_minute: 0})
 
     readonly property int minutes: schedule.interval_minutes
-    readonly property bool airplane:
-        minutes !== 0 && phone !== null && phone.airplane === true
-    readonly property bool paused:
-        airplane || (phone !== null && phone.paused === true)
+    // Why there is no sync for now, such as "airplane"; or empty.
+    readonly property string paused: phone === null || minutes === 0 ? ""
+        : phone.airplane ? "airplane" : phone.paused || ""
     readonly property string choiceText: minutes > 0
         //: %1 is a time like "6 h"
         ? qsTr("Every %1").arg(SyncSchedule.intervalText(minutes, ""))
         : SyncSchedule.intervalText(minutes, qsTr("Off"), qsTr("Instant"))
     readonly property string summary: phone === null ? ""
-        : airplane ? qsTr("Paused: airplane mode")
-        : paused ? qsTr("Paused: Bluetooth is off")
-        : choiceText
+        : pausedText(qsTr("Paused: airplane mode"),
+                     qsTr("Paused: Bluetooth is off"),
+                     qsTr("Paused: battery is low"),
+                     qsTr("Paused: it did not work")) || choiceText
 
     readonly property var apps: phone !== null && phone.apps ? phone.apps : []
     // Empty while no app has synced.
@@ -57,13 +57,20 @@ Item {
 
     visible: false
 
+    // BAND has the watch to itself, so nobody sees that it pauses this.
+    function pausedText(airplane, bluetoothOff, lowBattery, failed) {
+        return {airplane: airplane, bluetooth_off: bluetoothOff,
+                low_battery: lowBattery, failed: failed}[paused] || ""
+    }
+
     function appText(name, app) {
         return (apps.indexOf(app) < 0
             //: %1 is an app's name
             ? qsTr("%1: not set up") : qsTr("%1: connected")).arg(name)
     }
 
-    // Method is "SyncNow" or "PairPhone". done gets its answer.
+    // Method is "SyncNow", "PairPhone" or "CancelPairPhone". done gets its
+    // answer.
     function ask(method, done) {
         powerd.typedCall(method, [], done, function(error) {
             console.log("Phone sync D-Bus error:", error)

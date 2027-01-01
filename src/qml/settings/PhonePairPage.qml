@@ -17,7 +17,7 @@
 
 /*
  * Pairs a phone, or sets up another of its apps. powerd lets phones in for
- * five minutes from when this page opens. The code to confirm is shown over it
+ * five minutes from when this page opens, or until it is left. The code to confirm is shown over it
  * by BluetoothAgent.
  */
 
@@ -59,6 +59,9 @@ Item {
             return qsTr("On your phone, open SilentPulse or Microcore, go to its watch page and choose %1.")
                 .arg(sync.phone ? sync.phone.name : "") + "\n\n"
                 + qsTr("If you see a code, check that it is the same on both and confirm it on both.")
+                + (sync.phone && sync.phone.phone_known ? "\n\n"
+                   + qsTr("For another phone, first turn Bluetooth off on the old one.")
+                   : "")
         if (failed)
             return qsTr("Bluetooth did not turn on. Try again, or restart the watch.")
         switch (sync.phone.last_result) {
@@ -66,6 +69,8 @@ Item {
             return qsTr("Your phone is connected.")
         case "no_phone":
             return qsTr("No phone connected. Keep your phone close and try again.")
+                + (sync.phone.phone_known ? "" : "\n\n"
+                   + qsTr("If they were paired before, first remove the pairing in Bluetooth on both."))
         case "incomplete":
             return qsTr("Your phone connected but did not finish. Keep its app open and try again.")
         }
@@ -75,6 +80,13 @@ Item {
     PhoneSyncState {
         id: sync
         Component.onCompleted: root.open()
+    }
+
+    // The page also goes when the screen is off, while the user is busy with the
+    // phone. Then the time limit ends it.
+    Component.onDestruction: {
+        if (powerdDisplay.displayOn)
+            sync.ask("CancelPairPhone", function() {})
     }
 
     AirplaneControl { id: airplaneControl }
@@ -106,7 +118,9 @@ Item {
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap
-                text: qsTr("Waiting for your phone for 5 minutes")
+                text: root.pairing && sync.phone.starting
+                    ? qsTr("Turning Bluetooth on")
+                    : qsTr("Waiting for your phone, up to 5 minutes")
                 color: Theme.textAccent
                 font.pixelSize: UiScale.textPx(Dims.l(4.5))
                 font.family: Theme.fontFamily
@@ -132,7 +146,7 @@ Item {
                 text: sync.appsText
                     + (sync.missingApp === "" ? ""
                        //: %1 is an app's name
-                       : "\n\n" + qsTr("%1 needs its own setup once, without a new code.")
+                       : "\n\n" + qsTr("%1 needs its own setup once, without a new code: choose this watch there too.")
                            .arg(sync.missingApp))
                 color: Theme.textSecondary
                 font.pixelSize: UiScale.textPx(Dims.l(4.5))

@@ -570,7 +570,7 @@ BlueZ `hci0` adapter once the stack appears.
 `settings/PhoneSyncPage.qml` (route `phonesync`, Settings > Connections > Phone
 sync, also linked from the Bluetooth page) is the only place for syncing with
 the phone. Connections shows the current choice under it: "Every 6 h",
-"Instant", "Off" or "Paused: airplane mode".
+"Instant", "Off", or why it is paused, such as "Paused: airplane mode".
 
 - `PhoneSyncSection.qml` is its content: **Sync now** (`SyncNow`), how the last
   sync went, **How often** (`SyncScheduleEditPage.qml`; only times have a start
@@ -578,6 +578,7 @@ the phone. Connections shows the current choice under it: "Every 6 h",
   **Pair a phone**.
 - `PhonePairPage.qml` says what to do on the phone while powerd lets a new one
   in (`PairPhone`, 5 minutes or until an app has synced), and then how it went.
+  Leaving the page ends that (`CancelPairPhone`), unless the screen is off.
   In airplane mode it offers to turn that off first.
 - `PhoneSyncState.qml` follows powerd (`GetPhoneSyncState`, `PhoneSyncChanged`,
   `GetRadioSyncSchedule`) for both. It exists only while it is shown, so an
