@@ -129,6 +129,15 @@ function moonPhase(ms) {
 
 // ---- calendar ----
 
+// ISO 8601 week: it starts on Monday and belongs to the year of its Thursday.
+function isoWeek(date) {
+    var day = new Date(Date.UTC(date.getFullYear(), date.getMonth(),
+                                date.getDate()))
+    day.setUTCDate(day.getUTCDate() + 4 - (day.getUTCDay() || 7))
+    var newYear = Date.UTC(day.getUTCFullYear(), 0, 1)
+    return Math.floor((day.getTime() - newYear) / (7 * 24 * HOUR_MS)) + 1
+}
+
 // Day and month as numbers, in the order of the locale's date format.
 function dayMonth(date, format) {
     var day = pad2(date.getDate())

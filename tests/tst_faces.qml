@@ -158,6 +158,12 @@ TestCase {
         verify(Math.min(off, 1 - off) < 0.035, phase)
     }
 
+    function test_week_number() {
+        compare(FaceData.isoWeek(new Date(2025, 11, 29)), 1)
+        compare(FaceData.isoWeek(new Date(2027, 0, 3)), 53)
+        compare(FaceData.isoWeek(new Date(2025, 2, 14)), 11)
+    }
+
     function test_day_and_month_follow_the_locale_order() {
         var date = new Date(2025, 2, 4)
         compare(FaceData.dayMonth(date, "M/d/yy"), "03-04")

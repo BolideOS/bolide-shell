@@ -175,8 +175,8 @@ missing, invalid or unavailable data is shown as `--`, never a fabricated zero.
 Today's stored value can remain visible in ambient mode without a refresh.
 
 Watch faces draw no background of their own, so the wallpaper shows through
-them; choose Pure black as the wallpaper for a black screen. The LCD face
-033 is the exception while awake: it is a lit panel. A thin
+them; choose Pure black as the wallpaper for a black screen. The LCD faces
+033 and 034 are the exception while awake: they are a lit panel. A thin
 dark outline keeps text legible over a picture. Ambient mode is always
 black. The picker shows a face's name from `qml/FaceNames.js`, or its file name
 without the number.
@@ -349,12 +349,15 @@ Later faces use the same model:
 - Sunset LCD (`033-sunset-lcd.qml`): an orange back-lit LCD with slanted digits
   for date, battery, time, heart rate, weekday, steps and weather, and a dial
   for the step goal.
+- Dual Dial (`034-dual-dial.qml`): a grey LCD in a metal body with date, week
+  number, time and week, steps and heart rate, and dials for battery and active
+  hours beside the weather.
 
-031 to 033 write every number in LCD segments, with the unlit ones faint behind;
+031 to 034 write every number in LCD segments, with the unlit ones faint behind;
 `artwork/lcd-font` makes the fonts. The weather is that of the Weather glance,
 with the same expiry, and the moon phase follows from the date. In ambient mode
-033 drops the lit panel and shows only the time and date on black. A face colour
-tints the LCD of 033. The picker previews and the ambient, unknown-data and
+033 and 034 drop the lit panel and show only the time and date on black. A face
+colour tints their LCD. The picker previews and the ambient, unknown-data and
 round-screen behaviour are covered by `tst_watchfaces`:
 
 ```sh
