@@ -132,7 +132,6 @@ int main(int argc, char **argv)
     qmlRegisterType<FontCatalog>("org.bolide.settings", 1, 0, "FontCatalog");
     qmlRegisterType<WallpaperStore>("org.bolide.settings", 1, 0, "WallpaperStore");
     qmlRegisterType<TownSearch>("org.bolide.settings", 1, 0, "TownSearch");
-    qmlRegisterSingletonType(QUrl("qrc:/qml/settings/Theme.qml"), "org.bolide.theme", 1, 0, "Theme");
     qmlRegisterSingletonType(QUrl("qrc:/qml/settings/ShellUiScale.qml"), "org.bolide.shellui", 1, 0, "UiScale");
     qmlRegisterSingletonType(QUrl("qrc:/qml/GlanceStyle.qml"), "org.bolide.glances", 1, 0, "GlanceStyle");
 

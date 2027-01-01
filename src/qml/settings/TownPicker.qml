@@ -324,7 +324,6 @@ Item {
             mode: "search"
             placeholder: qsTr("Your town")
             noChoiceText: qsTr("No such town")
-            accent: Theme.textAccent
             onTextChanged: {
                 // The third only tells that there are more.
                 found = search.search(text, 3)

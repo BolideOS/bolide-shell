@@ -1617,26 +1617,6 @@ class BatteryUiStaticTests(unittest.TestCase):
                 self.assertTrue((ROOT / "src" / "watchfaces-preview" / str(size)
                                  / f"{face}.png").is_file(), (face, size))
 
-    def test_every_theme_defines_every_value(self):
-        source = self.read(SETTINGS / "Theme.qml")
-        names = re.findall(r'"(\w+)"', re.search(
-            r"themeNames: \[(.*?)\]", source, re.S).group(1))
-        labels = source.split("function themeLabel", 1)[1]
-        tables = {
-            name: dict(re.findall(r'^ {12}"(\w+)":\s*(.+?),?$', body, re.M))
-            for name, body in re.findall(
-                r'^ {8}"(\w+)": \{\n(.*?)^ {8}\}', source, re.S | re.M)
-        }
-        self.assertEqual(sorted(names), sorted(tables))
-        for name in names:
-            self.assertIn(f'"{name}": "', labels)
-            self.assertEqual(set(tables[name]), set(tables["classic"]), name)
-            for key, value in tables[name].items():
-                self.assertRegex(
-                    value,
-                    r'^("(#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?|rgba\([\d.,]+\)|\w+)"|[\d.]+)$',
-                    (name, key))
-
     def test_all_shell_text_surfaces_use_shared_scale_contract(self):
         settings_sources = list(SETTINGS.glob("*.qml"))
         watchfaces = list((ROOT / "src" / "watchfaces").glob("*.qml"))
@@ -1749,12 +1729,9 @@ class BatteryUiStaticTests(unittest.TestCase):
             self.assertIn("function %s(" % setter, wrapper)
         self.assertIn("settings/ShellUiScale.qml", resources)
         self.assertRegex(main, r'"org\.bolide\.shellui".*"UiScale"')
-        for path in (
-            SETTINGS / "Theme.qml",
-            SETTINGS / "BatteryHistoryGraph.qml",
-        ):
-            self.assertIn("import org.bolide.ui 1.0", self.read(path), path)
-            self.assertNotIn("org.bolide.shellui", self.read(path), path)
+        graph = self.read(SETTINGS / "BatteryHistoryGraph.qml")
+        self.assertIn("import org.bolide.ui 1.0", graph)
+        self.assertNotIn("org.bolide.shellui", graph)
         for path in (
             QML / "GlanceStyle.qml",
             QML / "today" / "Today.qml",

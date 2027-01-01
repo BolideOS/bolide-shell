@@ -4052,19 +4052,28 @@ void TestAdaptiveUi::aTownTypedOnTheKeysSetsTheZoneAndTheSun()
     QTRY_VERIFY(box->mapToScene(QPointF(0, 0)).y() >= m_settingsWindow->height() / 10);
     QVERIFY(box->height() >= 48);
 
-    // What is not a town is said so, and cannot be confirmed.
+    // What is not a town is said so, on the keyboard and behind it.
     tap(box);
     QTRY_VERIFY(named("keyboard")->isVisible());
     write("qqq");
     QTRY_VERIFY(named("keyboardNoChoice")->isVisible());
     tap(named("keyboard_done"));
-    QVERIFY(named("keyboard")->isVisible());
+    QVERIFY(!named("keyboard")->isVisible());
+    QCOMPARE(text("townBoxText").toLower(), QStringLiteral("qqq"));
+    QCOMPARE(named("townPicker")->property("towns").toList().size(), 0);
+
+    // Done lists more towns than the two that the keyboard offers, and
+    // Cancel keeps what was there.
+    tap(box);
+    for (int letter = 0; letter < 3; ++letter)
+        tap(named("keyboard_back"));
+    write("sea");
     tap(named("keyboard_cancel"));
     QVERIFY(!named("keyboard")->isVisible());
-    QCOMPARE(text("townBoxText"), QStringLiteral("Your town"));
-
-    // Done lists more towns than the two that the keyboard offers.
+    QCOMPARE(text("townBoxText").toLower(), QStringLiteral("qqq"));
     tap(box);
+    for (int letter = 0; letter < 3; ++letter)
+        tap(named("keyboard_back"));
     write("spring");
     saveShot(*m_settingsWindow, QStringLiteral("towns-typed-%1").arg(round));
     tap(named("keyboard_done"));
@@ -7895,9 +7904,6 @@ void registerAdaptiveTypes()
     qmlRegisterSingletonType(
         QUrl::fromLocalFile(QStringLiteral(SHELL_UI_SCALE_QML)),
         "org.bolide.shellui", 1, 0, "UiScale");
-    qmlRegisterSingletonType(
-        QUrl::fromLocalFile(QStringLiteral(THEME_QML)),
-        "org.bolide.theme", 1, 0, "Theme");
     qmlRegisterSingletonType(
         QUrl::fromLocalFile(QStringLiteral(GLANCE_STYLE_QML)),
         "org.bolide.glances", 1, 0, "GlanceStyle");

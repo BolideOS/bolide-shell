@@ -153,17 +153,6 @@ Application {
         }
     }
 
-    ConfigurationValue {
-        id: themeConfig
-        key: "/org/bolideos/settings/theme"
-        defaultValue: "classic"
-    }
-
-    Component.onCompleted: {
-        if (themeConfig.value !== "classic")
-            Theme.loadTheme(themeConfig.value)
-    }
-
     Component { id: quickPanelLayer; QuickPanelPage {} }
     Component { id: swipePagesLayer; SwipePagesPage {} }
     Component { id: glancesLayer; GlancesPage {} }
