@@ -4,7 +4,8 @@ import Nemo.DBus 2.0
 import "../src/qml/faces"
 import "../src/qml/faces/FaceData.js" as FaceData
 
-// Data and geometry of the watchfaces 025 to 029. Run with:
+// Data and geometry of the watchfaces from 025 on; tst_watchfaces loads the
+// faces from 030 themselves. Run with:
 //   QT_QPA_PLATFORM=offscreen qmltestrunner \
 //       -import tests/mock-qml-powerui -input tests/tst_faces.qml
 TestCase {
@@ -138,5 +139,54 @@ TestCase {
             fuzzyCompare(Math.sqrt(point.x * point.x + point.y * point.y),
                          180, 1e-6)
         }
+    }
+
+    // New and full moons from the almanac; the average month is off by hours.
+    function test_moon_phase_data() {
+        return [
+            { tag: "new", ms: Date.UTC(2024, 0, 11, 11, 57), phase: 0 },
+            { tag: "eclipse", ms: Date.UTC(2024, 3, 8, 18, 21), phase: 0 },
+            { tag: "full", ms: Date.UTC(2025, 2, 14, 6, 55), phase: 0.5 },
+            { tag: "autumn full", ms: Date.UTC(2025, 9, 7, 3, 47), phase: 0.5 },
+            { tag: "before 2000", ms: Date.UTC(1999, 7, 11, 11, 8), phase: 0 }
+        ]
+    }
+    function test_moon_phase(data) {
+        var phase = FaceData.moonPhase(data.ms)
+        verify(phase >= 0 && phase < 1, phase)
+        var off = Math.abs(phase - data.phase)
+        verify(Math.min(off, 1 - off) < 0.035, phase)
+    }
+
+    function test_days_until_christmas_data() {
+        return [
+            { tag: "eve", date: new Date(2026, 11, 24, 23, 59), days: 1 },
+            { tag: "day", date: new Date(2026, 11, 25, 0, 0), days: 0 },
+            { tag: "after", date: new Date(2026, 11, 26, 12, 0), days: 364 },
+            { tag: "before a leap year", date: new Date(2027, 11, 31), days: 360 },
+            { tag: "new year", date: new Date(2026, 0, 1), days: 358 }
+        ]
+    }
+    function test_days_until_christmas(data) {
+        compare(FaceData.daysUntilChristmas(data.date), data.days)
+    }
+
+    function test_week_number() {
+        compare(FaceData.isoWeek(new Date(2025, 11, 29)), 1)
+        compare(FaceData.isoWeek(new Date(2027, 0, 3)), 53)
+        compare(FaceData.isoWeek(new Date(2025, 2, 14)), 11)
+    }
+
+    function test_day_and_month_follow_the_locale_order() {
+        var date = new Date(2025, 2, 4)
+        compare(FaceData.dayMonth(date, "M/d/yy"), "03-04")
+        compare(FaceData.dayMonth(date, "dd.MM.yy"), "04-03")
+    }
+
+    function test_segment_words() {
+        compare(FaceData.lcdWord("d\u00e9c."), "DEC")
+        compare(FaceData.lcdWord("Merry Christmas"), "MERRY CHRISTMAS")
+        // Segments have no such letters, so it stays a word to print.
+        compare(FaceData.lcdWord("\u0441\u0431"), "\u0421\u0411")
     }
 }

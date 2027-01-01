@@ -1,6 +1,6 @@
 .pragma library
 
-// Pure data helpers of the watchfaces 025 to 029 (used by FaceModel.qml and
+// Pure data helpers of the watchfaces from 025 on (used by FaceModel.qml and
 // the faces). Covered by tests/tst_faces.qml.
 
 var HOUR_MS = 3600000
@@ -106,6 +106,62 @@ function heartRange(slots) {
 function degrees(kelvin, fahrenheit) {
     var celsius = kelvin - 273
     return Math.round(fahrenheit ? celsius * 9 / 5 + 32 : celsius) + "\u00b0"
+}
+
+// OpenWeatherMap condition code -> icon of the segment fonts.
+function weatherGlyph(code) {
+    return String.fromCharCode(code < 300 ? 0xE90E : code < 600 ? 0xE90C
+        : code < 700 ? 0xE90D : code < 800 ? 0xE90F : code === 800 ? 0xE909
+        : code < 803 ? 0xE90A : 0xE90B)
+}
+
+// ---- the moon ----
+
+var SYNODIC_DAYS = 29.530588853
+// A new moon to count from: 6 January 2000, 18:14 UTC.
+var NEW_MOON_MS = 947182440000
+
+// How far the lunation is at `ms`: 0 new, 0.5 full, towards 1 new again.
+function moonPhase(ms) {
+    var age = (ms - NEW_MOON_MS) / (SYNODIC_DAYS * 24 * HOUR_MS)
+    return age - Math.floor(age)
+}
+
+// ---- calendar ----
+
+// Days left until the next 25 December, 0 on the day itself.
+function daysUntilChristmas(date) {
+    var month = date.getMonth()
+    var day = date.getDate()
+    var year = date.getFullYear()
+    var next = Date.UTC(year + (month === 11 && day > 25 ? 1 : 0), 11, 25)
+    return Math.round((next - Date.UTC(year, month, day)) / (24 * HOUR_MS))
+}
+
+// ISO 8601 week: it starts on Monday and belongs to the year of its Thursday.
+function isoWeek(date) {
+    var day = new Date(Date.UTC(date.getFullYear(), date.getMonth(),
+                                date.getDate()))
+    day.setUTCDate(day.getUTCDate() + 4 - (day.getUTCDay() || 7))
+    var newYear = Date.UTC(day.getUTCFullYear(), 0, 1)
+    return Math.floor((day.getTime() - newYear) / (7 * 24 * HOUR_MS)) + 1
+}
+
+// Day and month as numbers, in the order of the locale's date format.
+function dayMonth(date, format) {
+    var day = pad2(date.getDate())
+    var month = pad2(date.getMonth() + 1)
+    return format.indexOf("M") < format.indexOf("d")
+        ? month + "-" + day : day + "-" + month
+}
+
+// A word of the locale for the segment fonts: capitals without accents, or as
+// it is when the segments cannot spell it.
+function lcdWord(text) {
+    var word = text.normalize("NFD").replace(/[\u0300-\u036f.]/g, "")
+        .toUpperCase()
+    return /^[A-Z0-9 ]*$/.test(word)
+        ? word : text.replace(/\./g, "").toUpperCase()
 }
 
 // ---- Aurora: the sky colours through the day ----

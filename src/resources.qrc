@@ -44,6 +44,14 @@
         <file alias="faces/FaceData.js">qml/faces/FaceData.js</file>
         <file alias="faces/FaceModel.qml">qml/faces/FaceModel.qml</file>
         <file alias="faces/FaceText.qml">qml/faces/FaceText.qml</file>
+        <file alias="faces/FaceWeather.qml">qml/faces/FaceWeather.qml</file>
+        <file alias="faces/LcdText.qml">qml/faces/LcdText.qml</file>
+        <file alias="faces/NeedleGauge.qml">qml/faces/NeedleGauge.qml</file>
+        <file alias="faces/AmberLayout.qml">qml/faces/AmberLayout.qml</file>
+        <file alias="faces/fonts/segment-lcd.ttf">qml/faces/fonts/segment-lcd.ttf</file>
+        <file alias="faces/fonts/segment-lcd-small.ttf">qml/faces/fonts/segment-lcd-small.ttf</file>
+        <file alias="faces/fonts/segment-lcd-slant.ttf">qml/faces/fonts/segment-lcd-slant.ttf</file>
+        <file alias="faces/fonts/segment-lcd-slant-small.ttf">qml/faces/fonts/segment-lcd-slant-small.ttf</file>
         <file alias="glances/Solar.js">qml/glances/Solar.js</file>
         <file alias="weathericons.js">qml/weathericons.js</file>
         <file alias="details/DetailArrow.qml">qml/details/DetailArrow.qml</file>

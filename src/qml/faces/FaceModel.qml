@@ -1,5 +1,5 @@
 /*
- * FaceModel.qml: everything the watchfaces 025 to 029 show, so a face only
+ * FaceModel.qml: everything the watchfaces from 025 on show, so a face only
  * draws. The clock ticks once a minute. Health data is read when the face
  * wakes and at minute changes; never in ambient mode, off screen or in a
  * picker preview (that shows sample data). There are no timers.

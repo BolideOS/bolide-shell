@@ -100,6 +100,7 @@ Item {
                 asynchronous: true
                 source: watchface.value
                 layer.enabled: !colors.plain
+                    && !(item && item.ownColours === true)
                 layer.effect: FaceTint {
                     tint: colors.first
                     tintTo: colors.last
