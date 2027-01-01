@@ -107,6 +107,7 @@ Item {
 
                 Label {
                     id: summary
+                    textFormat: Text.PlainText
                     visible: text.length > 0
                     width: parent.width
                     horizontalAlignment: Text.AlignHCenter
@@ -122,6 +123,7 @@ Item {
 
                 Label {
                     id: body
+                    textFormat: Text.PlainText
                     visible: text.length > 0
                     width: parent.width
                     horizontalAlignment: Text.AlignHCenter

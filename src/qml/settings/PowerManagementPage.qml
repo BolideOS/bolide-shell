@@ -522,6 +522,10 @@ Item {
                     onClicked: layerStack.push(syncEditLayer, {radio: "wifi"})
                 }
 
+                PhoneSyncSection {
+                    width: parent.width
+                }
+
                 RowSeparator {}
                 Item { width: 1; height: Dims.h(2) }
             }

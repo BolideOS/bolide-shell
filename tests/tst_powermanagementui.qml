@@ -749,6 +749,60 @@ TestCase {
         compare(find(page, "sleepSectionGroup").visible, false)
     }
 
+    // ---- Sync now -------------------------------------------------------
+
+    function servePhone(state) {
+        MockBus.handle("GetPhoneSyncState", function() {
+            return JSON.stringify(state)
+        })
+    }
+
+    function test_sync_now_is_hidden_on_an_older_powerd() {
+        var page = createTemporaryObject(pageComponent, pageHost)
+        compare(find(page, "phoneSyncSection").visible, false)
+    }
+
+    function test_sync_now_shows_what_happens() {
+        servePhone({active: false, last_result: ""})
+        var answer = "started"
+        MockBus.handle("SyncNow", function() { return answer })
+        var page = createTemporaryObject(pageComponent, pageHost)
+        var button = find(page, "phoneSyncButton")
+        var status = find(page, "phoneSyncStatus")
+        compare(find(page, "phoneSyncSection").visible, true)
+        verify(status.text.indexOf("Turns Bluetooth on") === 0)
+
+        button.clicked()
+        compare(MockBus.callsTo("SyncNow").length, 1)
+        servePhone({active: true, last_result: ""})
+        MockBus.emitSignal("PhoneSyncChanged")
+        compare(button.enabled, false)
+        verify(status.text.indexOf("Syncing") === 0)
+
+        servePhone({active: false, last_result: "synced",
+                    last_synced_ms: localEpoch(0, 9, 5) * 1000})
+        MockBus.emitSignal("PhoneSyncChanged")
+        compare(button.enabled, true)
+        verify(status.text.indexOf("09:05") > 0)
+
+        answer = "airplane"
+        button.clicked()
+        compare(status.text, "Airplane mode is on.")
+        // The next state does not hide why it did not start.
+        servePhone({active: false, last_result: "failed"})
+        MockBus.emitSignal("PhoneSyncChanged")
+        compare(status.text, "Airplane mode is on.")
+    }
+
+    function test_sync_now_status_wraps_inside_the_page() {
+        servePhone({active: false, last_result: ""})
+        var page = createTemporaryObject(pageComponent, pageHost)
+        var status = find(page, "phoneSyncStatus")
+        verify(status.lineCount > 1)
+        verify(status.contentWidth <= status.width)
+        verify(status.height >= status.contentHeight)
+    }
+
     // ---- Workout power profiles -----------------------------------------
 
     function serveWorkouts(assignments) {
@@ -1097,6 +1151,7 @@ TestCase {
 
     function test_sync_index_of_interval_falls_back_to_zero() {
         compare(SyncSchedule.indexOfInterval(60), 2)
+        compare(SyncSchedule.indexOfInterval(360), 5)
         compare(SyncSchedule.indexOfInterval(999999), 0)
     }
 

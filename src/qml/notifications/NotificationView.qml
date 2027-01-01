@@ -114,6 +114,7 @@ MouseArea {
 
             Label {
                 id: appName
+                textFormat: Text.PlainText
                 width: parent.width - timestamp.width - Dims.w(2)
                 font {
                     pixelSize: UiScale.textPx(Dims.l(6))
@@ -147,6 +148,7 @@ MouseArea {
 
         Label {
             id: summary
+            textFormat: Text.PlainText
             font {
                 pixelSize: UiScale.textPx(Dims.l(7))
                 family: UiScale.fontFamily
@@ -164,6 +166,7 @@ MouseArea {
 
         Label {
             id: body
+            textFormat: Text.PlainText
             anchors.horizontalCenter: parent.horizontalCenter
             wrapMode: Text.Wrap
             width: parent.width

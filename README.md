@@ -586,7 +586,10 @@ open it; without it every group is shown:
 - **Scheduled sync** — the original "Scheduled sync" page's behaviour,
   unchanged, just relocated into this page as its own section (the old
   standalone menu entry and `syncschedule` route now land here, scrolled to
-  this section).
+  this section). Below it is **Sync now** (`PhoneSyncSection.qml`,
+  `SyncNow`/`GetPhoneSyncState`/`PhoneSyncChanged`): powerd turns Bluetooth on,
+  waits for the phone and turns it off again. A new phone is paired in that
+  window too.
 - **BAND mode** (`BandScheduleSection.qml`), top to bottom: a status line, a
   short explanation, the "On a schedule" switch, two large buttons ("Starts
   HH:MM", "Ends HH:MM") that open `BandScheduleEditPage.qml` (the same
