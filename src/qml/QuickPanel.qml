@@ -579,7 +579,10 @@ Item {
             onClicked: {
                 //% "Powering off in"
                 remorseTimer.action = qsTrId("id-power-off");
-                _remorseAction = function() { login1DBus.call("PowerOff", [false]) };
+                _remorseAction = function() {
+                    console.error("Power off from the quick panel");
+                    login1DBus.call("PowerOff", [false]);
+                };
                 remorseTimer.start();
             }
         }
@@ -593,6 +596,7 @@ Item {
                 //% "Rebooting in"
                 remorseTimer.action = qsTrId("id-reboot");
                 _remorseAction = function() {
+                    console.error("Restart from the quick panel");
                     login1DBus.call("SetRebootParameter", [""]);
                     login1DBus.call("Reboot", [false]);
                 };

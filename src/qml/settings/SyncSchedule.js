@@ -2,7 +2,7 @@
 
 // Intervals offered for scheduled radio sync, in minutes. 0 is "off".
 // Keep in step with RadioSyncScheduler::intervals() in bolide-powerd.
-var intervals = [0, 30, 60, 120, 240, 480, 720, 1440]
+var intervals = [0, 30, 60, 120, 240, 360, 480, 720, 1440]
 
 function indexOfInterval(minutes) {
     var i = intervals.indexOf(minutes)

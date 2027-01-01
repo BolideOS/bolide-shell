@@ -47,6 +47,11 @@ int main(int argc, char **argv)
 {
     QmlPath::append(":/qml/");
     HomeApplication app(argc, argv, QString());
+    // The watch's journal keeps warnings and above, and takes a plain line for
+    // less. Only errors are worth keeping, such as who switched the watch off.
+    qSetMessagePattern(QStringLiteral(
+        "%{if-critical}<4>%{endif}%{if-category}%{category}: %{endif}"
+        "%{message}"));
 
     PowerdNamedDisplayTransport *displayTransport =
         new PowerdNamedDisplayTransport(&app);
