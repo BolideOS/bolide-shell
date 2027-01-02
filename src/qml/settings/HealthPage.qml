@@ -118,7 +118,7 @@ Item {
                     statusMessage = pending.message
                 } else {
                     draftSettings = BatteryUi.clone(settings)
-                    statusMessage = qsTr("Saved")
+                    statusMessage = ""
                 }
                 refreshDiagnostics()
             } catch (error) {
@@ -259,6 +259,7 @@ Item {
                 anchors.horizontalCenter: parent.horizontalCenter
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap
+                visible: text !== ""
                 text: statusMessage
                 color: saveFault ? Theme.healthBad : Theme.healthGood
                 font.pixelSize: UiScale.textPx(Dims.l(5))

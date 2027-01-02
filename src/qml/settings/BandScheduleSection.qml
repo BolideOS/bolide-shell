@@ -540,8 +540,8 @@ Column {
         anchors.horizontalCenter: parent.horizontalCenter
         horizontalAlignment: Text.AlignHCenter
         wrapMode: Text.WordWrap
-        //% "Notifications, sync and sleep logging pause. After 7 hours the watch wakes for a moment, then carries on until the end time. It is not used while charging. To leave early, put it on the charger or hold the side key for 15 seconds."
-        text: qsTr("Notifications, sync and sleep logging pause. After 7 hours the watch wakes for a moment, then carries on until the end time. It is not used while charging. To leave early, put it on the charger or hold the side key for 15 seconds.")
+        //% "Notifications and sync pause. Sleep is added when the watch wakes. After 7 hours the watch wakes for a moment, then carries on until the end time. It is not used while charging. To leave early, put it on the charger or hold the side key for 15 seconds."
+        text: qsTr("Notifications and sync pause. Sleep is added when the watch wakes. After 7 hours the watch wakes for a moment, then carries on until the end time. It is not used while charging. To leave early, put it on the charger or hold the side key for 15 seconds.")
         color: Theme.textSecondary
         font.pixelSize: UiScale.textPx(Dims.l(4))
         font.family: Theme.fontFamily
