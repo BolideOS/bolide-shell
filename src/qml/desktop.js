@@ -49,3 +49,6 @@ var showFitnessGlance = null
 var showBrightness = null
 var coverScreen = null
 var showNotifications = null
+var panelPosition = null
+var openPanel = null
+var launchApp = null

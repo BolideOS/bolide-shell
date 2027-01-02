@@ -42,6 +42,7 @@ import org.bolide.ui 1.0
 import "desktop.js" as Desktop
 import "settings/BatteryUi.js" as BatteryUi
 import "Wallpaper.js" as Wallpaper
+import "GlanceCatalog.js" as GlanceCatalog
 import "quickpanel/Brightness.js" as Brightness
 import "swipepages"
 
@@ -112,6 +113,27 @@ Item {
         displaySettings.brightness = Brightness.maximum
     }
 
+    // Where a page a button can open sits in the grid.
+    function panelPosition(page) {
+        switch (page) {
+        case "today": return { "column": sidePages.placed.events, "row": 0 }
+        case "notifications":
+            return { "column": sidePages.notificationsColumn, "row": 0 }
+        case "launcher": return { "column": 0, "row": 1 }
+        }
+        return null
+    }
+
+    // A wake or a screen-off just before puts the watchface back. A page opened
+    // by a button stays.
+    property double panelOpenedMs: 0
+    function openPanel(column, row) {
+        lockscreenDelay.stop()
+        screenCover.visible = false
+        panelOpenedMs = Date.now()
+        grid.moveTo(column, row)
+    }
+
     onAboutToCloseChanged: {
         abandonBrightness()
         grid.moveTo(0, 0)
@@ -134,6 +156,12 @@ Item {
         Desktop.coverScreen = function() { screenCover.visible = true }
         Desktop.showNotifications = function() {
             grid.moveTo(sidePages.notificationsColumn, 0)
+        }
+        Desktop.panelPosition = panelPosition
+        Desktop.openPanel = openPanel
+        Desktop.launchApp = function(id) {
+            return Desktop.launchApplication(
+                GlanceCatalog.launcherItem(launcherModel, id))
         }
         Desktop.requestInteractionBoost = function(durationMs) {
             powerProfileDbus.typedCall(
@@ -272,7 +300,9 @@ Item {
         function onDisplayOn() {
             grid.animateIndicators()
             wallpaperDarkener.opacity = 0
-            if (Lipstick.compositor.ambientEnabled) grid.moveTo(0, 0)
+            if (Lipstick.compositor.ambientEnabled
+                    && Date.now() - panelOpenedMs > 1500)
+                grid.moveTo(0, 0)
             noteWake()
         }
         function onDisplayAmbientChanged() { wallpaperAnimation.duration = 300 }

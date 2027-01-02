@@ -18,6 +18,7 @@ import org.asteroid.utils 1.0
 import org.bolide.ui 1.0
 import "desktop.js" as Desktop
 import "compositor"
+import "buttons"
 
 Item {
     id: root
@@ -211,6 +212,21 @@ Item {
             displayOffAtMs = 0
             settingsPanel.dropStalePage()
             close()
+        }
+    }
+
+    ButtonShortcuts {
+        homeActive: comp.homeActive
+        blocked: !!comp.topmostWindowRequestsGesturesDisabled
+        workoutsOpen: settingsPanel.active
+                      && settingsPanel.directWorkoutsActive
+        workoutRunning: !!fitnessHost && fitnessHost.workoutActive
+        openAppFile: comp.appActive && comp.topmostWindow
+                     ? comp.topmostWindow.appFile : ""
+        onLeaveRequested: {
+            openApp.close()
+            if (settingsPanel.active)
+                settingsPanel.suspend()
         }
     }
 

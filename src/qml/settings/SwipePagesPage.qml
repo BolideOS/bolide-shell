@@ -2,7 +2,6 @@ import QtQuick 2.9
 import Nemo.Configuration 1.0
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
-import org.bolide.theme 1.0
 import org.bolide.shellui 1.0
 import "../swipepages/SwipePages.js" as SwipePages
 
@@ -64,16 +63,7 @@ Item {
                     width: contentColumn.width
                     spacing: contentColumn.spacing
 
-                    AdaptiveLabel {
-                        width: parent.width
-                        topPadding: Dims.h(2)
-                        horizontalAlignment: Text.AlignHCenter
-                        wrapMode: Text.WordWrap
-                        text: modelData.title
-                        color: Theme.textSecondary
-                        font.pixelSize: UiScale.textPx(Dims.l(5))
-                        font.family: Theme.fontFamily
-                    }
+                    PageHint { text: modelData.title }
 
                     Repeater {
                         model: root.pageOptions
@@ -98,16 +88,9 @@ Item {
                 }
             }
 
-            AdaptiveLabel {
-                width: parent.width
-                topPadding: Dims.h(2)
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap
+            PageHint {
                 //% "With Start workout chosen, the page it replaces is one more swipe the same way."
                 text: qsTr("With Start workout chosen, the page it replaces is one more swipe the same way.")
-                color: Theme.textSecondary
-                font.pixelSize: UiScale.textPx(Dims.l(5))
-                font.family: Theme.fontFamily
             }
         }
     }

@@ -134,10 +134,18 @@ and applied/fault diagnostics are read and written through
 Beluga and are serialized as disabled.
 
 The Settings menu has eight rows: Personalization (watch face, face colour,
-wallpaper, theme), Home screen (glances, swipe pages, quick panel, launcher),
+wallpaper, theme), Home screen (glances, swipe pages, buttons, quick panel, launcher),
 Display & sound, Battery, Health, Connections, Time & language and System. A
 group is a `SettingsMenu.qml` page filled from `menuGroups` in
 `qml/settings/main.qml`; a new page needs an entry there and a route.
+
+The Buttons page sets what a button beside the power key opens: Today (the
+default), Start workout, Notifications, the launcher, an installed app, the
+screen or nothing. Powerd stores the choice and reads the button;
+`qml/buttons/ButtonShortcuts.qml` opens the page when powerd reports a press. A
+press that lit the screen always opens the page. Pressed again with the page in
+view, the button goes back to the watchface. A running workout stays open, and
+a ringing alarm keeps the screen. An app that was removed falls back to Today.
 
 The settings menu root is asynchronously compiled while the resident shell is
 still display-off after boot. Display-off pops and destroys detail pages but

@@ -155,6 +155,7 @@ Application {
 
     Component { id: quickPanelLayer; QuickPanelPage {} }
     Component { id: swipePagesLayer; SwipePagesPage {} }
+    Component { id: buttonsLayer; ButtonsPage {} }
     Component { id: glancesLayer; GlancesPage {} }
     Component { id: timeLayer; TimePage {} }
     Component { id: dateLayer; DatePage {} }
@@ -466,6 +467,7 @@ Application {
         var pages = {
             "quickpanel": quickPanelLayer,
             "swipepages": swipePagesLayer,
+            "buttons": buttonsLayer,
             "glances": glancesLayer,
             "time": timeLayer,
             "date": dateLayer,
@@ -614,6 +616,7 @@ Application {
         "homescreen": {title: qsTr("Home screen"), entries: [
             {title: qsTr("Glances"), iconName: "ios-star-outline", pageKey: "glances"},
             {title: qsTr("Swipe pages"), iconName: "ios-swap", pageKey: "swipepages"},
+            {title: qsTr("Buttons"), iconName: "ios-radio-button-on", pageKey: "buttons"},
             {title: qsTr("Quick Panel"), pageKey: "quickpanel",
              iconName: options.value.batteryBottom ? "ios-quickpanel-batterybottom"
                                                    : "ios-quickpanel-batterytop"},

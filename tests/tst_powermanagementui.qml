@@ -3,6 +3,8 @@ import QtTest 1.1
 import Nemo.DBus 2.0
 import "../src/qml/settings/SyncSchedule.js" as SyncSchedule
 import "../src/qml/settings/PowerManagementUi.js" as PowerManagementUi
+import "../src/qml/buttons"
+import "../src/qml/desktop.js" as Desktop
 import "../src/qml/settings"
 
 // Coverage for the Power management page:
@@ -80,6 +82,8 @@ TestCase {
     Component { id: phoneStateComponent; PhoneSyncState {} }
     Component { id: syncEditComponent; SyncScheduleEditPage { width: 320; height: 360 } }
     Component { id: startPageComponent; BandStartPage { width: 360; height: 400 } }
+    Component { id: buttonsPageComponent; ButtonsPage { width: 320; height: 360 } }
+    Component { id: shortcutsComponent; ButtonShortcuts {} }
     Component { id: workoutPageComponent; WorkoutPowerPage { width: 360; height: 900 } }
 
 
@@ -1440,5 +1444,101 @@ TestCase {
         compare(SyncSchedule.clockText(0), "00:00")
         compare(SyncSchedule.clockText(65), "01:05")
         compare(SyncSchedule.clockText(23 * 60 + 59), "23:59")
+    }
+
+    // ---- buttons ------------------------------------------------------
+
+    function test_button_page_shows_and_changes_the_choice() {
+        var stored = ""
+        MockBus.handle("GetButtons", function() {
+            return JSON.stringify([{"code": 750, "action": stored}])
+        })
+        MockBus.handle("SetButtonAction", function(args) {
+            stored = args[1].value
+            return true
+        })
+        var page = createTemporaryObject(buttonsPageComponent, pageHost)
+        verify(find(page, "button_750_today").current)
+        verify(!find(page, "noButtonsLabel").visible)
+
+        find(page, "button_750_notifications").clicked()
+        compare(MockBus.callsTo("SetButtonAction")[0].args,
+                [{"type": "i", "value": 750},
+                 {"type": "s", "value": "notifications"}])
+        verify(find(page, "button_750_notifications").current)
+        verify(!find(page, "button_750_today").current)
+
+        MockBus.handle("SetButtonAction", function() { return false })
+        find(page, "button_750_none").clicked()
+        verify(find(page, "button_750_notifications").current)
+    }
+
+    function test_button_page_without_buttons_says_so() {
+        MockBus.handle("GetButtons", function() { return "[]" })
+        var page = createTemporaryObject(buttonsPageComponent, pageHost)
+        verify(find(page, "noButtonsLabel").visible)
+    }
+
+    function pressData(overrides) {
+        var row = {"state": {}, "at": [0, 0], "woke": false}
+        for (var key in overrides)
+            row[key] = overrides[key]
+        return row
+    }
+
+    function test_button_press_data() {
+        return [
+            pressData({"tag": "default", "action": "", "done": "panel 1,0"}),
+            pressData({"tag": "already there", "action": "today",
+                       "at": [1, 0], "done": "panel 0,0"}),
+            pressData({"tag": "woke on it", "action": "today", "at": [1, 0],
+                       "woke": true, "done": "panel 1,0"}),
+            pressData({"tag": "from an app", "action": "today", "at": [1, 0],
+                       "state": {"homeActive": false}, "done": "panel 1,0"}),
+            pressData({"tag": "ringing", "action": "today",
+                       "state": {"blocked": true}, "done": ""}),
+            pressData({"tag": "workout", "action": "workout",
+                       "done": "workouts"}),
+            pressData({"tag": "workout open", "action": "workout",
+                       "state": {"workoutsOpen": true, "homeActive": false},
+                       "done": "panel 0,0"}),
+            pressData({"tag": "workout running", "action": "workout",
+                       "state": {"workoutsOpen": true, "workoutRunning": true,
+                                 "homeActive": false}, "done": ""}),
+            pressData({"tag": "app", "action": "app:torch.desktop",
+                       "done": "app:torch.desktop"}),
+            pressData({"tag": "app open", "action": "app:torch.desktop",
+                       "state": {"openAppFile": "/x/torch.desktop",
+                                 "homeActive": false}, "done": "left"}),
+            pressData({"tag": "app gone", "action": "app:gone.desktop",
+                       "done": "panel 1,0"}),
+            pressData({"tag": "powerd's own", "action": "screen", "done": ""})
+        ]
+    }
+
+    function test_button_press(data) {
+        var done = []
+        Desktop.panelsGrid = {"currentHorizontalPos": data.at[0],
+                              "currentVerticalPos": data.at[1]}
+        Desktop.panelPosition = function(page) {
+            return page === "today" ? {"column": 1, "row": 0} : null
+        }
+        Desktop.openPanel = function(column, row) {
+            done.push("panel " + column + "," + row)
+        }
+        Desktop.showWorkouts = function() { done.push("workouts") }
+        Desktop.launchApp = function(id) {
+            if (id !== "app:torch.desktop")
+                return false
+            done.push(id)
+            return true
+        }
+        var shortcuts = createTemporaryObject(
+            shortcutsComponent, pageHost, data.state)
+        var left = 0
+        shortcuts.leaveRequested.connect(function() { left++ })
+        MockBus.emitSignal("ButtonPressed", 750, data.action, data.woke)
+        compare(done.join(), data.done === "left" ? "" : data.done)
+        compare(left > 0, data.done !== "")
     }
 }

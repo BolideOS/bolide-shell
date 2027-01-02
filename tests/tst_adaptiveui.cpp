@@ -121,6 +121,7 @@ static void servePowerd()
           R"("heart_rate_supported":true,"heart_rate":true,)"
           R"("estimated_percent_per_hour_min":0.1,)"
           R"("estimated_percent_per_hour_max":0.3})");
+    reply("GetButtons", R"([{"code":750,"action":"workout"}])");
     reply("GetActiveProfile", "week");
     reply("GetProfile", R"({"id":"week","name":"Normal"})");
     reply("GetProfiles", R"([{"id":"week","name":"Normal"}])");
@@ -4137,7 +4138,7 @@ void TestAdaptiveUi::everySettingsRouteLoadsAndReopens()
         QStringLiteral("settingsLayerStack"));
     QVERIFY(stack);
     const QStringList routes = {
-        "quickpanel", "swipepages", "time", "date", "timezone", "language",
+        "quickpanel", "swipepages", "buttons", "time", "date", "timezone", "language",
         "bluetooth", "phonesync", "display", "sound", "nightstand",
         "nightstandwatchface", "units", "calendar", "glances",
         "wallpaper", "watchface", "launcher", "usb", "power",
@@ -5252,7 +5253,7 @@ void TestAdaptiveUi::settingsTextStaysInsideTheViewportAtShellScale()
         "bluetooth", "phonesync", "display", "sound", "nightstand", "units",
         "calendar", "glances", "wallpaper", "watchface", "launcher", "usb",
         "power", "powermanager", "health", "about", "theme",
-        "swipepages", "workoutpower"
+        "swipepages", "buttons", "workoutpower"
     };
     QStringList failures;
     servePowerd();
@@ -5273,7 +5274,8 @@ void TestAdaptiveUi::settingsTextStaysInsideTheViewportAtShellScale()
     const auto checkScrolled = [&](const QString &where) {
         for (const char *name : {"batteryManagerScroll", "powerManagementFlickable",
                                  "workoutPowerFlickable", "workoutChoiceFlickable",
-                                 "phoneSyncFlickable", "phonePairFlickable"}) {
+                                 "phoneSyncFlickable", "phonePairFlickable",
+                                 "buttonsFlickable"}) {
             QList<QQuickItem *> found;
             collectNamedItems(scene, QLatin1String(name), &found);
             for (QQuickItem *scroll : found) {
