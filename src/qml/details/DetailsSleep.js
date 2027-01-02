@@ -49,8 +49,8 @@ var awakeShare = 0.25
 var maxClockLabels = 4
 
 var stageNames = ["awake", "light", "deep", "rem"]
-// The row of the chart a phase sits in, from the top (awake) to the bottom.
-var rows = { "awake": 0, "rem": 1, "light": 2, "deep": 3 }
+// The phases as rows of the chart, from the top to the bottom.
+var rowOrder = ["awake", "rem", "light", "deep"]
 var stageLabels = { "awake": "Awake", "rem": "REM", "light": "Light",
                     "deep": "Deep" }
 var componentLabels = {
@@ -189,17 +189,21 @@ function stripBar(runs) {
              "segments": segments }
 }
 
+// A sensor that does not tell REM from light sleep reports none at all; then
+// the phase is left out instead of shown as 0 minutes.
 function phaseLegend(deep, light, rem, awake) {
-    return [
+    var list = [
         { "label": stageLabels.deep, "value": minutes(deep),
           "color": "stage:deep" },
         { "label": stageLabels.light, "value": minutes(light),
-          "color": "stage:light" },
-        { "label": stageLabels.rem, "value": minutes(rem),
-          "color": "stage:rem" },
-        { "label": stageLabels.awake, "value": minutes(awake),
-          "color": "stage:awake" }
+          "color": "stage:light" }
     ]
+    if (Daily.number(rem, 0) > 0)
+        list.push({ "label": stageLabels.rem, "value": minutes(rem),
+                    "color": "stage:rem" })
+    list.push({ "label": stageLabels.awake, "value": minutes(awake),
+                "color": "stage:awake" })
+    return list
 }
 
 // ---- 1: the night ---------------------------------------------------------
@@ -218,7 +222,9 @@ function nightPage(d, ctx) {
           + (n.scoreLabel ? " \u00b7 " + n.scoreLabel : "")
         : ""
     var span = nightSpan(d)
-    return M.page("night", accent, "SLEEP",
+    var older = GlanceData.olderNightText(span.endMs, ctx.nowMs)
+    return M.page("night", accent,
+                  older ? "SLEEP \u00b7 " + older.toUpperCase() : "SLEEP",
                   M.header(minutes(n.totalMin), "", label,
                            n.restfulnessLabel || ""),
                   M.strip(stripBar(runs),
@@ -256,21 +262,23 @@ function phasesPage(d, ctx) {
         return M.emptyPage("phases", accent, "SLEEP PHASES",
                            "No phase chart for this night",
                            "The watch recorded the totals only")
+    var hasRem = runs.some(function (r) { return r.stage === "rem" })
+    var rows = rowOrder.filter(function (stage) {
+        return stage !== "rem" || hasRem
+    })
     var segments = []
     for (var i = 0; i < runs.length; i++) {
         segments.push({ "from": runs[i].from, "to": runs[i].to,
                         "color": "stage:" + runs[i].stage,
-                        "row": rows[runs[i].stage] })
+                        "row": rows.indexOf(runs[i].stage) })
     }
     var body = {
         "kind": "hypnogram",
-        "rows": 4,
+        "rows": rows.length,
         "segments": segments,
-        "legend": [
-            { "label": stageLabels.awake, "color": "stage:awake" },
-            { "label": stageLabels.rem, "color": "stage:rem" },
-            { "label": stageLabels.light, "color": "stage:light" },
-            { "label": stageLabels.deep, "color": "stage:deep" }],
+        "legend": rows.map(function (stage) {
+            return { "label": stageLabels[stage], "color": "stage:" + stage }
+        }),
         "labels": clockLabels(span.startMs, span.endMs, !!ctx.use12h)
     }
     return M.page("phases", accent, "SLEEP PHASES", null, body,
@@ -319,6 +327,8 @@ function scorePage(d, ctx) {
         if (!c || !componentLabels[c.id])
             continue
         var known = c.available !== false && Daily.isNumber(c.value)
+        if (c.id === "rem" && !known)
+            continue
         var percent = known ? Math.round(Math.max(0, Math.min(1, c.value))
                                          * 100) : 0
         items.push({ "label": componentLabels[c.id], "value": percent,

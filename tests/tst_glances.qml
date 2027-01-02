@@ -612,6 +612,14 @@ TestCase {
         compare(none.textLeft, "No data")
         compare(model("sleep", { available: false, score: 80,
                                  durationMinutes: 400 }).noData, true)
+        // A night that did not end today shows its date, not its score.
+        var wake = new Date(2026, 4, 15, 6, 20).getTime()
+        var night = { available: true, score: 90, durationMinutes: 404,
+                      detail: { night: { endMs: wake } } }
+        compare(model("sleep", night, null,
+                      { now: wake + 3600000 }).textRight, "90")
+        compare(model("sleep", night, null,
+                      { now: wake + 86400000 }).textRight, "15 May")
     }
 
     function test_sleep_opens_its_detail_page() {

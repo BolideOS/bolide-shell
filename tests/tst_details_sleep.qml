@@ -67,6 +67,12 @@ TestCase {
         return c
     }
 
+    function test_an_older_night_says_its_date() {
+        compare(Sleep.build(ctx(detail()))[0].caption, "SLEEP")
+        compare(Sleep.build(ctx(detail(), { nowMs: at(9, 0, 17) }))[0].caption,
+                "SLEEP \u00b7 15 MAY")
+    }
+
     function test_four_pages_validate() {
         var pages = Sleep.build(ctx(detail()))
         compare(pages.length, 4)
@@ -280,5 +286,28 @@ TestCase {
         compare(Model.validate(page).length, 1)
         page.body.segments = [{ from: 0, to: 1, row: 0, color: "red" }]
         compare(Model.validate(page).length, 0)
+    }
+
+    // Beluga's sensor hub knows light and deep sleep only.
+    function test_a_sensor_without_rem_shows_no_rem() {
+        var d = detail({
+            timeline: [
+                run(23, 0, 14, 1, 0, 15, 1), run(1, 0, 15, 2, 0, 15, 2),
+                run(2, 0, 15, 2, 30, 15, 0), run(2, 30, 15, 6, 0, 15, 1)]
+        })
+        d.night.remMin = 0
+        d.averages.remMin = 0
+        d.components[3].available = false
+        var pages = Sleep.build(ctx(d))
+        compare(pages.length, 4)
+        for (var i = 0; i < pages.length; i++) {
+            compare(Model.validate(pages[i]).length, 0)
+            verify(JSON.stringify(pages[i]).toLowerCase().indexOf("rem") < 0)
+        }
+        compare(pages[1].body.rows, 3)
+        var rows = { "stage:awake": 0, "stage:light": 1, "stage:deep": 2 }
+        pages[1].body.segments.forEach(function (s) {
+            compare(s.row, rows[s.color])
+        })
     }
 }

@@ -36,8 +36,6 @@ var maxLegend = 6
 
 var weekdays = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday",
                 "Friday", "Saturday"]
-var months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep",
-              "Oct", "Nov", "Dec"]
 var dayMs = 86400000
 
 function isNumber(value) {
@@ -244,8 +242,7 @@ function shortWeekday(ms) {
 }
 
 function dateText(ms) {
-    var d = new Date(ms)
-    return d.getDate() + " " + months[d.getMonth()]
+    return GlanceData.dateText(ms)
 }
 
 // "Today", "Tomorrow", "Yesterday", else the weekday.

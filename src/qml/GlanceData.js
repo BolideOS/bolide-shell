@@ -416,7 +416,24 @@ function stageColor(segment) {
     return segment.color || "grey"
 }
 
-function buildSleep(model, entry, record) {
+var months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep",
+              "Oct", "Nov", "Dec"]
+
+// "12 Mar"
+function dateText(ms) {
+    var d = new Date(ms)
+    return d.getDate() + " " + months[d.getMonth()]
+}
+
+// The date of a night that did not end today, else "": the newest night on
+// record need not be the last one.
+function olderNightText(endMs, nowMs) {
+    return numberOf(endMs, 0) > 0 && numberOf(nowMs, 0) > 0
+        && new Date(endMs).toDateString() !== new Date(nowMs).toDateString()
+        ? dateText(endMs) : ""
+}
+
+function buildSleep(model, entry, record, patch, ctx) {
     var segments = []
     var bars = record && record.barSegments ? record.barSegments : []
     var total = 0
@@ -447,9 +464,12 @@ function buildSleep(model, entry, record) {
         return
     }
     model.bar.segments = segments
-    // The time asleep leads (as on the reference glance), the score follows.
+    // The time asleep leads (as on the reference glance), the score follows;
+    // an older night says which one it was instead.
+    var night = record.detail && record.detail.night
     model.textLeft = durationText(minutes)
-    model.textRight = score >= 0 ? String(Math.round(score)) : ""
+    model.textRight = olderNightText(night ? night.endMs : 0, ctx.now)
+        || (score >= 0 ? String(Math.round(score)) : "")
 }
 
 function buildStatus(model, entry, record) {
