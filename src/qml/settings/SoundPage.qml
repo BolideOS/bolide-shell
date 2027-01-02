@@ -78,7 +78,7 @@ Item {
 
         AdaptiveLabel {
             //% "Volume"
-            text: qsTr("Sound Percentage")
+            text: qsTr("Volume")
             width: parent.width
             height: Math.max(Dims.l(12), UiScale.textPx(Dims.l(6)) * 1.4)
             font.pixelSize: UiScale.textPx(Dims.l(6))

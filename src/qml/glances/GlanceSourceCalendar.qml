@@ -43,10 +43,16 @@ Item {
         var events = []
         for (var i = 0; i < rows.count; i++) {
             var row = rows.objectAt(i)
-            if (row && !row.allDay && row.start > 0) {
+            // Read the times here and not in the row: a clock time event is
+            // another moment after the time zone has changed.
+            var start = row && row.occurrence
+                ? row.occurrence.startTime.getTime() : 0
+            if (start > 0 && !row.allDay) {
+                var end = row.occurrence.endTime
+                    ? row.occurrence.endTime.getTime() : 0
                 events.push({
-                    "start": row.start,
-                    "end": row.end > 0 ? row.end : row.start,
+                    "start": start,
+                    "end": end > 0 ? end : start,
                     "title": row.title
                 })
             }
@@ -66,18 +72,13 @@ Item {
         id: rows
         model: agenda
         delegate: QtObject {
-            readonly property real start:
-                model.occurrence ? model.occurrence.startTime.getTime() : 0
-            readonly property real end:
-                model.occurrence && model.occurrence.endTime
-                ? model.occurrence.endTime.getTime() : 0
+            readonly property var occurrence: model.occurrence
             readonly property string title:
                 model.event ? String(model.event.displayLabel) : ""
             readonly property bool allDay:
                 !!(model.event && model.event.allDay)
 
-            onStartChanged: root.rebuild()
-            onEndChanged: root.rebuild()
+            onOccurrenceChanged: root.rebuild()
             onTitleChanged: root.rebuild()
         }
         onObjectAdded: root.rebuild()

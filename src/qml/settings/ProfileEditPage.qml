@@ -453,7 +453,7 @@ Item {
                     UiScale.controlPx(Dims.h(15)), implicitHeight)
                 width: parent.width
                 //% "GPS"
-                text: qsTr("Gps")
+                text: qsTr("GPS")
                 valueArray: ["off", "periodic", "continuous"]
                 currentValue: profileData.sensors ? profileData.sensors.gps : "off"
                 onValueChanged: {
@@ -508,7 +508,7 @@ Item {
                     && profileData.radios.ble
                     && profileData.radios.ble.state === "on")
                 //% "BLE Sync"
-                text: qsTr("Ble Sync")
+                text: qsTr("BLE sync")
                 valueArray: ["manual", "interval", "time_window"]
                 currentValue: profileData.radios && profileData.radios.ble ? profileData.radios.ble.sync_mode : "interval"
                 onValueChanged: {
@@ -532,7 +532,7 @@ Item {
                     && profileData.radios.ble.state === "on"
                     && profileData.radios.ble.sync_mode === "interval")
                 //% "BLE\nInterval"
-                text: qsTr("Ble Interval")
+                text: qsTr("BLE interval")
                 valueArray: ["1h", "5h", "10h", "24h"]
                 currentValue: profileData.radios && profileData.radios.ble ? profileData.radios.ble.interval_hours + "h" : "5h"
                 onValueChanged: {
@@ -557,7 +557,7 @@ Item {
                     && profileData.radios.ble.state === "on"
                     && profileData.radios.ble.sync_mode === "interval")
                 //% "Disable\nDuring Sleep"
-                text: qsTr("Ble Disable Sleep")
+                text: qsTr("Disable during sleep")
                 valueArray: ["off", "on"]
                 currentValue: profileData.radios && profileData.radios.ble && profileData.radios.ble.disable_during_sleep ? "on" : "off"
                 onValueChanged: {
@@ -578,7 +578,7 @@ Item {
                     UiScale.controlPx(Dims.h(15)), implicitHeight)
                 width: parent.width
                 //% "Wi-Fi"
-                text: qsTr("Wifi")
+                text: qsTr("Wi-Fi")
                 valueArray: ["off", "on"]
                 currentValue: profileData.radios && profileData.radios.wifi && profileData.radios.wifi.state === "on" ? "on" : "off"
                 onValueChanged: {
@@ -597,7 +597,7 @@ Item {
                     && profileData.radios.wifi
                     && profileData.radios.wifi.state === "on")
                 //% "Wi-Fi\nSync"
-                text: qsTr("Wifi Sync")
+                text: qsTr("Wi-Fi sync")
                 valueArray: ["manual", "interval", "time_window"]
                 currentValue: profileData.radios && profileData.radios.wifi ? profileData.radios.wifi.sync_mode : "manual"
                 onValueChanged: {
@@ -656,7 +656,7 @@ Item {
                     UiScale.controlPx(Dims.h(15)), implicitHeight)
                 width: parent.width
                 //% "Tilt-to-wake"
-                text: qsTr("Tilt To Wake")
+                text: qsTr("Tilt to wake")
                 valueArray: ["off", "on"]
                 currentValue: profileData.system && profileData.system.tilt_to_wake ? "on" : "off"
                 onValueChanged: {
@@ -695,7 +695,7 @@ Item {
                 verticalAlignment: Text.AlignVCenter
                 wrapMode: Text.WordWrap
                 //% "CPU"
-                text: qsTr("Cpu")
+                text: qsTr("CPU")
                 font.pixelSize: UiScale.textPx(Dims.l(6))
                 font.family: UiScale.fontFamily || Theme.fontFamily
                 opacity: 0.8
@@ -708,7 +708,7 @@ Item {
                     UiScale.controlPx(Dims.h(15)), implicitHeight)
                 width: parent.width
                 //% "Governor"
-                text: qsTr("Cpu Governor")
+                text: qsTr("CPU governor")
                 valueArray: ["auto", "powersave", "schedutil", "ondemand", "performance"]
                 currentValue: profileData.cpu ? profileData.cpu.governor : "auto"
                 onValueChanged: {
@@ -795,7 +795,7 @@ Item {
                     UiScale.controlPx(Dims.h(15)), implicitHeight)
                 width: parent.width
                 //% "PulseAudio"
-                text: qsTr("Pulseaudio")
+                text: qsTr("PulseAudio")
                 valueArray: ["auto", "started", "stopped"]
                 currentValue: profileData.processes ? profileData.processes.pulseaudio : "auto"
                 onValueChanged: {
@@ -811,7 +811,7 @@ Item {
                     UiScale.controlPx(Dims.h(15)), implicitHeight)
                 width: parent.width
                 //% "BT Sync"
-                text: qsTr("Btsyncd")
+                text: qsTr("BT sync")
                 valueArray: ["auto", "started", "stopped"]
                 currentValue: profileData.processes ? profileData.processes.btsyncd : "auto"
                 onValueChanged: {
@@ -847,7 +847,7 @@ Item {
                     UiScale.controlPx(Dims.h(15)), implicitHeight)
                 width: parent.width
                 //% "Battery / Time Rules"
-                title: qsTr("Battery Time Rules")
+                title: qsTr("Battery and time rules")
                 iconName: "ios-cog-outline"
                 
                 onClicked: {

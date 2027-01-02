@@ -113,7 +113,7 @@ Item {
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
                 //% "Switch profile when battery reaches threshold"
-                text: qsTr("Battery Rules Desc")
+                text: qsTr("Switch profile when battery reaches threshold")
                 font.pixelSize: UiScale.textPx(Dims.l(3))
                 font.family: UiScale.fontFamily || Theme.fontFamily
                 color: "#80FFFFFF"
@@ -194,7 +194,7 @@ Item {
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
                 //% "Switch profile during time window"
-                text: qsTr("Time Rules Desc")
+                text: qsTr("Switch profile during time window")
                 font.pixelSize: UiScale.textPx(Dims.l(3))
                 font.family: UiScale.fontFamily || Theme.fontFamily
                 color: "#80FFFFFF"
@@ -275,7 +275,7 @@ Item {
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
                 //% "Assign profile for each workout type"
-                text: qsTr("Workout Profiles Desc")
+                text: qsTr("Assign profile for each workout type")
                 font.pixelSize: UiScale.textPx(Dims.l(3))
                 font.family: UiScale.fontFamily || Theme.fontFamily
                 color: "#80FFFFFF"
@@ -287,7 +287,7 @@ Item {
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
                 //% "Configure in Workout app settings"
-                text: qsTr("Workout Configure In App")
+                text: qsTr("Configure in Workout app settings")
                 font.pixelSize: UiScale.textPx(Dims.l(3))
                 font.family: UiScale.fontFamily || Theme.fontFamily
                 color: "#80FFFFFF"

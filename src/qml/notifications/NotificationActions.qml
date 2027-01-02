@@ -69,16 +69,16 @@ Item {
             delta = parseInt(delta/(1000*60))
             if(delta < 60) {
                 //% "m"
-                timestampStr = delta + qsTr("Minute Abbrev") + localeManager.changesObserver
+                timestampStr = delta + qsTr("m") + localeManager.changesObserver
             } else {
                 delta = parseInt(delta/60)
-                if(delta < 60) {
+                if(delta < 24) {
                     //% "h"
-                    timestampStr = delta + qsTr("Hour Abbrev") + localeManager.changesObserver
+                    timestampStr = delta + qsTr("h") + localeManager.changesObserver
                 } else {
                     delta = parseInt(delta/24)
                     //% "d"
-                    timestampStr = delta + qsTr("Day Abbrev") + localeManager.changesObserver
+                    timestampStr = delta + qsTr("d") + localeManager.changesObserver
                 }
             }
         }
@@ -219,7 +219,7 @@ Item {
 
                     NotificationButton {
                         //% "m"
-                        text: "10" + qsTr("Minute Abbrev") + localeManager.changesObserver
+                        text: "10" + qsTr("m") + localeManager.changesObserver
                         onClicked: {
                             if(snoozer.snooze(notification, 10))
                                 notification.removeRequested()
@@ -230,7 +230,7 @@ Item {
 
                     NotificationButton {
                         //% "m"
-                        text: "30" + qsTr("Minute Abbrev") + localeManager.changesObserver
+                        text: "30" + qsTr("m") + localeManager.changesObserver
                         onClicked: {
                             if(snoozer.snooze(notification, 30))
                                 notification.removeRequested()
@@ -241,7 +241,7 @@ Item {
 
                     NotificationButton {
                         //% "h"
-                        text: "1" + qsTr("Hour Abbrev") + localeManager.changesObserver
+                        text: "1" + qsTr("h") + localeManager.changesObserver
                         onClicked: {
                             if(snoozer.snooze(notification, 60))
                                 notification.removeRequested()
@@ -252,7 +252,7 @@ Item {
 
                     NotificationButton {
                         //% "h"
-                        text: "3" + qsTr("Hour Abbrev") + localeManager.changesObserver
+                        text: "3" + qsTr("h") + localeManager.changesObserver
                         onClicked: {
                             if(snoozer.snooze(notification, 180))
                                 notification.removeRequested()

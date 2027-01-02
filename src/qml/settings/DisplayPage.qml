@@ -312,7 +312,7 @@ Item {
                 height: rowHeight
                 width: parent.width
                 //% "Custom ambient watchface"
-                text: qsTr("Custom Ambient Watchface")
+                text: qsTr("Custom ambient watch face")
                 checked: ambientUseCustomWatchface.value
                 onToggled: {
                     if (ambientUseCustomWatchface.value !== nextChecked)
@@ -325,7 +325,7 @@ Item {
                 width: parent.width
                 height: Math.max(rowHeight, implicitHeight)
                 //% "Select ambient watchface"
-                text: qsTr("Ambient Watchface")
+                text: qsTr("Ambient watch face")
                 icon: "ios-arrow-dropright"
                 opacity: ambientUseCustomWatchface.value ? 1.0 : 0.4
                 enabled: ambientUseCustomWatchface.value
@@ -339,7 +339,7 @@ Item {
                 width: parent.width
                 visible: DeviceSpecs.needsBurnInProtection
                 //% "Burn-in Protection"
-                text: qsTr("Burn In Protection")
+                text: qsTr("Burn-in protection")
                 valueArray: bipLabels
                 currentValue: bipLabels[bipValues.indexOf(bipLevel.value)] || bipLabels[0]
                 onValueChanged: bipLevel.value = bipValues[bipLabels.indexOf(value)]

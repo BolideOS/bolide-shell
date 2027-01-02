@@ -51,7 +51,7 @@ Flickable {
             width: parent.width
             height: Math.max(rowHeight, implicitHeight)
             //% "Use 12H format:"
-            text: qsTr("12h Format")
+            text: qsTr("12-hour format")
             checked: use12H.value
             onToggled: {
                 if (use12H.value !== nextChecked)

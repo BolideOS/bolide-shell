@@ -68,16 +68,16 @@ MouseArea {
             delta = parseInt(delta/(1000*60))
             if(delta < 60) {
                 //% "m"
-                timestamp.text = delta + qsTr("Minute Abbrev") + localeManager.changesObserver
+                timestamp.text = delta + qsTr("m") + localeManager.changesObserver
             } else {
                 delta = parseInt(delta/60)
-                if(delta < 60) {
+                if(delta < 24) {
                     //% "h"
-                    timestamp.text = delta + qsTr("Hour Abbrev") + localeManager.changesObserver
+                    timestamp.text = delta + qsTr("h") + localeManager.changesObserver
                 } else {
                     delta = parseInt(delta/24)
                     //% "d"
-                    timestamp.text = delta + qsTr("Day Abbrev") + localeManager.changesObserver
+                    timestamp.text = delta + qsTr("d") + localeManager.changesObserver
                 }
             }
         }

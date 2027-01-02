@@ -162,13 +162,13 @@ Item {
         //% "Options"
         slotModel.append({ type: "label", labelText: qsTr("Options"), toggleId: "", listView: "" });
         //% "Battery Meter aligned to bottom?"
-        slotModel.append({ type: "config", labelText: qsTr("Battery Bottom"), toggleId: "", listView: "" });
+        slotModel.append({ type: "config", labelText: qsTr("Battery meter at the bottom"), toggleId: "", listView: "" });
         //% "Enable colored battery?"
-        slotModel.append({ type: "config", labelText: qsTr("Battery Colored"), toggleId: "", listView: "" });
+        slotModel.append({ type: "config", labelText: qsTr("Colored battery"), toggleId: "", listView: "" });
         //% "Show battery charge animation?"
-        slotModel.append({ type: "config", labelText: qsTr("Battery Animation"), toggleId: "", listView: "" });
+        slotModel.append({ type: "config", labelText: qsTr("Charging animation"), toggleId: "", listView: "" });
         //% "Tap to cycle particle design"
-        slotModel.append({ type: "cycler", labelText: qsTr("Particle Design"), toggleId: "", listView: "" });
+        slotModel.append({ type: "cycler", labelText: qsTr("Tap to change the animation"), toggleId: "", listView: "" });
         //% "Battery preview"
         slotModel.append({ type: "display", labelText: qsTr("Battery Preview"), toggleId: "", listView: "" });
 
@@ -443,18 +443,18 @@ Item {
                         UiScale.controlPx(rowHeight * 2), implicitHeight)
                     text: labelText
                     checked: {
-                        if (labelText === qsTr("Battery Bottom")) return options.value.batteryBottom;
-                        if (labelText === qsTr("Battery Animation")) return options.value.batteryAnimation;
-                        if (labelText === qsTr("Battery Colored")) return options.value.batteryColored;
+                        if (labelText === qsTr("Battery meter at the bottom")) return options.value.batteryBottom;
+                        if (labelText === qsTr("Charging animation")) return options.value.batteryAnimation;
+                        if (labelText === qsTr("Colored battery")) return options.value.batteryColored;
                         return false;
                     }
                     onToggled: {
                         const newOptions = Object.assign({}, options.value);
-                        if (labelText === qsTr("Battery Bottom")) {
+                        if (labelText === qsTr("Battery meter at the bottom")) {
                             newOptions.batteryBottom = nextChecked;
-                        } else if (labelText === qsTr("Battery Animation")) {
+                        } else if (labelText === qsTr("Charging animation")) {
                             newOptions.batteryAnimation = nextChecked;
-                        } else if (labelText === qsTr("Battery Colored")) {
+                        } else if (labelText === qsTr("Colored battery")) {
                             newOptions.batteryColored = nextChecked;
                         }
                         options.value = newOptions;
@@ -467,7 +467,7 @@ Item {
                     width: delegateItem.width
                     height: Math.max(
                         UiScale.controlPx(rowHeight * 2), implicitHeight)
-                    text: qsTr("Particle Design")
+                    text: qsTr("Tap to change the animation")
                     valueArray: particleDesigns
                     currentValue: options.value.particleDesign
                     opacity: options.value.batteryAnimation ? 1.0 : 0.5

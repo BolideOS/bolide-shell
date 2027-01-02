@@ -72,11 +72,11 @@ Item {
             //% "Charging only"
             modesModel.append({title: qsTr("Charging Only"), mode: "charging_only", iconName: "ios-flash-outline"})
             //% "ADB Mode"
-            modesModel.append({title: qsTr("Adb Mode"), mode: "adb_mode", iconName: "ios-bug-outline"})
+            modesModel.append({title: qsTr("ADB mode"), mode: "adb_mode", iconName: "ios-bug-outline"})
             //% "SSH Mode"
-            modesModel.append({title: qsTr("Ssh Mode"), mode: "developer_mode", iconName: "ios-code-working"})
+            modesModel.append({title: qsTr("SSH mode"), mode: "developer_mode", iconName: "ios-code-working"})
             //% "MTP Mode"
-            modesModel.append({title: qsTr("Mtp Mode"), mode: "mtp_mode", iconName: "ios-folder-open"})
+            modesModel.append({title: qsTr("MTP mode"), mode: "mtp_mode", iconName: "ios-folder-open"})
 
             // Try D-Bus first, fall back to saved config
             usbmodedDbus.typedCall('get_config', [], function (mode) {
