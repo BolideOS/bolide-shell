@@ -721,6 +721,7 @@ class MockPowerdDisplay : public QObject
     Q_PROPERTY(bool serviceAvailable READ serviceAvailable CONSTANT)
     Q_PROPERTY(bool stateKnown READ stateKnown CONSTANT)
     Q_PROPERTY(bool inputPolicySupported READ inputPolicySupported CONSTANT)
+    Q_PROPERTY(bool wakeGesturesSupported READ inputPolicySupported CONSTANT)
     Q_PROPERTY(bool tapEnabled READ tapEnabled NOTIFY tapEnabledChanged)
     Q_PROPERTY(QString fault READ fault CONSTANT)
     Q_PROPERTY(QString stateStatus READ stateStatus CONSTANT)

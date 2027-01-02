@@ -53,11 +53,15 @@ Item {
     }
 
     readonly property real rowHeight: UiScale.controlPx(Dims.h(19))
-    // Always-on, tilt and tap wake can't be configured on every backend.
+    // Not every backend can do always-on, or tilt and tap wake.
     readonly property bool inputPolicyEditable:
         powerdDisplay.serviceAvailable
         && powerdDisplay.stateKnown
         && powerdDisplay.inputPolicySupported
+    readonly property bool wakeGesturesEditable:
+        powerdDisplay.serviceAvailable
+        && powerdDisplay.stateKnown
+        && powerdDisplay.wakeGesturesSupported
 
     // ─── Screen timeout state ──────────────────────────────────────────
     property var timeoutChoicesMs: [5000, 7000, 15000, 30000, 60000, 120000, 300000]
@@ -328,7 +332,7 @@ Item {
                     objectName: "wakeOnTiltSwitch"
                     height: Math.max(rowHeight, implicitHeight)
                     width: parent.width
-                    enabled: root.inputPolicyEditable
+                    enabled: root.wakeGesturesEditable
                     //% "Wake on tilt"
                     text: qsTr("Wake on tilt")
                     checked: powerdDisplay.stateKnown
@@ -347,11 +351,11 @@ Item {
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.WordWrap
                     text: powerdDisplay.stateKnown
-                            && !powerdDisplay.inputPolicySupported
+                            && !powerdDisplay.wakeGesturesSupported
                         //% "Not supported on this watch"
                         ? qsTr("Not supported on this watch")
-                        //% "Turn this off to wake only by pressing the button."
-                        : qsTr("Turn this off to wake only by pressing the button.")
+                        //% "Lift your wrist to wake"
+                        : qsTr("Lift your wrist to wake")
                     color: Theme.textSecondary
                     font.pixelSize: UiScale.textPx(Dims.l(4))
                     font.family: Theme.fontFamily

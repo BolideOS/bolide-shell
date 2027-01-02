@@ -25,6 +25,7 @@ PowerdDisplayAdapter::PowerdDisplayAdapter(
     , m_serviceAvailable(transport && transport->available())
     , m_stateKnown(false)
     , m_inputPolicySupported(true)
+    , m_wakeGesturesSupported(true)
     , m_telemetryKnown(false)
     , m_telemetryGeneration(-1)
     , m_batteryKnown(false)
@@ -89,6 +90,11 @@ bool PowerdDisplayAdapter::stateKnown() const
 bool PowerdDisplayAdapter::inputPolicySupported() const
 {
     return m_inputPolicySupported;
+}
+
+bool PowerdDisplayAdapter::wakeGesturesSupported() const
+{
+    return m_wakeGesturesSupported;
 }
 
 bool PowerdDisplayAdapter::telemetryKnown() const
@@ -700,6 +706,13 @@ void PowerdDisplayAdapter::applyState(const QJsonObject &state)
     if (m_inputPolicySupported != inputPolicySupported) {
         m_inputPolicySupported = inputPolicySupported;
         emit inputPolicySupportedChanged();
+    }
+    // Tilt and tap wake come with the input policy, or on their own.
+    const bool wakeGesturesSupported = inputPolicySupported
+        || state.value(QStringLiteral("wake_gestures_supported")).toBool();
+    if (m_wakeGesturesSupported != wakeGesturesSupported) {
+        m_wakeGesturesSupported = wakeGesturesSupported;
+        emit wakeGesturesSupportedChanged();
     }
     const QJsonObject battery = state.value(
         QStringLiteral("battery")).toObject();

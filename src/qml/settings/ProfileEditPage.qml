@@ -648,7 +648,10 @@ Item {
 
             RowSeparator {}
 
+            // Where powerd keeps one tilt setting for the watch, it is on the
+            // Display page and the profile's value has no effect.
             FillBarRow {
+                visible: powerdDisplay.inputPolicySupported
                 height: Math.max(
                     UiScale.controlPx(Dims.h(15)), implicitHeight)
                 width: parent.width
@@ -662,7 +665,7 @@ Item {
                 }
             }
 
-            RowSeparator {}
+            RowSeparator { visible: powerdDisplay.inputPolicySupported }
 
             FillBarRow {
                 height: Math.max(

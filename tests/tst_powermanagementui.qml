@@ -62,6 +62,7 @@ TestCase {
         property bool serviceAvailable: true
         property bool stateKnown: true
         property bool inputPolicySupported: true
+        property bool wakeGesturesSupported: true
         property bool chargerConnected: false
         property bool tiltEnabled: true
         property bool aodEnabled: false
@@ -238,6 +239,9 @@ TestCase {
         compare(PowerManagementUi.bandUpdateJson({"heart_rate": false}),
                 '{"heart_rate":false}')
         compare(PowerManagementUi.bandUpdateJson({"heart_rate": 1}), "")
+        compare(PowerManagementUi.bandUpdateJson({"tilt_to_wake": false}),
+                '{"tilt_to_wake":false}')
+        compare(PowerManagementUi.bandUpdateJson({"tilt_to_wake": 1}), "")
         compare(PowerManagementUi.bandUpdateJson({}), "")
         compare(PowerManagementUi.bandUpdateJson(null), "")
     }
@@ -465,6 +469,30 @@ TestCase {
         compare(error.visible, false)
         compare(find(section, "bandScheduleError").visible, true)
         compare(find(section, "bandScheduleSwitch").checked, true)
+    }
+
+    function test_tilt_switch_shows_and_saves_the_stored_choice() {
+        // An older powerd does not know the setting.
+        serve({})
+        compare(find(makeSection(), "bandTiltSwitch").visible, false)
+
+        serveWritable({"tilt_to_wake": false})
+        var section = makeSection()
+        var toggle = find(section, "bandTiltSwitch")
+        compare(toggle.visible, true)
+        compare(toggle.checked, false)
+        compare(find(section, "bandTiltNote").text,
+                "Only a button press lights the screen.")
+        mouseClick(toggle)
+        compare(setPayloads(), ['{"tilt_to_wake":true}'])
+        compare(toggle.checked, true)
+        compare(find(section, "bandTiltNote").text,
+                "Raising your wrist lights the screen.")
+
+        MockBus.handle("SetBandSchedule", function() { return false })
+        mouseClick(toggle)
+        compare(toggle.checked, true)
+        compare(find(section, "bandSensorsError").visible, true)
     }
 
     function test_section_off_state_shows_unchecked_switch() {
@@ -1151,13 +1179,17 @@ TestCase {
         compare(find(page, "alwaysOnDisplayNote").text,
                 "Saved")
 
+        // Tilt wake can come without always-on.
         powerdDisplay.inputPolicySupported = false
-        compare(find(page, "wakeOnTiltSwitch").enabled, false)
+        compare(find(page, "wakeOnTiltSwitch").enabled, true)
         compare(find(page, "alwaysOnDisplaySwitch").enabled, false)
+        powerdDisplay.wakeGesturesSupported = false
+        compare(find(page, "wakeOnTiltSwitch").enabled, false)
         compare(find(page, "wakeOnTiltNote").text, "Not supported on this watch")
         compare(find(page, "alwaysOnDisplayNote").text,
                 "Not supported on this watch")
         powerdDisplay.inputPolicySupported = true
+        powerdDisplay.wakeGesturesSupported = true
     }
 
     function test_input_policy_note_defers_to_an_unknown_state() {
@@ -1169,7 +1201,7 @@ TestCase {
         compare(find(page, "alwaysOnDisplayNote").text,
                 "Display policy unavailable: unknown")
         compare(find(page, "wakeOnTiltNote").text,
-                "Turn this off to wake only by pressing the button.")
+                "Lift your wrist to wake")
         powerdDisplay.inputPolicySupported = true
         powerdDisplay.stateKnown = true
         powerdDisplay.stateStatus = ""

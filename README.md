@@ -424,7 +424,9 @@ five large rows:
 The power page summarizes reported profile policy (AOD, radios, GNSS, audio,
 raw sensors, steps, and HR) and does not infer runtime, fabricate emulator
 telemetry, or draw a battery-life projection. AOD, ambient-light and tilt are
-profile managed instead of independently writing MCE state. Quick-panel AOD
+profile managed instead of independently writing MCE state; where powerd reports
+`wake_gestures_supported` without `input_policy_supported`, tilt and tap are one
+choice for the watch and the profile editor hides its tilt row. Quick-panel AOD
 and cinema toggles are absent. Nightstand uses a verified `UpdateProfile`
 transaction for a temporary docked-only AOD override. It records the selected
 profile and previous AOD value, restores both on undock/profile exit, and
@@ -611,8 +613,9 @@ open it; without it every group is shown:
   HH:MM", "Ends HH:MM") that open `BandScheduleEditPage.qml` (the same
   hour/minute spinners as `RadioOffScheduleEditPage.qml`; "Ends" stays usable
   with the schedule off because it also bounds a manual start), the two sensor
-  rows ("Steps only", "Steps + heart rate", writing `heart_rate`), **Start BAND
-  now**, last night's result and a battery-per-hour estimate. When the window
+  rows ("Steps only", "Steps + heart rate", writing `heart_rate`), a "Wake on
+  tilt" switch (`tilt_to_wake`, hidden when powerd does not report it), **Start
+  BAND now**, last night's result and a battery-per-hour estimate. When the window
   starts powerd powers the watch off and an RTC alarm wakes it at the end time.
   To leave early, put the watch on the charger or hold the side key for 15
   seconds. The section talks to powerd directly (`GetBandSchedule`,

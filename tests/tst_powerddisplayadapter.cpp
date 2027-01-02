@@ -275,19 +275,23 @@ void TestPowerdDisplayAdapter::inputPolicySupportFollowsPowerd()
     unsupported[QStringLiteral("input_policy_supported")] = false;
     m_transport->sendStateSignal(unsupported);
     QVERIFY(!m_adapter->inputPolicySupported());
+    QVERIFY(!m_adapter->wakeGesturesSupported());
     QCOMPARE(changed.count(), 1);
 
     QJsonObject supported = state(12);
     supported[QStringLiteral("input_policy_supported")] = true;
     m_transport->sendStateSignal(supported);
     QVERIFY(m_adapter->inputPolicySupported());
+    QVERIFY(m_adapter->wakeGesturesSupported());
     QCOMPARE(changed.count(), 2);
 
     // A missing or malformed key means supported.
     QJsonObject unsupportedAgain = state(13);
     unsupportedAgain[QStringLiteral("input_policy_supported")] = false;
+    unsupportedAgain[QStringLiteral("wake_gestures_supported")] = true;
     m_transport->sendStateSignal(unsupportedAgain);
     QVERIFY(!m_adapter->inputPolicySupported());
+    QVERIFY(m_adapter->wakeGesturesSupported());
     m_transport->sendStateSignal(state(14));
     QVERIFY(m_adapter->inputPolicySupported());
     QJsonObject malformed = state(15);

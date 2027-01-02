@@ -116,6 +116,8 @@ function bandInfoFromJson(text) {
             ? Math.round(minBattery) : 0,
         heartRate: raw.heart_rate === true,
         heartRateSupported: raw.heart_rate_supported === true,
+        tiltToWake: raw.tilt_to_wake === true,
+        tiltToWakeSupported: typeof raw.tilt_to_wake === "boolean",
         state: validText(raw.state) || "disabled",
         nextEntryEpoch: validEpoch(raw.next_entry_epoch),
         nextWakeEpoch: validEpoch(raw.next_wake_epoch),
@@ -144,6 +146,8 @@ function bandUpdateJson(update) {
         out.enabled = update.enabled
     if (typeof update.heart_rate === "boolean")
         out.heart_rate = update.heart_rate
+    if (typeof update.tilt_to_wake === "boolean")
+        out.tilt_to_wake = update.tilt_to_wake
     if (validMinute(update.bedtime_minute, -1) >= 0)
         out.bedtime_minute = update.bedtime_minute
     if (validMinute(update.wake_minute, -1) >= 0)

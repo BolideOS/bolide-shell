@@ -62,11 +62,15 @@ Item {
 
     property real rowHeight: Math.max(
         Dims.h(18), UiScale.controlPx(44))
-    // Always-on, tilt and tap wake can't be configured on every backend.
+    // Not every backend can do always-on, or tilt and tap wake.
     readonly property bool inputPolicyEditable:
         powerdDisplay.serviceAvailable
         && powerdDisplay.stateKnown
         && powerdDisplay.inputPolicySupported
+    readonly property bool wakeGesturesEditable:
+        powerdDisplay.serviceAvailable
+        && powerdDisplay.stateKnown
+        && powerdDisplay.wakeGesturesSupported
     property var scaleValues: ["standard", "large", "extra-large"]
     property var scaleLabels: [
         qsTr("Standard"),
@@ -347,8 +351,8 @@ Item {
                 objectName: "tiltToWakeSwitch"
                 height: rowHeight
                 width: parent.width
-                enabled: root.inputPolicyEditable
-                //% "Tilt-to-wake"
+                enabled: root.wakeGesturesEditable
+                //% "Wake on tilt"
                 text: qsTr("Wake on tilt")
                 checked: powerdDisplay.stateKnown
                     && powerdDisplay.tiltEnabled
@@ -368,8 +372,8 @@ Item {
                 text: !powerdDisplay.stateKnown
                     ? qsTr("Tilt policy unavailable: %1").arg(
                         powerdDisplay.fault || powerdDisplay.stateStatus)
-                    : (powerdDisplay.inputPolicySupported
-                        ? qsTr("Turn off to wake only with the button")
+                    : (powerdDisplay.wakeGesturesSupported
+                        ? qsTr("Lift your wrist to wake")
                         : qsTr("Not supported on this watch"))
                 color: powerdDisplay.stateKnown
                     ? Theme.textSecondary : Theme.healthBad
@@ -384,9 +388,9 @@ Item {
                 objectName: "tapToWakeSwitch"
                 height: rowHeight
                 width: parent.width
-                enabled: root.inputPolicyEditable
-                //% "Tap-to-wake"
-                text: qsTr("Tap To Wake")
+                enabled: root.wakeGesturesEditable
+                //% "Wake on tap"
+                text: qsTr("Wake on tap")
                 checked: powerdDisplay.stateKnown
                     && powerdDisplay.tapEnabled
                 onToggled: {
@@ -405,7 +409,7 @@ Item {
                 text: !powerdDisplay.stateKnown
                     ? qsTr("Tap policy unavailable: %1").arg(
                         powerdDisplay.fault || powerdDisplay.stateStatus)
-                    : (powerdDisplay.inputPolicySupported
+                    : (powerdDisplay.wakeGesturesSupported
                         ? qsTr("Tap the dark screen to wake")
                         : qsTr("Not supported on this watch"))
                 color: powerdDisplay.stateKnown

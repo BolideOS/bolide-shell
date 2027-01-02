@@ -57,6 +57,9 @@ Column {
         available && info.heartRateSupported === true
     readonly property bool heartRateOn:
         heartRateSupported && info.heartRate === true
+    // An older powerd leaves the lift of a wrist to the MCU.
+    readonly property bool tiltToWakeSupported:
+        available && info.tiltToWakeSupported === true
 
     onVisibleChanged: {
         if (visible && loaded) {
@@ -255,6 +258,7 @@ Column {
             if (payload === "")
                 return
             var group = changes.heart_rate === undefined
+                    && changes.tilt_to_wake === undefined
                 ? "schedule" : "sensors"
             function refused(reason) {
                 console.log("BAND mode change not saved:", reason)
@@ -428,11 +432,43 @@ Column {
         onClicked: root.chooseHeartRate(true)
     }
 
+    AdaptiveLabeledSwitch {
+        objectName: "bandTiltSwitch"
+        width: parent.width
+        height: Math.max(root.rowHeight, implicitHeight)
+        visible: root.tiltToWakeSupported
+        enabled: visible
+        //% "Wake on tilt"
+        text: qsTr("Wake on tilt")
+        checked: root.tiltToWakeSupported && root.info.tiltToWake
+        onToggled: {
+            if (enabled && nextChecked !== root.info.tiltToWake)
+                powerd.update({"tilt_to_wake": nextChecked})
+        }
+    }
+
+    AdaptiveLabel {
+        objectName: "bandTiltNote"
+        width: parent.width * 0.9
+        anchors.horizontalCenter: parent.horizontalCenter
+        visible: root.tiltToWakeSupported
+        horizontalAlignment: Text.AlignHCenter
+        wrapMode: Text.WordWrap
+        text: root.tiltToWakeSupported && root.info.tiltToWake
+            //% "Raising your wrist lights the screen."
+            ? qsTr("Raising your wrist lights the screen.")
+            //% "Only a button press lights the screen."
+            : qsTr("Only a button press lights the screen.")
+        color: Theme.textSecondary
+        font.pixelSize: UiScale.textPx(Dims.l(4))
+        font.family: Theme.fontFamily
+    }
+
     AdaptiveLabel {
         objectName: "bandSensorsHint"
         width: parent.width * 0.9
         anchors.horizontalCenter: parent.horizontalCenter
-        visible: root.heartRateSupported
+        visible: root.heartRateSupported || root.tiltToWakeSupported
         horizontalAlignment: Text.AlignHCenter
         wrapMode: Text.WordWrap
         //% "Applies the next time BAND mode starts."

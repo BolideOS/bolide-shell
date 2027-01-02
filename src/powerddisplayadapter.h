@@ -16,6 +16,7 @@ class PowerdDisplayAdapter : public QObject
     Q_PROPERTY(bool serviceAvailable READ serviceAvailable NOTIFY serviceAvailableChanged)
     Q_PROPERTY(bool stateKnown READ stateKnown NOTIFY stateKnownChanged)
     Q_PROPERTY(bool inputPolicySupported READ inputPolicySupported NOTIFY inputPolicySupportedChanged)
+    Q_PROPERTY(bool wakeGesturesSupported READ wakeGesturesSupported NOTIFY wakeGesturesSupportedChanged)
     Q_PROPERTY(QString stateStatus READ stateStatus NOTIFY stateStatusChanged)
     Q_PROPERTY(bool telemetryKnown READ telemetryKnown NOTIFY telemetryKnownChanged)
     Q_PROPERTY(qint64 telemetryGeneration READ telemetryGeneration NOTIFY telemetryGenerationChanged)
@@ -55,6 +56,7 @@ public:
     bool serviceAvailable() const;
     bool stateKnown() const;
     bool inputPolicySupported() const;
+    bool wakeGesturesSupported() const;
     QString stateStatus() const;
     bool telemetryKnown() const;
     qint64 telemetryGeneration() const;
@@ -94,6 +96,7 @@ signals:
     void serviceAvailableChanged();
     void stateKnownChanged();
     void inputPolicySupportedChanged();
+    void wakeGesturesSupportedChanged();
     void stateStatusChanged();
     void telemetryKnownChanged();
     void telemetryGenerationChanged();
@@ -159,6 +162,7 @@ private:
     bool m_serviceAvailable;
     bool m_stateKnown;
     bool m_inputPolicySupported;
+    bool m_wakeGesturesSupported;
     bool m_telemetryKnown;
     qint64 m_telemetryGeneration;
     bool m_batteryKnown;
