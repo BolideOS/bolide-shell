@@ -196,6 +196,11 @@ var fitness = {
         "title": "Respiration", "layout": "value-pair",
         "icon": "ios-pulse-outline", "accent": "respiration"
     },
+    "wellness": {
+        "title": "Wellness Check", "layout": "status",
+        "icon": "ios-heart-outline", "accent": "wellness",
+        "textFrom": "label", "noDataText": "Check now"
+    },
     "sensors-lab": {
         "title": "Sensors Lab", "layout": "status",
         "icon": "ios-flask-outline", "accent": "sensors-lab",
@@ -275,8 +280,8 @@ var ids = [
     "app:bolide-music.desktop", "workouts",
     "vo2max", "readiness", "training-status", "training-effect", "sleep",
     "hrv-status",
-    "stress", "respiration", "sensors-lab", "distance", "endurance",
-    "recovery-time"
+    "stress", "respiration", "wellness", "sensors-lab", "distance",
+    "endurance", "recovery-time"
 ]
 
 // The permanent last row; it opens Settings -> Glances.

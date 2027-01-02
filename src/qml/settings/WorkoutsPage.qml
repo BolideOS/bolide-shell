@@ -29,6 +29,7 @@ Item {
         "body-battery": "readiness",
         "recovery-time": "trends",
         "endurance": "trends",
+        "wellness": "wellness-check",
         "sensors-lab": "sensors-lab-detail"
     })
 

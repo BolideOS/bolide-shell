@@ -236,6 +236,7 @@ QtObject {
         "hrv": "#9C27B0",
         "stress": "#E91E63",
         "respiration": "#00BCD4",
+        "wellness": "#26C6DA",
         "sensors-lab": "#FF9800",
         "distance": "#03A9F4",
         "endurance": "#4CAF50",

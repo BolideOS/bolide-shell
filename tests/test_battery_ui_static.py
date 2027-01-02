@@ -372,6 +372,7 @@ class BatteryUiStaticTests(unittest.TestCase):
             "hrv-status",
             "stress",
             "respiration",
+            "wellness",
             "sensors-lab",
             "calories",
             "distance",
@@ -463,7 +464,7 @@ class BatteryUiStaticTests(unittest.TestCase):
                 re.MULTILINE,
             )
         )
-        self.assertEqual(23, len(catalog_ids))
+        self.assertEqual(24, len(catalog_ids))
         self.assertEqual(len(catalog_ids), len(set(catalog_ids)))
         self.assertEqual(set(catalog_ids), defined)
         # Daily Activity is gone; nothing is pinned or mandatory.
